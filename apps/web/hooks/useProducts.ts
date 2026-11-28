@@ -84,6 +84,7 @@ export interface Product {
   size: string | null;
   material: string | null;
   imageUrl: string | null;
+  imageProductId?: string;
   isActive: boolean;
   stockGroupId?: string | null;
   unitMultiplierToBase?: number;
@@ -407,7 +408,6 @@ export interface CreateProductInput {
   brandId?: string | null;
   material?: string;
   imageUrl?: string;
-  imageProductId?: string;
   smallestUnitVariant?: {
     unit: string;
     sku: string;
