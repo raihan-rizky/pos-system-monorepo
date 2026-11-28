@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductCardPhoto } from "@/features/upload/components/ProductCardPhoto";
+
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidatePricingQueries } from "@/features/product-stock-groups/invalidate-pricing-queries";
 import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
@@ -1565,19 +1567,17 @@ function ProductGrid({
 
             <div className="flex items-start justify-between relative z-10">
               <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden shadow-sm group-hover:scale-105 transition-transform duration-300">
-                {p.imageUrl ? (
-                  <img
-                    src={p.imageUrl}
-                    alt={p.name}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-3xl drop-shadow-sm">
-                    <CategoryIcon value={p.category?.icon} className="h-8 w-8 text-slate-500" />
-                  </span>
-                )}
+                <ProductCardPhoto
+                  productId={p.imageProductId ?? p.id}
+                  imageUrl={p.imageUrl}
+                  alt={p.name}
+                  className="w-full h-full object-cover"
+                  placeholder={
+                    <span className="text-3xl drop-shadow-sm">
+                      <CategoryIcon value={p.category?.icon} className="h-8 w-8 text-slate-500" />
+                    </span>
+                  }
+                />
               </div>
 
               {isLow && (

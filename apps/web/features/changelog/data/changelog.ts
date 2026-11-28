@@ -3,6 +3,18 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "foto-produk-cadangan-pos", date: "2026-11-29", revision: 1,
+    highlight: { title: "Foto produk bisa dimuat ulang", summary: "Kasir dan Produk otomatis mencoba jalur cadangan saat foto gagal dimuat." },
+    title: "Foto produk otomatis dicoba lagi",
+    summary: "Kasir dan Produk mencoba memuat foto lewat jalur cadangan jika koneksi ke penyimpanan gambar bermasalah. Jika foto masih belum tersedia, kartu menampilkan ikon atau gambar kategori.",
+    kind: "fix", impact: "major", area: "Kasir", href: "/pos", visual: "pos-catalog",
+    steps: [
+      { title: "Buka Kasir atau Produk", detail: "Di halaman Produk, pilih tampilan kartu." },
+      { title: "Cari barang", detail: "Gunakan nama atau SKU untuk menemukan kartu produk." },
+      { title: "Lihat foto", detail: "Aplikasi mencoba ulang secara otomatis jika foto gagal dimuat." },
+    ],
+  },
+  {
     id: "pembayaran-tercatat-mengikuti-jadwal-per-baris", date: "2026-11-28", revision: 1,
     highlight: { title: "Pembayaran ikuti rincian jadwal", summary: "Nominal dan metode catatan mengikuti baris jadwal yang sepadan." },
     title: "Default pembayaran tercatat mengikuti rincian jadwal",

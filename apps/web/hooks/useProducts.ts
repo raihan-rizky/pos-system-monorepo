@@ -407,6 +407,7 @@ export interface CreateProductInput {
   brandId?: string | null;
   material?: string;
   imageUrl?: string;
+  imageProductId?: string;
   smallestUnitVariant?: {
     unit: string;
     sku: string;
