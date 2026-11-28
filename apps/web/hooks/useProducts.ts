@@ -84,6 +84,7 @@ export interface Product {
   size: string | null;
   material: string | null;
   imageUrl: string | null;
+  imageProductId?: string;
   isActive: boolean;
   stockGroupId?: string | null;
   unitMultiplierToBase?: number;

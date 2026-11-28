@@ -3,6 +3,18 @@ import type { Product } from '@/hooks/useProducts';
 import { groupProductsByNameAndCategory, selectDefaultVariant } from '../services/product-grouping-service';
 
 describe('ProductGroupingService', () => {
+  it('keeps the owner of the displayed photo when a different variant is the default', () => {
+    const [group] = groupProductsByNameAndCategory([
+      { id: 'photo-owner', name: 'Kertas', stock: 1, imageUrl: 'https://assets.example.com/products/paper.png', category: { id: 'paper' } },
+      { id: 'default', name: 'Kertas', stock: 20, imageUrl: 'https://assets.example.com/products/other.png', category: { id: 'paper' } },
+    ] as Product[]);
+
+    expect(group.id).toBe('default');
+    expect(group.imageUrl).toBe('https://assets.example.com/products/paper.png');
+    expect(group.imageProductId).toBe('photo-owner');
+  });
+
+
   it('preserves the classification of each unit and the selected default', () => {
     const [group] = groupProductsByNameAndCategory([
       { id: 'pcs', name: 'Kertas', unit: 'pcs', stock: 1, category: { id: 'paper' }, catalogSubcategoryId: 'atk', catalogSubcategory: { id: 'atk', group: 'ATK', name: 'Kertas', legacyCategoryId: 'paper' } },

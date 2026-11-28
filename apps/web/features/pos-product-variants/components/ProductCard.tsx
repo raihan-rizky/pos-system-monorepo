@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo } from "react";
 import Image from "next/image";
+import { ProductCardPhoto } from "@/features/upload/components/ProductCardPhoto";
 import { Edit2, Trash2 } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import { formatRupiah, getDefaultProductImage } from "@/lib/utils";
@@ -163,15 +164,23 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
 
       {/* Image */}
       <div className="relative w-full aspect-square bg-surface-100 rounded-xl mb-3 overflow-hidden flex items-center justify-center">
-        <Image
-          src={product.imageUrl || getDefaultProductImage(product.category?.name)}
+        <ProductCardPhoto
+          productId={product.imageProductId ?? product.id}
+          imageUrl={product.imageUrl}
           alt={product.name}
-          fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-          className="object-cover transition-transform duration-300 hover:scale-105"
-          placeholder="blur"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 hover:scale-105"
           blurDataURL={BLUR_DATA_URL}
-          loading="lazy"
+          placeholder={
+            <Image
+              src={getDefaultProductImage(product.category?.name)}
+              alt={product.name}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+              className="object-cover"
+              loading="lazy"
+            />
+          }
         />
       </div>
 
