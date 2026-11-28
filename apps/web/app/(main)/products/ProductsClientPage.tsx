@@ -1570,6 +1570,8 @@ function ProductGrid({
                 <ProductCardPhoto
                   productId={p.imageProductId ?? p.id}
                   imageUrl={p.imageUrl}
+                  loading="lazy"
+                  decoding="async"
                   alt={p.name}
                   className="w-full h-full object-cover"
                   placeholder={

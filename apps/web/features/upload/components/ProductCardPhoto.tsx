@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type ReactNode } from "react";
+import { useState, type ImgHTMLAttributes, type ReactNode } from "react";
 
-interface ProductCardPhotoProps {
+interface ProductCardPhotoProps extends Pick<ImgHTMLAttributes<HTMLImageElement>, "loading" | "decoding"> {
   productId: string;
   imageUrl?: string | null;
   alt: string;
@@ -27,6 +27,8 @@ export function ProductCardPhoto({
   className,
   sizes,
   blurDataURL,
+  loading = "lazy",
+  decoding = "async",
 }: ProductCardPhotoProps) {
   const source = imageUrl?.trim();
   const [failure, setFailure] = useState<PhotoFailure>();
@@ -43,8 +45,8 @@ export function ProductCardPhoto({
         src={`/api/products/${encodeURIComponent(productId)}/thumbnail`}
         alt={alt}
         className={className}
-        loading="lazy"
-        decoding="async"
+        loading={loading}
+        decoding={decoding}
         onError={() => setFailure({ productId, source, next: "placeholder" })}
       />
     );
@@ -62,11 +64,12 @@ export function ProductCardPhoto({
         className={className}
         placeholder={blurDataURL ? "blur" : "empty"}
         blurDataURL={blurDataURL}
-        loading="lazy"
+        loading={loading}
+        decoding={decoding}
         onError={onError}
       />
     );
   }
 
-  return <img key="public" src={source} alt={alt} className={className} loading="lazy" decoding="async" onError={onError} />;
+  return <img key="public" src={source} alt={alt} className={className} loading={loading} decoding={decoding} onError={onError} />;
 }
