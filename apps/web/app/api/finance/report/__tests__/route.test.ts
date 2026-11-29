@@ -11,15 +11,10 @@ const canRolePerformActionMock = vi.hoisted(() =>
       false,
   ),
 );
-const loadReceivableBalanceMock = vi.hoisted(() =>
-  vi.fn(async (_storeId: string, _asOfDate: string) => 0),
-);
 const transactionFindManyMock = vi.hoisted(() => vi.fn());
 const debtPaymentLogFindManyMock = vi.hoisted(() => vi.fn());
 const cashierShiftFindManyMock = vi.hoisted(() => vi.fn());
 const inventoryLogFindManyMock = vi.hoisted(() => vi.fn());
-const expenseAggregateMock = vi.hoisted(() => vi.fn());
-const expenseCountMock = vi.hoisted(() => vi.fn());
 const expenseFindManyMock = vi.hoisted(() => vi.fn());
 const payableFindManyMock = vi.hoisted(() => vi.fn());
 const receivableFindManyMock = vi.hoisted(() => vi.fn());
@@ -39,14 +34,10 @@ vi.mock("@/features/rbac/helpers/rbac-core", () => ({
   canRolePerformAction: canRolePerformActionMock,
 }));
 
-vi.mock("@/features/customer-debt/services/receivable-balance", () => ({
-  loadReceivableBalance: loadReceivableBalanceMock,
-}));
-
 vi.mock("@pos/db", () => ({
   db: {
     $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      expense: { aggregate: expenseAggregateMock, count: expenseCountMock, findMany: expenseFindManyMock },
+      expense: { findMany: expenseFindManyMock },
       supplierPayable: { findMany: payableFindManyMock },
     }),
     manualIncome: { findMany: manualIncomeFindManyMock },
@@ -64,8 +55,6 @@ vi.mock("@pos/db", () => ({
       findMany: inventoryLogFindManyMock,
     },
     expense: {
-      aggregate: expenseAggregateMock,
-      count: expenseCountMock,
       findMany: expenseFindManyMock,
     },
     supplierPayable: { findMany: payableFindManyMock },
@@ -85,17 +74,11 @@ describe("GET /api/finance/report", () => {
     debtPaymentLogFindManyMock.mockResolvedValue([]);
     cashierShiftFindManyMock.mockResolvedValue([]);
     inventoryLogFindManyMock.mockResolvedValue([]);
-    expenseAggregateMock.mockResolvedValue({
-      _sum: { amount: null, changeAmount: null },
-      _count: { _all: 0 },
-    });
-    expenseCountMock.mockResolvedValue(0);
     expenseFindManyMock.mockResolvedValue([]);
     payableFindManyMock.mockResolvedValue([]);
     receivableFindManyMock.mockResolvedValue([]);
     globalRolePermissionsMock.mockResolvedValue({});
     canRolePerformActionMock.mockImplementation(() => false);
-    loadReceivableBalanceMock.mockReset();
     manualIncomeFindManyMock.mockResolvedValue([]);
     productSubcategoryFindManyMock.mockResolvedValue([]);
   });
@@ -113,6 +96,33 @@ describe("GET /api/finance/report", () => {
 
     expect(requirePermissionMock).toHaveBeenCalledWith("financial-report", "read");
     expect(productSubcategoryFindManyMock).not.toHaveBeenCalled();
+  });
+
+  it("loads dated balance movements only for the permitted store and exposes the expense category totals", async () => {
+    canRolePerformActionMock.mockImplementation((_role, resource) =>
+      ["transaction", "customer.receivable"].includes(resource));
+    receivableFindManyMock.mockImplementation(async ({ where }) => where.debtDate ? [{
+      debtDate: new Date("2026-10-30T00:00:00Z"), amount: 100, amountPaid: 100,
+      payments: [
+        { method: "CASH", amount: 30, paidAt: new Date("2026-11-29T00:00:00Z"), createdAt: new Date("2026-11-30T03:00:00Z") },
+        { method: "CASH", amount: 70, paidAt: new Date("2026-11-30T00:00:00Z"), createdAt: new Date("2026-11-30T03:00:00Z") },
+      ],
+    }] : []);
+    expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [{
+      category: "SUPPLIES", customCategory: { name: "Bahan" }, amount: 50, changeAmount: 5, hasMissingCostSnapshot: true,
+    }]);
+
+    const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-01&dateTo=2026-11-29"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.summary).toMatchObject({ expenseTotal: 45, receivableBalance: 70 });
+    expect(body.details).toMatchObject({
+      receivables: { opening: 100, originated: 0, paid: 30, closing: 70 },
+      expenseCategories: [{ label: "Bahan", amount: 45, count: 1, incompleteCount: 1 }],
+    });
+    expect(receivableFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { storeId: "store-main", debtDate: { lte: new Date("2026-11-29T00:00:00Z") } },
+    }));
   });
 
   it("returns the reporting catalog for a summary even on a day without sales", async () => {
@@ -152,7 +162,7 @@ describe("GET /api/finance/report", () => {
     }]);
     const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-05-20&dateTo=2026-05-20"));
     expect(response.status).toBe(200);
-    expect(transactionFindManyMock).toHaveBeenCalledTimes(2);
+    expect(transactionFindManyMock).toHaveBeenCalledTimes(3);
     const query = transactionFindManyMock.mock.calls[1][0];
     expect(query.where).not.toHaveProperty("invoiceDate");
     expect(query.where.OR[0].payments.some.createdAt).toEqual({ gte: new Date("2026-05-19T17:00:00Z"), lt: new Date("2026-05-20T17:00:00Z") });
@@ -252,6 +262,7 @@ describe("GET /api/finance/report", () => {
         createdAt: true,
         transaction: {
           select: {
+            invoiceDate: true,
             salesName: true,
             salesperson: { select: { name: true } },
           },
@@ -269,14 +280,10 @@ describe("GET /api/finance/report", () => {
   });
 
   it("aggregates store expenses and exposes expense and estimated-net-profit KPIs", async () => {
-    expenseAggregateMock.mockResolvedValue({
-      _sum: {
-        amount: { toString: () => "35000.00" },
-        changeAmount: { toString: () => "5000.00" },
-      },
-      _count: { _all: 2 },
-    });
-    expenseCountMock.mockResolvedValue(1);
+    expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [
+      { category: "SUPPLIES", amount: { toString: () => "25000.00" }, changeAmount: 5000, hasMissingCostSnapshot: true },
+      { category: "OTHER", amount: 10000, changeAmount: 0, hasMissingCostSnapshot: false },
+    ]);
 
     const response = await GET(
       new NextRequest(
@@ -285,7 +292,7 @@ describe("GET /api/finance/report", () => {
     );
     const body = await response.json();
 
-    expect(expenseAggregateMock).toHaveBeenCalledWith({
+    expect(expenseFindManyMock).toHaveBeenCalledWith({
       where: expect.objectContaining({
         storeId: "store-main",
         deletedAt: null,
@@ -295,12 +302,9 @@ describe("GET /api/finance/report", () => {
         },
         OR: expect.arrayContaining([expect.objectContaining({ backdatedPurchaseDueId: null })]),
       }),
-      _sum: { amount: true, changeAmount: true },
-      _count: { _all: true },
-    });
-    expect(expenseCountMock).toHaveBeenCalledWith({
-      where: expect.objectContaining({
-        storeId: "store-main",
+      select: expect.objectContaining({
+        amount: true,
+        changeAmount: true,
         hasMissingCostSnapshot: true,
       }),
     });
@@ -311,7 +315,6 @@ describe("GET /api/finance/report", () => {
   });
 
   it("menghitung pelunasan otomatis dan transfer beberapa hutang tepat satu kali", async () => {
-    expenseAggregateMock.mockResolvedValue({ _sum: { amount: 350, changeAmount: 0 }, _count: { _all: 1 } });
     const payment = (id: string, amount: number) => ({ id, amount, paidAt: new Date("2026-11-05T00:00:00Z"), origin: "MANUAL" });
     const debt = (id: string, amount: number, reportCategory: string, payments: unknown[], dueDate: Date | null = null) => ({ id, storeId: "store-main", supplierName: id, amount, debtDate: new Date("2026-11-01T00:00:00Z"), dueDate, reportCategory, note: null, payments });
     payableFindManyMock.mockResolvedValue([
@@ -441,7 +444,9 @@ describe("GET /api/finance/report", () => {
       (_role, resource, action) =>
         action === "read" && ["transaction", "customer.receivable"].includes(resource),
     );
-    loadReceivableBalanceMock.mockResolvedValueOnce(425000);
+    receivableFindManyMock.mockImplementation(async ({ where }) => where.debtDate ? [{
+      debtDate: new Date("2026-04-30T00:00:00Z"), amount: 425000, amountPaid: 0, payments: [],
+    }] : []);
 
     const response = await GET(
       new NextRequest(
@@ -469,10 +474,9 @@ describe("GET /api/finance/report", () => {
       "read",
       permissions,
     );
-    expect(loadReceivableBalanceMock).toHaveBeenCalledWith(
-      "store-main",
-      "2026-05-31",
-    );
+    expect(receivableFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { storeId: "store-main", debtDate: { lte: new Date("2026-05-31T00:00:00Z") } },
+    }));
     expect(body.summary.receivableBalance).toBe(425000);
   });
 
@@ -511,8 +515,9 @@ describe("GET /api/finance/report", () => {
         "read",
         permissions,
       );
-      expect(loadReceivableBalanceMock).not.toHaveBeenCalled();
+      expect(receivableFindManyMock.mock.calls.some(([query]) => query.where.debtDate)).toBe(false);
       expect(body.summary).not.toHaveProperty("receivableBalance");
+      expect(body.details).not.toHaveProperty("receivables");
     },
   );
 
@@ -551,8 +556,9 @@ describe("GET /api/finance/report", () => {
         "read",
         permissions,
       );
-      expect(loadReceivableBalanceMock).not.toHaveBeenCalled();
+      expect(receivableFindManyMock.mock.calls.some(([query]) => query.where.debtDate)).toBe(false);
       expect(body.summary).not.toHaveProperty("receivableBalance");
+      expect(body.details).not.toHaveProperty("receivables");
     },
   );
 
@@ -571,6 +577,6 @@ describe("GET /api/finance/report", () => {
 
     expect(response.status).toBe(403);
     expect(transactionFindManyMock).not.toHaveBeenCalled();
-    expect(loadReceivableBalanceMock).not.toHaveBeenCalled();
+    expect(receivableFindManyMock).not.toHaveBeenCalled();
   });
 });

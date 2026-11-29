@@ -48,7 +48,7 @@ describe("klasifikasi produk di laporan", () => {
     const report = buildFinancialReport({ dateFrom: "2026-09-02", dateTo: "2026-09-02", transactions: [transaction], shifts: [] });
     expect(report.summary.revenue).toBe(90);
     expect(report.categories).toEqual(expect.arrayContaining([expect.objectContaining({ categoryName: "ATK", revenue: 54 }), expect.objectContaining({ categoryName: "Percetakan", revenue: 36 })]));
-    expect(report.subcategories).toEqual(expect.arrayContaining([expect.objectContaining({ categoryName: "ATK", subcategoryName: "Buku", revenue: 54, grossProfit: 40 }), expect.objectContaining({ categoryName: "Percetakan", subcategoryName: "PRINT", revenue: 36, grossProfit: 30 })]));
+    expect(report.subcategories).toEqual(expect.arrayContaining([expect.objectContaining({ categoryName: "ATK", subcategoryName: "Buku", revenue: 54, grossProfit: 34 }), expect.objectContaining({ categoryName: "Percetakan", subcategoryName: "PRINT", revenue: 36, grossProfit: 26 })]));
   });
 
   it("menyertakan rincian yang sama pada jurnal dan workbook bulanan", () => {

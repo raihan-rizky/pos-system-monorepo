@@ -2,6 +2,7 @@ import { netInitialPayments } from "@/features/customer-debt/helpers/net-initial
 import { allocateIncomeItems, incomeClassification, incomeItemClassification, type IncomeItem } from "./income-categories";
 import { buildIncomePeriod } from "./income-period";
 import type { DailyManualIncome } from "./daily-income";
+import { buildReportPeriodBalances, type ReportBalanceManualReceivable, type ReportBalanceTransaction } from "./report-period-balances";
 
 type NullableNumber = number | string | null | undefined;
 
@@ -11,9 +12,11 @@ export type FinancialReportTransaction = {
   id: string;
   invoiceNumber: string | null;
   createdAt: Date;
+  invoiceDate?: Date;
   status: string;
   paymentMethod: string;
   total: NullableNumber;
+  tax?: NullableNumber;
   amountPaid: NullableNumber;
   change?: NullableNumber;
   discount: NullableNumber;
@@ -45,7 +48,7 @@ export type FinancialReportTransaction = {
 };
 
 export type FinancialReportCollection = Pick<FinancialReportTransaction,
-  "id" | "createdAt" | "status" | "paymentMethod" | "total" | "amountPaid" | "change" | "payments" | "debtPaymentLogs" | "salesName" | "salesperson">;
+  "id" | "createdAt" | "invoiceDate" | "status" | "paymentMethod" | "total" | "amountPaid" | "change" | "payments" | "debtPaymentLogs" | "salesName" | "salesperson">;
 
 export type FinancialReportDebtPayment = {
   transactionId: string;
@@ -53,6 +56,7 @@ export type FinancialReportDebtPayment = {
   amount: NullableNumber;
   createdAt: Date;
   transaction?: {
+    invoiceDate?: Date;
     salesName?: string | null;
     salesperson?: { name?: string | null } | null;
   } | null;
@@ -101,6 +105,7 @@ export type FinancialReportExpenseSummary = {
   changeAmount: NullableNumber;
   entryCount: number;
   incompleteCount: number;
+  categories?: Array<{ label: string; amount: number; count: number; incompleteCount: number }>;
 };
 
 export type LossReason =
@@ -316,6 +321,8 @@ export function buildFinancialReport({
   receivableBalance,
   manualIncome = [],
   manualReceivables = [],
+  balanceTransactions,
+  balanceManualReceivables,
 }: {
   dateFrom: string;
   dateTo: string;
@@ -329,6 +336,8 @@ export function buildFinancialReport({
   receivableBalance?: number;
   manualIncome?: DailyManualIncome[];
   manualReceivables?: import("./income-period").IncomePeriodInput["manualReceivables"];
+  balanceTransactions?: ReportBalanceTransaction[];
+  balanceManualReceivables?: ReportBalanceManualReceivable[];
 }) {
   const paymentMap = new Map<
     string,
@@ -389,29 +398,49 @@ export function buildFinancialReport({
     }
   >();
 
-  let revenue = 0;
-  let collected = 0;
-  let grossProfit = 0;
   let discount = 0;
   let outstandingDp = 0;
   let outstandingTempo = 0;
   let missingCostLineCount = 0;
   let transactionCount = 0;
+  let invoiceNetCents = 0;
+  let taxCents = 0;
+  let manualIncomeCents = 0;
+  let salesWithCostCents = 0;
+  let recordedCostCents = 0;
+  let salesWithoutCostCents = 0;
+  let missingItemDetailsCount = 0;
+  let missingStockCostCount = 0;
+  const receiptCents = { periodInvoices: 0, earlierInvoices: 0, laterInvoices: 0, manualIncome: 0, manualReceivables: 0, unknownInvoiceDate: 0 };
+  const trackInvoiceReceipt = (amount: number, invoiceDate?: Date) => {
+    const issued = invoiceDate ? dateKey(invoiceDate) : undefined;
+    const key = !issued ? "unknownInvoiceDate" : issued < dateFrom ? "earlierInvoices" : issued > dateTo ? "laterInvoices" : "periodInvoices";
+    receiptCents[key] += Math.round(amount * 100);
+  };
+  const granularity = pickGranularity(rangeDays(dateFrom, dateTo));
+  const trendPoints = generateTrendBuckets(dateFrom, dateTo, granularity);
+  const trendIndex = new Map(trendPoints.map(point => [point.bucketKey, point]));
 
   const confirmedTransactions = transactions.filter((transaction) =>
     CONFIRMED_STATUSES.has(transaction.status),
   );
   const salespersonByTransaction = new Map<string, string>();
+  const salesByInvoice = new Map<string, number>();
 
   for (const transaction of confirmedTransactions) {
     const total = toNumber(transaction.total);
+    const tax = toNumber(transaction.tax);
+    const netCents = Math.max(0, Math.round(total * 100) - Math.round(tax * 100));
+    const net = netCents / 100;
     const amountPaid = Math.min(toNumber(transaction.amountPaid), total);
     const isTempo = transaction.paymentMethod === "TEMPO";
     const salespersonName =
       transaction.salesName || transaction.salesperson?.name || "Tanpa sales";
     let transactionGrossProfit = 0;
 
-    revenue += total;
+    invoiceNetCents += netCents;
+    salesByInvoice.set(transaction.id, net);
+    taxCents += Math.round(tax * 100);
     discount += toNumber(transaction.discount);
     outstandingDp +=
       transaction.status === "DP" ? Math.max(0, total - amountPaid) : 0;
@@ -422,20 +451,28 @@ export function buildFinancialReport({
     transactionCount += 1;
 
     const classification = incomeClassification(transaction);
-    const allocations = allocateIncomeItems(total, transaction);
+    const allocations = allocateIncomeItems(net, transaction);
     const itemAmounts = new Map(allocations.filter(row => row.itemIndex !== null).map(row => [row.itemIndex, row.amount]));
+    const point = trendIndex.get(bucketKeyForDate(transaction.invoiceDate ?? transaction.createdAt, granularity));
+    if (point) point.omzet += net;
     for (const [itemIndex, item] of transaction.items.entries()) {
       const quantity = toNumber(item.quantity);
-      const itemRevenue = toNumber(item.subtotal);
+      const itemRevenue = itemAmounts.get(itemIndex) ?? 0;
       const itemCost =
         item.unitCost === null || item.unitCost === undefined
           ? null
-          : toNumber(item.unitCost) * quantity;
+          : Math.round(toNumber(item.unitCost) * quantity * 100) / 100;
       const itemGrossProfit = itemCost === null ? 0 : itemRevenue - itemCost;
       const productKey = item.productId || item.productName;
 
-      if (itemCost === null) missingCostLineCount += 1;
-      grossProfit += itemGrossProfit;
+      if (itemCost === null) {
+        missingCostLineCount++;
+        salesWithoutCostCents += Math.round(itemRevenue * 100);
+      } else {
+        salesWithCostCents += Math.round(itemRevenue * 100);
+        recordedCostCents += Math.round(itemCost * 100);
+        if (point) point.cost += itemCost;
+      }
       transactionGrossProfit += itemGrossProfit;
 
       const product = productMap.get(productKey) ?? {
@@ -469,14 +506,18 @@ export function buildFinancialReport({
     }
 
     if (allocations[0]?.itemIndex === null) {
+      if (netCents > 0) {
+        missingItemDetailsCount++;
+        salesWithoutCostCents += netCents;
+      }
       const category = categoryMap.get(classification.category) ?? { categoryName: classification.category, transactionIds: new Set<string>(), quantity: 0, revenue: 0, grossProfit: 0 };
       category.transactionIds.add(transaction.id);
-      category.revenue = (Math.round(category.revenue * 100) + Math.round(total * 100)) / 100;
+      category.revenue = (Math.round(category.revenue * 100) + netCents) / 100;
       categoryMap.set(classification.category, category);
       const key = JSON.stringify([classification.category, classification.subcategory]);
       const subcategory = subcategoryMap.get(key) ?? { categoryName: classification.category, subcategoryName: classification.subcategory, transactionIds: new Set<string>(), revenue: 0, grossProfit: 0 };
       subcategory.transactionIds.add(transaction.id);
-      subcategory.revenue = (Math.round(subcategory.revenue * 100) + Math.round(total * 100)) / 100;
+      subcategory.revenue = (Math.round(subcategory.revenue * 100) + netCents) / 100;
       subcategoryMap.set(key, subcategory);
     }
 
@@ -488,13 +529,14 @@ export function buildFinancialReport({
       grossProfit: 0,
     };
     salesperson.transactionCount += 1;
-    salesperson.revenue += total;
+    salesperson.revenue += net;
     salesperson.grossProfit += transactionGrossProfit;
     salespersonMap.set(salespersonName, salesperson);
     salespersonByTransaction.set(transaction.id, salespersonName);
+    if (point) point.labaKotor += transactionGrossProfit;
   }
 
-  const revenueIds = new Set(confirmedTransactions.map((transaction) => transaction.id));
+  const invoiceDates = new Map(confirmedTransactions.map(transaction => [transaction.id, transaction.invoiceDate ?? transaction.createdAt]));
   const allocatedDebtIds = new Set<string>();
   for (const transaction of collectionTransactions ?? confirmedTransactions) {
     if (!CONFIRMED_STATUSES.has(transaction.status)) continue;
@@ -525,9 +567,9 @@ export function buildFinancialReport({
     for (const payment of payments) {
       if (payment.method === "TEMPO" || payment.amount <= 0 || dateKey(payment.createdAt) < dateFrom || dateKey(payment.createdAt) > dateTo) continue;
       received += payment.amount;
-      addPayment(payment.method, transaction.id, payment.amount, legacy && revenueIds.has(transaction.id) ? toNumber(transaction.total) : 0);
+      trackInvoiceReceipt(payment.amount, transaction.invoiceDate ?? invoiceDates.get(transaction.id));
+      addPayment(payment.method, transaction.id, payment.amount, legacy ? salesByInvoice.get(transaction.id) ?? 0 : 0);
     }
-    collected += received;
     const name = transaction.salesName || transaction.salesperson?.name || "Tanpa sales";
     const salesperson = salespersonMap.get(name) ?? { name, transactionCount: 0, revenue: 0, collected: 0, grossProfit: 0 };
     salesperson.collected += received;
@@ -545,7 +587,7 @@ export function buildFinancialReport({
     }
 
     const amount = toNumber(payment.amount);
-    collected += amount;
+    trackInvoiceReceipt(amount, payment.transaction?.invoiceDate ?? invoiceDates.get(payment.transactionId));
     addPayment(payment.paymentMethod, payment.transactionId, amount);
 
     const salespersonName =
@@ -570,8 +612,10 @@ export function buildFinancialReport({
   for (const entry of manualContributions) {
     const entryId = `manual:${entry.manualIncomeId}`;
     manualIncomeIds.add(entryId);
-    revenue = (Math.round(revenue * 100) + Math.round(entry.amount * 100)) / 100;
-    collected = (Math.round(collected * 100) + Math.round(entry.amount * 100)) / 100;
+    manualIncomeCents += Math.round(entry.amount * 100);
+    receiptCents.manualIncome += Math.round(entry.amount * 100);
+    const point = trendIndex.get(bucketKeyForDate(new Date(`${entry.date}T12:00:00+07:00`), granularity));
+    if (point) point.omzet += entry.amount;
     addPayment(entry.method, entryId, entry.amount, entry.amount);
     for (const allocation of entry.allocations) {
       const category = categoryMap.get(allocation.category) ?? { categoryName: allocation.category, transactionIds: new Set<string>(), quantity: 0, revenue: 0, grossProfit: 0 };
@@ -587,39 +631,13 @@ export function buildFinancialReport({
   }
 
   for (const entry of buildIncomePeriod({ fromDate: dateFrom, toDate: dateTo, transactions: [], manualIncome: [], manualReceivables }).contributions) {
-    collected = (Math.round(collected * 100) + Math.round(entry.amount * 100)) / 100;
+    receiptCents.manualReceivables += Math.round(entry.amount * 100);
     addPayment(entry.method, entry.id, entry.amount);
   }
 
   const lossBucketMap = new Map<LossReason, LossBucket>();
   let lossStokNet = 0;
   let lossStokUnclassifiedCount = 0;
-
-  const granularity = pickGranularity(rangeDays(dateFrom, dateTo));
-  const trendPoints = generateTrendBuckets(dateFrom, dateTo, granularity);
-  const trendIndex = new Map(trendPoints.map((p) => [p.bucketKey, p]));
-  const manualTrendCents = new Map<string, number>();
-
-  for (const transaction of confirmedTransactions) {
-    const txKey = bucketKeyForDate(transaction.createdAt, granularity);
-    const txPoint = trendIndex.get(txKey);
-    if (!txPoint) continue;
-    const txTotal = toNumber(transaction.total);
-    txPoint.omzet += txTotal;
-    for (const item of transaction.items) {
-      if (item.unitCost === null || item.unitCost === undefined) continue;
-      txPoint.cost += toNumber(item.unitCost) * toNumber(item.quantity);
-    }
-  }
-
-  for (const entry of manualContributions) {
-    const key = bucketKeyForDate(new Date(`${entry.date}T12:00:00+07:00`), granularity);
-    const point = trendIndex.get(key);
-    if (!point) continue;
-    const cents = Math.round(entry.amount * 100);
-    point.omzet = (Math.round(point.omzet * 100) + cents) / 100;
-    manualTrendCents.set(key, (manualTrendCents.get(key) ?? 0) + cents);
-  }
 
   for (const log of inventoryLogs) {
     const quantity = toNumber(log.quantity);
@@ -629,7 +647,7 @@ export function buildFinancialReport({
       log.unitCost === null || log.unitCost === undefined
         ? null
         : toNumber(log.unitCost);
-    const value = unitCost === null ? 0 : signedQty * unitCost;
+    const value = unitCost === null ? 0 : Math.round(signedQty * unitCost * 100) / 100;
 
     const reasonKey: LossReason | null =
       log.reason === "WASTE" ||
@@ -644,6 +662,7 @@ export function buildFinancialReport({
     if (reasonKey === null) continue;
 
     if (reasonKey === "UNCLASSIFIED") lossStokUnclassifiedCount += 1;
+    if (unitCost === null && signedQty !== 0) missingStockCostCount++;
 
     lossStokNet += value;
 
@@ -661,12 +680,17 @@ export function buildFinancialReport({
     if (log.createdAt) {
       const logKey = bucketKeyForDate(log.createdAt, granularity);
       const logPoint = trendIndex.get(logKey);
-      if (logPoint) logPoint.cost += value;
+      if (logPoint) {
+        logPoint.cost += value;
+        logPoint.labaKotor -= value;
+      }
     }
   }
 
   for (const point of trendPoints) {
-    point.labaKotor = (Math.round(point.omzet * 100) - Math.round(point.cost * 100) - (manualTrendCents.get(point.bucketKey) ?? 0)) / 100;
+    point.omzet = Math.round(point.omzet * 100) / 100;
+    point.cost = Math.round(point.cost * 100) / 100;
+    point.labaKotor = Math.round(point.labaKotor * 100) / 100;
   }
 
   const reportShifts = shifts.map((shift) => ({
@@ -681,7 +705,11 @@ export function buildFinancialReport({
     status: shift.status,
   }));
 
-  const grossProfitNet = grossProfit - lossStokNet;
+  const revenue = (invoiceNetCents + manualIncomeCents) / 100;
+  const collected = Object.values(receiptCents).reduce((sum, amount) => sum + amount, 0) / 100;
+  const grossProfitNet = (salesWithCostCents - recordedCostCents - Math.round(lossStokNet * 100)) / 100;
+  const balances = balanceTransactions ? buildReportPeriodBalances(dateFrom, dateTo, balanceTransactions, balanceManualReceivables) : undefined;
+  const closingReceivables = balances?.receivables?.closing ?? receivableBalance;
   const expenseTotal = expenseSummary
     ? Math.max(
         0,
@@ -701,6 +729,20 @@ export function buildFinancialReport({
   return {
     dateFrom,
     dateTo,
+    details: {
+      sales: { invoiceNet: invoiceNetCents / 100, tax: taxCents / 100, discount: Math.round(discount * 100) / 100, manual: manualIncomeCents / 100 },
+      collections: {
+        periodInvoices: receiptCents.periodInvoices / 100,
+        earlierInvoices: receiptCents.earlierInvoices / 100,
+        laterInvoices: receiptCents.laterInvoices / 100,
+        manualIncome: receiptCents.manualIncome / 100,
+        manualReceivables: receiptCents.manualReceivables / 100,
+        unknownInvoiceDate: receiptCents.unknownInvoiceDate / 100,
+      },
+      profit: { salesWithCost: salesWithCostCents / 100, recordedCost: recordedCostCents / 100, salesWithoutCost: salesWithoutCostCents / 100, missingItemDetailsCount, missingStockCostCount },
+      expenseCategories: expenseSummary?.categories ?? [],
+      ...balances,
+    },
     summary: {
       transactionCount,
       manualIncomeCount: manualIncomeIds.size,
@@ -709,9 +751,9 @@ export function buildFinancialReport({
       grossProfit: grossProfitNet,
       grossMargin: revenue > 0 ? grossProfitNet / revenue : 0,
       discount,
-      outstandingDp,
+      outstandingDp: balances?.outstandingDp.closing ?? outstandingDp,
       outstandingTempo,
-      ...(receivableBalance === undefined ? {} : { receivableBalance }),
+      ...(closingReceivables === undefined ? {} : { receivableBalance: closingReceivables }),
       shiftDiscrepancy: reportShifts.reduce(
         (sum, shift) => sum + shift.discrepancy,
         0,

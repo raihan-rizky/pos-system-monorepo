@@ -33,9 +33,6 @@ export function useFinancialReport(params: FinancialReportParams) {
   return useQuery({
     queryKey: ["financial-report", params],
     queryFn: () => fetchFinancialReport(params),
-    placeholderData: (previous, previousQuery) => {
-      const previousParams = previousQuery?.queryKey[1] as FinancialReportParams | undefined;
-      return previousParams?.view === params.view && previousParams?.summaryCatalog === params.summaryCatalog ? previous : undefined;
-    },
+    enabled: Boolean(params.dateFrom && params.dateTo && params.dateFrom <= params.dateTo),
   });
 }

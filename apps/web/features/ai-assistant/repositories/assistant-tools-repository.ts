@@ -149,6 +149,7 @@ export async function getFinancialReportAnalysis({
         status: true,
         paymentMethod: true,
         total: true,
+        tax: true,
         amountPaid: true,
         discount: true,
         salesName: true,
@@ -235,6 +236,7 @@ export async function getFinancialReportAnalysis({
       ...transaction,
       createdAt: transaction.invoiceDate,
       total: toNumber(transaction.total as DecimalLike),
+      tax: toNumber(transaction.tax as DecimalLike),
       amountPaid: toNumber(transaction.amountPaid as DecimalLike),
       discount: toNumber(transaction.discount as DecimalLike),
       items: transaction.items.map((item) => ({

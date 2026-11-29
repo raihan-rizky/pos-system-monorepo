@@ -457,7 +457,7 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Gunakan perintah AI", description: "Ekspor dari chat tetap berupa jurnal transaksi. Jika periode dan format tidak disebutkan, sistem memakai 30 hari terakhir dan PDF. Untuk template bulanan delapan sheet, gunakan dialog Ekspor di halaman Laporan Keuangan." },
       { title: "Unduh file dan baca saran", description: "File muncul sebagai kartu di chat tanpa auto-download. Klik Download PDF/Excel saat siap; setelah berhasil tombol berubah menjadi Download ulang dan saran Pak Teladan dibuat dari angka laporan yang sama." },
       { title: "Minta analisis menyeluruh", description: "Untuk analisis keuangan, Pak Teladan memeriksa seluruh metrik laporan dalam satu periode—ringkasan, metode pembayaran, produk, kategori, sales, shift, kehilangan stok, dan tren—lalu memberi saran." },
-      { title: "Pahami KPI biaya", description: "KPI Pengeluaran mencakup pengeluaran manual dan Pembelian Barang. Laba Bersih (Estimasi) adalah Laba Kotor dikurangi seluruh pengeluaran dan bukan laporan laba akrual formal." },
+      { title: "Periksa rincian angka", description: "Di Laporan Lengkap, pilih tanggal Dari dan Sampai (WIB), lalu buka Lihat rincian angka. Omzet mengikuti tanggal nota sebelum pajak plus pemasukan manual. Terkumpul mengikuti tanggal bayar, termasuk pembayaran nota lama. Laba Kotor menandai HPP yang belum lengkap. Pengeluaran diurai per kategori. Piutang dan Outstanding DP menampilkan saldo awal, tagihan baru, pembayaran tercatat, dan saldo akhir sesuai izin." },
     ],
   }),
   workflow({
