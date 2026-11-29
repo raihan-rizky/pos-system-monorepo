@@ -23,6 +23,7 @@ const ACTIVE_NAV: Record<PreviewPage, string | null> = {
   shift: "shift",
   production: "production",
   salespersons: "salespersons",
+  whatsapp: "wa",
   assistant: null,
 };
 

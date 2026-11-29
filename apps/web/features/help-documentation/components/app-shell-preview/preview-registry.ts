@@ -12,6 +12,7 @@ import { SalespersonsPreview } from "./pages/SalespersonsPreview";
 import { SettingsPreview } from "./pages/SettingsPreview";
 import { ShiftPreview } from "./pages/ShiftPreview";
 import { SuppliersPreview } from "./pages/SuppliersPreview";
+import { WhatsAppPreview } from "./pages/WhatsAppPreview";
 
 export const PREVIEW_RENDERERS: Record<HelpStepVisual["page"], PreviewRenderer> = {
   settings: SettingsPreview,
@@ -25,6 +26,7 @@ export const PREVIEW_RENDERERS: Record<HelpStepVisual["page"], PreviewRenderer> 
   shift: ShiftPreview,
   production: ProductionPreview,
   salespersons: SalespersonsPreview,
+  whatsapp: WhatsAppPreview,
   assistant: AssistantPreview,
 };
 
@@ -128,6 +130,12 @@ const assistantState = (target: string) => target === "assistant-button"
   ? "assistant-closed"
   : "assistant-open";
 
+const whatsappState = (target: string) => {
+  if (target === "wa-send") return "whatsapp-send";
+  if (target === "wa-unknown-status") return "whatsapp-unconfirmed";
+  return "whatsapp-inbox";
+};
+
 const STATE_RESOLVERS: Record<HelpStepVisual["page"], (target: string) => string> = {
   settings: settingsState,
   history: historyState,
@@ -140,6 +148,7 @@ const STATE_RESOLVERS: Record<HelpStepVisual["page"], (target: string) => string
   shift: shiftState,
   production: productionState,
   salespersons: salespersonsState,
+  whatsapp: whatsappState,
   assistant: assistantState,
 };
 

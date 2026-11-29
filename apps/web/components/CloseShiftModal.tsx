@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Modal, Input, Button } from "@pos/ui";
 import { AlertCircle } from "lucide-react";
 import { useCloseShift, useCloseShiftSummary, CashierShift } from "@/hooks/useShift";
@@ -13,6 +13,8 @@ interface CloseShiftModalProps {
 }
 
 export function CloseShiftModal({ open, onClose, shift }: CloseShiftModalProps) {
+  const amountId = useId();
+  const noteId = useId();
   const [closingBalance, setClosingBalance] = useState<string>("");
   const [note, setNote] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -39,7 +41,8 @@ export function CloseShiftModal({ open, onClose, shift }: CloseShiftModalProps) 
         closingBalance: Number(closingBalance),
         note: note || undefined
       });
-      // Sukses
+      setClosingBalance("");
+      setNote("");
       onClose();
     } catch (error) {
       setSubmitError(
@@ -51,42 +54,43 @@ export function CloseShiftModal({ open, onClose, shift }: CloseShiftModalProps) 
   };
 
   const currentClosing = closingBalance === "" ? 0 : Number(closingBalance);
-  const hasClosingInput = closingBalance !== "" && Number.isFinite(currentClosing);
+  const hasClosingInput = closingBalance !== "" && Number.isFinite(currentClosing) && currentClosing >= 0;
   const expectedBalance = summary?.expectedBalance ?? null;
   const discrepancy =
     hasClosingInput && expectedBalance !== null ? currentClosing - expectedBalance : null;
-  const hasDiscrepancy = discrepancy !== null && discrepancy !== 0;
-  const moneyOrLoading = (value: number | null) => {
-    if (value !== null) return formatRupiah(value);
-    return summaryLoading ? "Memuat..." : "-";
-  };
+  const discrepancyTone = discrepancy === null ? "text-surface-500"
+    : discrepancy < 0 ? "text-red-700" : discrepancy > 0 ? "text-amber-800" : "text-green-800";
+  const discrepancyDescription = discrepancy === null ? null
+    : discrepancy < 0 ? "Kas kurang" : discrepancy > 0 ? "Kas lebih" : "Uang laci sesuai";
 
   return (
-    <Modal open={open} onClose={onClose} title="Tutup Shift Kasir">
-      <div className="mb-6 bg-surface-50 rounded-xl p-4 border border-surface-100">
-        <h3 className="text-sm font-bold text-surface-900 mb-3">Ringkasan Shift</h3>
-        <div className="space-y-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-surface-500">Waktu Mulai:</span>
-            <span className="font-semibold text-surface-900">{formatDate(shift.openedAt)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-surface-500">Modal Awal Laci:</span>
-            <span className="font-semibold text-brand-600">{formatRupiah(shift.openingBalance)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-surface-500">Total transaksi CASH yang terinput:</span>
-            <span className="font-semibold text-surface-900">
-              {moneyOrLoading(summary?.totalCashTransactions ?? null)}
-            </span>
-          </div>
-          <div className="flex justify-between border-t border-surface-200 pt-2">
-            <span className="text-surface-500">Ekspektasi Uang Akhir di Laci:</span>
-            <span className="font-extrabold text-surface-900">
-              {moneyOrLoading(expectedBalance)}
-            </span>
-          </div>
+    <Modal open={open} onClose={onClose} title="Tutup Shift Kasir" size="lg">
+      <div className="mb-5 overflow-hidden rounded-xl border border-surface-200 bg-surface-50">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-4">
+          <h3 className="text-sm font-bold text-surface-900">Rekap laci</h3>
+          <p className="text-xs text-surface-600">
+            Mulai <time dateTime={shift.openedAt}>{formatDate(shift.openedAt)}</time>
+          </p>
         </div>
+        <dl className="space-y-2 p-4 text-sm" aria-busy={summaryLoading}>
+          <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+            <dt className="text-surface-600">Modal awal</dt>
+            <dd className="font-mono font-semibold tabular-nums text-surface-900">{formatRupiah(shift.openingBalance)}</dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+            <dt className="text-surface-600">Kas bersih masuk</dt>
+            <dd className="font-mono font-semibold tabular-nums text-surface-900">
+              {summary ? formatRupiah(summary.totalCashTransactions) : "—"}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-surface-200 pt-3">
+            <dt className="font-semibold text-surface-900">Saldo perkiraan</dt>
+            <dd className="font-mono text-lg font-bold tabular-nums text-surface-900">
+              {expectedBalance === null ? "—" : formatRupiah(expectedBalance)}
+            </dd>
+          </div>
+        </dl>
+        {summaryLoading && <p role="status" className="px-4 pb-3 text-xs text-surface-600">Memuat rekap kas…</p>}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -98,22 +102,26 @@ export function CloseShiftModal({ open, onClose, shift }: CloseShiftModalProps) 
         {submitError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-danger-50 px-3 py-2.5 text-sm text-red-700"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{submitError}</span>
           </div>
         )}
 
-        <div>
-          <label className="block text-sm font-medium text-surface-700 mb-1">
-            Uang Fisik di Laci Sekarang
-          </label>
-          <p className="text-xs text-surface-400 mb-3">Hitung seluruh uang tunai yang ada di dalam laci kasir saat ini.</p>
-          <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-surface-500 font-bold">Rp</span>
+        {summaryError && (
+          <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+            Rekap kas belum bisa dimuat. Saldo dihitung kembali saat shift ditutup.
+          </p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
             <Input
+              id={amountId}
+              label="Uang fisik di laci"
               type="number"
+              inputMode="numeric"
               required
               min="0"
               value={closingBalance}
@@ -122,76 +130,34 @@ export function CloseShiftModal({ open, onClose, shift }: CloseShiftModalProps) 
                 setSubmitError(null);
               }}
               placeholder="0"
-              className="pl-12 text-xl font-extrabold h-14"
+              icon={<span aria-hidden="true" className="text-sm font-semibold">Rp</span>}
+              className="h-12 pl-11 font-mono text-lg font-bold tabular-nums"
             />
+            {hasClosingInput && <p className="mt-1 pl-1 text-xs tabular-nums text-surface-600">{formatRupiah(currentClosing)}</p>}
           </div>
-          <p className="text-xs text-brand-600 font-medium mt-1.5">
-            Diformat: {formatRupiah(currentClosing)}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-surface-200 bg-white px-4 py-3">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-surface-600">
-              Uang Kurang / Lebih
-            </span>
-            <span
-              className={`font-extrabold ${discrepancy === null
-                ? "text-surface-400"
-                : discrepancy === 0
-                  ? "text-success-600"
-                  : "text-danger-600"
-                }`}
-            >
-              {discrepancy === null
-                ? hasClosingInput
-                  ? "Memuat..."
-                  : "-"
-                : `${discrepancy > 0 ? "+" : ""}${formatRupiah(discrepancy)}`}
-            </span>
+          <div className="min-w-0 rounded-xl border border-surface-200 bg-white px-3 py-2.5">
+            <p className="text-sm font-medium text-surface-700">Selisih</p>
+            <output htmlFor={amountId} className={`block break-words font-mono text-lg font-bold tabular-nums ${discrepancyTone}`}>
+              {discrepancy === null ? "—" : (discrepancy > 0 ? "+" : "") + formatRupiah(discrepancy)}
+            </output>
+            {discrepancyDescription && <p className={`text-xs font-medium ${discrepancyTone}`}>{discrepancyDescription}</p>}
           </div>
         </div>
 
-        {summaryError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>Ringkasan transaksi CASH gagal dimuat. Sistem tetap akan menghitung ulang saat shift ditutup.</span>
-          </div>
-        )}
+        <Input
+          id={noteId}
+          label="Catatan (opsional)"
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
 
-        {hasDiscrepancy && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Ada selisih kas sebesar {formatRupiah(Math.abs(discrepancy))}. Periksa apakah ada transaksi yang belum dibuat invoice.
-            </span>
-          </div>
-        )}
-
-        <div>
-          <label className="block text-sm font-medium text-surface-700 mb-1">
-            Catatan (Opsional)
-          </label>
-          <Input
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Cth: Sempat ambil untuk beli minum"
-          />
-        </div>
-
-        <div className="pt-4 flex gap-3">
+        <div className="flex gap-3 border-t border-surface-100 pt-4">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1" disabled={isPending}>
             Batal
           </Button>
-          <Button type="submit" variant="danger" className="flex-1" disabled={isPending}>
-            {isPending ? "Memproses..." : "Akhiri Shift"}
+          <Button type="submit" variant="danger" className="flex-1" loading={isPending}>
+            {isPending ? "Menutup shift…" : "Akhiri Shift"}
           </Button>
         </div>
       </form>

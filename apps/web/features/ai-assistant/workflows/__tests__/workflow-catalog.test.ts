@@ -4,6 +4,21 @@ import { readFileSync } from "node:fs";
 import { FAQ_WORKFLOWS } from "../workflow-catalog";
 
 describe("FAQ workflow catalog", () => {
+  it("guides operators through confirmed and uncertain WhatsApp replies", () => {
+    const reply = FAQ_WORKFLOWS.find((workflow) => workflow.faqNumber === 58);
+    expect(reply).toMatchObject({
+      faqNumber: 58,
+      route: "/wa",
+      requiredCapabilities: [
+        { resource: "whatsapp", action: "read" },
+        { resource: "whatsapp", action: "create" },
+      ],
+    });
+    expect(reply?.steps.map((step) => step.description).join(" ")).toContain("Periksa percakapan");
+    const faq = readFileSync(new URL("../../docs/help/faq.md", import.meta.url), "utf8");
+    expect(faq).toContain("### Q58: Bagaimana cara memeriksa status balasan WhatsApp?");
+  });
+
   it("guides owners to reset only price history without deleting the product catalog", () => {
     const reset = FAQ_WORKFLOWS.find(workflow => workflow.faqNumber === 46);
     expect(reset).toMatchObject({ route: "/settings", allowedRoles: ["OWNER"] });
@@ -21,7 +36,7 @@ describe("FAQ workflow catalog", () => {
   });
   it("mempertahankan urutan nomor FAQ saat panduan perubahan nota ditambahkan", () => {
     expect(FAQ_WORKFLOWS.map(workflow => workflow.faqNumber)).toEqual(
-      Array.from({ length: 57 }, (_, index) => index + 1),
+      Array.from({ length: 58 }, (_, index) => index + 1),
     );
   });
 
@@ -137,9 +152,9 @@ describe("FAQ workflow catalog", () => {
   });
 
   it("defines one serializable guided workflow for each numbered FAQ", () => {
-    expect(FAQ_WORKFLOWS).toHaveLength(57);
+    expect(FAQ_WORKFLOWS).toHaveLength(58);
     expect(FAQ_WORKFLOWS.map((workflow) => workflow.faqNumber).sort((a, b) => a - b))
-      .toEqual(Array.from({ length: 57 }, (_, index) => index + 1));
+      .toEqual(Array.from({ length: 58 }, (_, index) => index + 1));
 
     for (const workflow of FAQ_WORKFLOWS) {
       expect(workflow.id).toMatch(/^faq-q\d{2}-[a-z0-9-]+$/);

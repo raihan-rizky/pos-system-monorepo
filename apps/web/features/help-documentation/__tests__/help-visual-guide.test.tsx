@@ -341,11 +341,24 @@ describe("visual help guides", () => {
       {
         page: "shift" as const,
         target: "shift-primary",
-        sources: [new URL("../../../app/(main)/shift/page.tsx", import.meta.url)],
+        sources: [
+          new URL("../../../app/(main)/shift/page.tsx", import.meta.url),
+          new URL("../../../components/CloseShiftModal.tsx", import.meta.url),
+        ],
         markers: [
           "Riwayat Shift Kasir",
-          "Daftar rekapan sesi kasir dan selisih kas laci uang",
-          "Ekspetasi Tutup Laci",
+          "Tutup Shift",
+          "Total Shift",
+          "Total Selisih",
+          "Rata-rata Durasi",
+          "Waktu Mulai",
+          "Waktu Selesai",
+          "Modal awal",
+          "Kas bersih masuk",
+          "Saldo perkiraan",
+          "Uang fisik",
+          "Selisih",
+          "Durasi",
         ],
       },
       {
@@ -718,6 +731,67 @@ describe("visual help guides", () => {
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.help-step-glow-animated[\s\S]*\.help-step-callout-glow-animated[\s\S]*animation: none/,
     );
+  });
+
+  it("shows the updated shift balance panel and close reconciliation in their preview states", () => {
+    const overviewHtml = renderToStaticMarkup(
+      <VisualGuideMockup
+        visual={{ page: "shift", target: "shift-primary", callout: "Panduan shift kasir." }}
+        stepNumber={1}
+        stepTitle="Ringkasan shift"
+      />,
+    );
+
+    for (const marker of [
+      "Riwayat Shift Kasir",
+      "Saldo perkiraan",
+      "Modal awal",
+      "Kas bersih masuk",
+      "Tutup Shift",
+      "Total Shift",
+      "Total Selisih",
+      "Rata-rata Durasi",
+      "Waktu Mulai",
+      "Waktu Selesai",
+      "Uang fisik",
+      "Selisih",
+      "6j 24m",
+    ]) {
+      expect(overviewHtml, `shift overview preview: ${marker}`).toContain(marker);
+    }
+    expect(overviewHtml).toContain("bg-surface-900");
+    expect(overviewHtml).toContain("border-brand-400");
+    expect(overviewHtml).toContain("sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]");
+    expect(overviewHtml).toContain("border-surface-200 bg-surface-100");
+    expect(overviewHtml).toContain("text-surface-800");
+    expect(overviewHtml).toContain("hidden overflow-x-auto md:block");
+    expect(overviewHtml).toContain("space-y-3 p-4 md:hidden");
+
+    const closeModalHtml = renderToStaticMarkup(
+      <VisualGuideMockup
+        visual={{ page: "shift", target: "shift-closing-cash", callout: "Panduan tutup shift." }}
+        stepNumber={1}
+        stepTitle="Tutup shift"
+      />,
+    );
+
+    for (const marker of [
+      "Tutup Shift Kasir",
+      "Saldo perkiraan",
+      "Uang fisik di laci",
+      "Selisih",
+    ]) {
+      expect(closeModalHtml, `shift close preview: ${marker}`).toContain(marker);
+    }
+
+    const editModalHtml = renderToStaticMarkup(
+      <VisualGuideMockup
+        visual={{ page: "shift", target: "shift-edit", callout: "Panduan ubah shift." }}
+        stepNumber={1}
+        stepTitle="Ubah shift"
+      />,
+    );
+    expect(editModalHtml.match(/id="help-callout-shift-edit"/g) ?? []).toHaveLength(1);
   });
 
   it("renders representative full-page states for active guide targets", () => {

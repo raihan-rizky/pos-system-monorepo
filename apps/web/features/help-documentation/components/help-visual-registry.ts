@@ -10,6 +10,7 @@ export type HelpVisualPage =
   | "shift"
   | "production"
   | "salespersons"
+  | "whatsapp"
   | "assistant";
 
 export type HelpStepVisual = {
@@ -339,6 +340,21 @@ export const HELP_VISUAL_PAGE_CONFIG: Record<HelpVisualPage, HelpVisualPageConfi
           { key: "salespersons-add", label: "Tambah Sales" },
           { key: "salespersons-toggle", label: "Toggle Aktif" },
           { key: "salespersons-detail", label: "Detail Sales" },
+        ],
+      },
+    ],
+  },
+  whatsapp: {
+    label: "WhatsApp",
+    navLabel: "Operasi > WA Chat",
+    primaryTarget: "wa-inbox",
+    groups: [
+      {
+        title: "Percakapan WhatsApp",
+        targets: [
+          { key: "wa-inbox", label: "WA Live Chat" },
+          { key: "wa-send", label: "Kirim balasan" },
+          { key: "wa-unknown-status", label: "Belum terkonfirmasi" },
         ],
       },
     ],

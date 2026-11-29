@@ -4,7 +4,7 @@ import { requirePermission, handleAuthError } from "@/lib/rbac/guard";
 import { z } from "zod";
 import { apiList, buildPaginationMeta, parsePagination } from "@/lib/api/responses";
 import { getShiftSettings } from "@/lib/shift/shift-settings-server";
-import { cashReceived } from "@/lib/shift/cash-summary";
+import { getShiftCashSummary } from "@/lib/shift/cash-summary";
 
 import { getLogger } from "@/lib/logger";
 
@@ -91,17 +91,8 @@ export async function GET(request: Request) {
     const openShift = shifts.find((s) => s.status === "OPEN" && s.expectedBalance === null);
     let computedExpectedBalance: number | null = null;
     if (openShift) {
-      const cashTransactions = await db.transaction.findMany({
-        where: {
-          storeId,
-          status: { in: ["COMPLETED", "DP"] },
-          createdAt: { gte: openShift.openedAt },
-        },
-        select: { total: true, amountPaid: true, status: true, paymentMethod: true, change: true,
-          payments: { select: { method: true, amount: true } } },
-      });
-      const totalCash = cashTransactions.reduce((acc, transaction) => acc + cashReceived(transaction), 0);
-      computedExpectedBalance = Number(openShift.openingBalance) + totalCash;
+      const summary = await getShiftCashSummary(db, openShift, new Date());
+      computedExpectedBalance = summary.expectedBalance;
     }
 
     const serializedShifts = shifts.map((shift) =>
@@ -143,6 +134,10 @@ class ShiftConflictError extends Error {
   }
 }
 
+function isShiftWriteConflict(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+}
+
 // POST /api/shifts
 // Open a new shift
 export async function POST(request: Request) {
@@ -166,7 +161,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Kasir atau toko berubah. Masuk kembali sebagai kasir asal untuk menyinkronkan shift." }, { status: 403 });
     }
 
-    const newShift = await db.$transaction(async (transaction) => {
+    const openShift = () => db.$transaction(async (transaction) => {
       const [{ enabled: shiftEnabled }, existing] = await Promise.all([
         getShiftSettings(),
         transaction.cashierShift.findFirst({
@@ -209,6 +204,22 @@ export async function POST(request: Request) {
       });
       return { shift, replayed: false };
     }, { isolationLevel: "Serializable" });
+
+    let newShift: Awaited<ReturnType<typeof openShift>>;
+    try {
+      newShift = await openShift();
+    } catch (error) {
+      if (!isShiftWriteConflict(error)) throw error;
+
+      try {
+        newShift = await openShift();
+      } catch (retryError) {
+        if (isShiftWriteConflict(retryError)) {
+          throw new ShiftConflictError("Terjadi benturan saat membuka shift. Perbarui status shift lalu coba lagi.");
+        }
+        throw retryError;
+      }
+    }
 
     return NextResponse.json(newShift.shift, { status: newShift.replayed ? 200 : 201 });
   } catch (error) {

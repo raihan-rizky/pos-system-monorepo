@@ -3,6 +3,56 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "wa-manual-reply-status",
+    date: "2026-11-29",
+    revision: 1,
+    highlight: {
+      title: "Status kirim balasan WhatsApp",
+      summary: "Lihat hasil kirim dan periksa riwayat saat balasan WhatsApp belum terkonfirmasi.",
+    },
+    title: "Lihat hasil kirim balasan WhatsApp",
+    summary: "Pantau apakah balasan masih dikirim, diterima WAHA, atau gagal. Jika hasilnya belum pasti, periksa riwayat sebelum mengirim ulang.",
+    kind: "improvement",
+    impact: "major",
+    area: "WhatsApp",
+    href: "/wa",
+    visual: "changelog",
+    screenshot: {
+      src: "/images/changelog/wa-status-kirim-balasan-2026-11-29.png",
+      alt: "Status Belum terkonfirmasi dengan tombol Periksa percakapan pada balasan WhatsApp.",
+    },
+    steps: [
+      { title: "Buka percakapan", detail: "Pilih chat di menu WA dan ambil alih jika balasan AI aktif." },
+      { title: "Kirim balasan", detail: "Ketik pesan, pilih Kirim balasan, lalu perhatikan statusnya." },
+      { title: "Periksa atau coba lagi", detail: "Pilih Coba lagi untuk pesan gagal atau periksa riwayat saat status belum terkonfirmasi." },
+    ],
+  },
+  {
+    id: "shift-cash-reconciliation",
+    date: "2026-11-29",
+    revision: 1,
+    highlight: {
+      title: "Rekap laci saat tutup shift",
+      summary: "Cocokkan saldo perkiraan dan uang fisik sebelum menutup Shift Kasir.",
+    },
+    title: "Cocokkan kas laci sebelum tutup shift",
+    summary: "Lihat kas bersih dan selisih sebelum menyimpan penutupan. Riwayat juga menampilkan durasi kerja setelah dikurangi jeda.",
+    kind: "improvement",
+    impact: "major",
+    area: "Shift Kasir",
+    href: "/shift",
+    visual: "financial",
+    screenshot: {
+      src: "/images/changelog/shift-rekonsiliasi-laci-2026-11-29.png",
+      alt: "Form tutup shift dengan kolom uang fisik, selisih, dan tombol Akhiri Shift.",
+    },
+    steps: [
+      { title: "Buka Shift Kasir", detail: "Pilih Tutup Shift pada panel shift aktif." },
+      { title: "Cocokkan kas laci", detail: "Periksa saldo perkiraan, lalu isi uang fisik dan lihat selisih." },
+      { title: "Simpan penutupan", detail: "Pilih Akhiri Shift dan periksa hasilnya di riwayat." },
+    ],
+  },
+  {
     id: "foto-produk-cadangan-pos", date: "2026-11-29", revision: 1,
     highlight: { title: "Foto produk bisa dimuat ulang", summary: "Kasir dan Produk otomatis mencoba jalur cadangan saat foto gagal dimuat." },
     title: "Foto produk otomatis dicoba lagi",
