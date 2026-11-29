@@ -31,9 +31,74 @@ const expense = {
   },
 };
 
-type Result = { monthlyTotal: number | null; incomplete: boolean; rows: Array<{ netAmount: number; recognitionKind?: string }> };
-type Build = (input: { storeId: string; month: string; now: Date; expenses: unknown[]; backdatedPurchases: unknown[] }) => Result;
+type Result = {
+  monthlyTotal: number | null;
+  incomplete: boolean;
+  rows: Array<{ netAmount: number; recognitionKind?: string }>;
+  actualCash?: { daily: Array<{ date: string; total: number }>; refunds: Array<{ date: string; total: number }>; incomplete: boolean; unconfirmedDates: string[] };
+};
+type Build = (input: {
+  storeId: string;
+  month: string;
+  now: Date;
+  expenses: unknown[];
+  backdatedPurchases: unknown[];
+  includeActualCash?: boolean;
+  manualPayables?: unknown;
+  correctionCash?: unknown;
+}) => Result;
 const build = () => (finance as { buildRecognizedExpenses?: Build }).buildRecognizedExpenses;
+
+describe("pengeluaran kas aktual", () => {
+  it("uses payment dates for early and late giro across different months", () => {
+    const input = {
+      storeId: "store-1", now: date("2027-01-10"), expenses: [expense], backdatedPurchases: [], includeActualCash: true,
+    };
+    const november = build()?.({ ...input, month: "2026-11" });
+    const december = build()?.({ ...input, month: "2026-12" });
+    expect(november?.actualCash).toEqual({
+      daily: [{ date: "2026-11-10", total: 30_000 }], refunds: [], incomplete: false, unconfirmedDates: [],
+    });
+    expect(december?.actualCash).toEqual({
+      daily: [{ date: "2026-12-20", total: 70_000 }], refunds: [], incomplete: false, unconfirmedDates: [],
+    });
+    expect(november?.monthlyTotal).toBe(0);
+    expect(december?.monthlyTotal).toBe(100_000);
+    expect(build()?.({ ...input, month: "2026-12", includeActualCash: false })).not.toHaveProperty("actualCash");
+  });
+
+  it("keeps an automatic payable settlement separate from confirmed cash out", () => {
+    const result = build()?.({
+      storeId: "store-1", now: date("2026-12-05"), month: "2026-11", expenses: [], backdatedPurchases: [],
+      includeActualCash: true,
+      manualPayables: {
+        payments: [
+          { id: "auto:payable-1", date: "2026-11-16", amountCents: 90_000, category: null, origin: "AUTO" },
+          { id: "paid-1", date: "2026-11-07", amountCents: 10_025, category: null, origin: "CORRECTED_AUTO" },
+        ],
+        transfers: [], balances: [],
+      },
+    });
+    expect(result?.monthlyTotal).toBe(1000.25);
+    expect(result?.actualCash).toEqual({
+      daily: [{ date: "2026-11-07", total: 100.25 }], refunds: [], incomplete: false, unconfirmedDates: ["2026-11-16"],
+    });
+  });
+
+  it("records a cancelled purchase outflow and a subsequent cash refund on their respective dates", () => {
+    const result = build()?.({
+      storeId: "store-1", now: date("2026-12-05"), month: "2026-11", expenses: [], backdatedPurchases: [],
+      includeActualCash: true,
+      correctionCash: {
+        outflow: [{ date: "2026-11-01", total: 100.25 }], refunds: [{ date: "2026-11-03", total: 87.75 }],
+      },
+    });
+    expect(result?.actualCash).toEqual({
+      daily: [{ date: "2026-11-01", total: 100.25 }], refunds: [{ date: "2026-11-03", total: 87.75 }],
+      incomplete: false, unconfirmedDates: [],
+    });
+  });
+});
 
 describe("sumber koreksi pengeluaran otomatis", () => {
   it("menampilkan giro November yang belum dibayar mulai jatuh tempo April dalam WIB", () => {

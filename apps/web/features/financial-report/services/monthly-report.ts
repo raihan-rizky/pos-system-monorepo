@@ -10,9 +10,10 @@ import { loadIncomePeriod } from './daily-income';
 import { loadRecognizedExpenses } from '@/features/keuangan/services/recognized-finance';
 
 export async function getMonthlyFinancialReport(
-  storeId: string, year: number, month: number, now = new Date(), { basis }: { basis?: 'keuangan' } = {},
+  storeId: string, year: number, month: number, now = new Date(), { basis }: { basis?: 'keuangan' | 'supplier-closing' } = {},
 ) {
   if (!storeId) throw new Error('Toko pengguna belum tersedia.');
+  const includeActivity = basis !== 'supplier-closing';
   const period = buildMonthlyPeriod(year, month, now);
   const bounds = { gte: period.start, lt: period.end };
   const calendarBounds = { gte: new Date(`${period.from}T00:00:00.000Z`), lt: new Date(Date.UTC(year, month, 1)) };
@@ -31,7 +32,7 @@ export async function getMonthlyFinancialReport(
   // All inputs must see the same committed state, including giro payments and
   // their remaining debt. A payment can otherwise commit between the queries.
   const [transactions, expenses, manualReceivables, balances, backdatedPurchases, manualIncome, correctionCash, manualPayables, incomePeriod, recognizedExpenses] = await db.$transaction(async tx => Promise.all([
-    tx.transaction.findMany({
+    includeActivity ? tx.transaction.findMany({
       where: { storeId, status: { in: ['COMPLETED', 'DP'] }, OR: [
         { invoiceDate: { lt: period.end } },
         { payments: { some: { createdAt: bounds } } },
@@ -47,9 +48,16 @@ export async function getMonthlyFinancialReport(
         payments: { select: paymentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         debtPaymentLogs: { select: { id: true, paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
-    }),
+    }) : [],
     tx.expense.findMany({
-      where: { storeId, deletedAt: null, backdatedPurchaseDueId: null, backdatedPurchasePaymentId: null, AND: [recognizedExpenseFilter(now)], OR: [
+      where: { storeId, deletedAt: null, backdatedPurchaseDueId: null, backdatedPurchasePaymentId: null, AND: [
+        recognizedExpenseFilter(now),
+        ...(!includeActivity ? [{ OR: [
+          { goodsPurchaseId: { not: null } },
+          { shoppingRequestId: { not: null } },
+          { manualPurchasePaymentMethod: 'TRANSFER', manualTransferAllocations: { some: {} } },
+        ] }] : []),
+      ], OR: [
         { occurredAt: bounds },
         { occurredAt: { lt: period.end }, OR: [{ goodsPurchaseId: { not: null } }, { shoppingRequestId: { not: null } }] },
         { occurredAt: knownByNow, goodsPurchase: { is: { paymentMethod: 'GIRO', paymentDueDate: calendarBounds } } },
@@ -66,22 +74,22 @@ export async function getMonthlyFinancialReport(
         shoppingRequest: { select: { status: true, number: true, deletion: { select: { previousStatus: true } }, goodsPurchases: { where: { storeId, ...recognizedPurchase }, select: purchaseSelect } } },
         goodsPurchase: { select: purchaseSelect } },
     }),
-    tx.customerReceivable.findMany({
+    includeActivity ? tx.customerReceivable.findMany({
       where: { storeId, OR: [{ debtDate: { lte: new Date(`${period.to}T00:00:00Z`) } }, { payments: { some: { createdAt: bounds } } }, { payments: { some: { paidAt: calendarBounds } } }] },
       select: { id: true, debtDate: true, dueDate: true, amount: true, note: true, reportCategory: true, customer: { select: { name: true } }, payments: { select: { ...paymentSelect, paidAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
-    }),
-    getMonthlyBalances(storeId, period, now, tx),
+    }) : [],
+    getMonthlyBalances(storeId, period, now, tx, { includeInventory: includeActivity }),
     tx.backdatedPurchase.findMany({
       where: { storeId, cancelledAt: null, purchaseDate: { lte: periodLastDate } },
       select: { id: true, purchaseDate: true, dueDate: true, reference: true, paymentMethod: true, amount: true,
         payments: { where: { cancelledAt: null }, select: { id: true, amount: true, paidAt: true }, orderBy: [{ paidAt: 'asc' }, { id: 'asc' }] } },
     }),
-    tx.manualIncome.findMany({
+    includeActivity ? tx.manualIncome.findMany({
       where: { storeId, deletedAt: null, occurredAt: bounds },
       select: { id: true, occurredAt: true, description: true, amount: true, category: true },
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
-    }),
-    loadExpenseCorrectionCash(tx, storeId, period.from.slice(0, 7), now),
+    }) : [],
+    includeActivity ? loadExpenseCorrectionCash(tx, storeId, period.from.slice(0, 7), now) : undefined,
     tx.supplierPayable.findMany({
       where: { storeId, goodsPurchaseId: null, debtDate: { lte: periodLastDate } },
       select: { id: true, storeId: true, supplierName: true, amount: true, debtDate: true, dueDate: true, reportCategory: true, note: true,
@@ -118,26 +126,32 @@ export async function getMonthlyFinancialReport(
         category: expense.reportCategory, allocations: expense.manualTransferAllocations.map(allocation => ({ ...allocation, amountCents: Math.round(Number(allocation.amount) * 100) })) })),
   });
   const report = buildMonthlyReport({ year, month, period, transactions, expenses: scopedExpenses, manualReceivables, backdatedPurchases, manualIncome, manualPayableReport });
-  for (const { date, total } of correctionCash.refunds) {
+  for (const { date, total } of correctionCash?.refunds ?? []) {
     report.income.push({
       id: `supplier-refund:${date}`, date, reference: '',
       description: 'Pengembalian dana pemasok',
       amounts: { CETAK: 0, PLAT: 0, STEMPEL: 0, SPANDUK: 0, ATK: 0, PRINT: 0, UNMAPPED: total },
     });
   }
-  for (const { date, total } of correctionCash.outflow) {
+  for (const { date, total } of correctionCash?.outflow ?? []) {
     report.expenses.push({
       id: `cancelled-purchase-payment:${date}`, date,
       description: 'Pembayaran pembelian yang dibatalkan', group: 'OTHER', amount: total,
     });
   }
-  if (correctionCash.refunds.length) report.income.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  if (correctionCash.outflow.length) report.expenses.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  if (correctionCash?.refunds.length) report.income.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  if (correctionCash?.outflow.length) report.expenses.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const backdatedDebts = report.supplierDebts ?? [];
   Object.assign(report, balances);
   const manualIds = new Set(manualPayables.map(payable => payable.id));
   const manualDebts = manualPayableReport.balances.map(({ amountCents, ...debt }) => ({ ...debt, amount: amountCents / 100 }));
   report.supplierDebts = [...balances.supplierDebts.filter(debt => !manualIds.has(debt.id)), ...manualDebts, ...backdatedDebts].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  if (!includeActivity && manualPayables.some(payable => {
+    if (!payable.dueDate || calendarDate(payable.dueDate) > period.to) return false;
+    const confirmedCents = payable.payments.reduce((sum, payment) => payment.origin !== 'AUTO' && calendarDate(payment.paidAt) <= period.to
+      ? sum + Math.round(Number(payment.amount) * 100) : sum, 0);
+    return confirmedCents < Math.round(Number(payable.amount) * 100);
+  })) report.supplierDebtIncomplete = true;
   report.supplierDebtBalance = report.supplierDebts.reduce((sum, debt) => sum + Math.round(debt.amount * 100), 0) / 100;
   if (report.supplierDebtIncomplete) report.supplierDebtBalance = null;
   report.warnings = report.warnings.filter(warning => !warning.startsWith('Persediaan akhir dan hutang pemasok:'));

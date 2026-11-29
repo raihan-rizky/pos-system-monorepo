@@ -14,11 +14,15 @@ import {
 import { TrendingUp } from "lucide-react";
 import { formatRupiah, formatRupiahCompact } from "@/lib/utils";
 import type { TrendSeries } from "@/features/financial-report/helpers/report-core";
-import { ChartAiInsightButton } from "@/features/chart-ai-insight/ChartAiInsightButton";
+import { ChartFinancialAnalysis } from "@/features/financial-analysis/components/ChartFinancialAnalysis";
+import type { FinancialDateRange } from "@/features/financial-analysis/contracts";
 
 interface TrendChartProps {
   trend: TrendSeries | undefined;
   loading?: boolean;
+  range: FinancialDateRange;
+  view?: "sales";
+  requestedAnalysisOpen?: boolean;
 }
 
 const SERIES = [
@@ -109,7 +113,7 @@ function ChartLegend({
 }
 
 export const TrendChart: React.FC<TrendChartProps> = React.memo(
-  function TrendChart({ trend, loading }) {
+  function TrendChart({ trend, loading, range, view, requestedAnalysisOpen }) {
     const granularityLabel = trend
       ? (GRANULARITY_LABEL[trend.granularity] ?? "")
       : "";
@@ -126,7 +130,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
         aria-label="Tren Omzet, Cost, dan Laba Kotor"
         className="rounded-2xl border border-surface-200 bg-white shadow-sm"
       >
-        <header className="px-5 py-4 border-b border-surface-100 flex items-center gap-2">
+        <header className="flex flex-wrap items-center gap-2 border-b border-surface-100 px-5 py-4">
           <span
             className="w-1.5 h-5 rounded-full bg-brand-500"
             aria-hidden="true"
@@ -141,12 +145,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
               </p>
             )}
           </div>
-          {trend && hasData && (
-            <ChartAiInsightButton
-              chartTitle="Tren Omzet, Cost & Laba Kotor"
-              chartContext={JSON.stringify(trend.points.slice(-14))}
-            />
-          )}
+          <ChartFinancialAnalysis range={range} view={view} requestedOpen={requestedAnalysisOpen} />
         </header>
 
         <div className="px-3 py-4 md:px-5">

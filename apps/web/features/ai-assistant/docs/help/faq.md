@@ -491,3 +491,9 @@ Di baki pemindahan, pilih **ATK** atau **PERCETAKAN**, lalu subkategori; di pons
 1. Buka menu **WA**, pilih percakapan, lalu ambil alih chat jika balasan AI masih aktif.
 2. Ketik balasan dan pilih **Kirim balasan**. Aplikasi menampilkan **Mengirim** selama menunggu jawaban, lalu **Diterima WAHA** setelah layanan menerima pesan.
 3. Jika pengiriman gagal, gunakan **Coba lagi**. Untuk status **Belum terkonfirmasi**, pilih **Periksa percakapan** bila riwayat belum tersedia. Cek riwayat sebelum memilih **Kirim ulang**.
+
+### Q59: Bagaimana cara membaca Ringkasan Keuangan 7 Minggu?
+
+1. Buka **Laporan Keuangan** atau pilih ikon grafik di atas Pak Teladan.
+2. Baca status kesimpulan serta badge **Profitabilitas**, **Arus Kas**, dan **Piutang & Utang**.
+3. Pilih **Analisis grafik** pada area yang ingin diperiksa, lalu pilih pekan untuk melihat nilainya.

@@ -11,11 +11,12 @@ type ValuationRow = {
 type DebtRow = { id: string; date: string; dueDate: string | null; supplier: string; note: string | null; amount: string };
 
 /** A period before the baseline is unknown; it must never be represented as zero. */
-export async function getMonthlyBalances(storeId: string, period: MonthlyPeriod, now: Date, tx?: Prisma.TransactionClient) {
+export async function getMonthlyBalances(storeId: string, period: MonthlyPeriod, now: Date, tx?: Prisma.TransactionClient,
+  { includeInventory = true }: { includeInventory?: boolean } = {}) {
   const currentPeriod = now < period.end;
   const client = tx ?? db;
   const [valuationRows, debtRows] = await Promise.all([
-    client.$queryRaw<ValuationRow[]>`
+    includeInventory ? client.$queryRaw<ValuationRow[]>`
       SELECT
         CASE WHEN b."capturedAt" <= ${period.start}::timestamptz
           AND EXISTS (SELECT 1 FROM pos_inventory_valuation_v2_closures c WHERE c."cutoff" = ${period.start}::timestamptz) THEN
@@ -48,7 +49,7 @@ export async function getMonthlyBalances(storeId: string, period: MonthlyPeriod,
         FROM pos_inventory_valuation_changes c
         WHERE c."storeId" = s."storeId" AND c.method = 'unit_hpp' AND c."occurredAt" >= b."capturedAt"
       ) history ON true
-    `,
+    ` : [],
     client.$queryRaw<DebtRow[]>`
       SELECT d."id", d."debtDate"::text AS date, d."dueDate"::text AS "dueDate",
         d."supplierName" AS supplier, d."note",

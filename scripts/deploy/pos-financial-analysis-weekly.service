@@ -1,0 +1,18 @@
+[Unit]
+Description=POS weekly financial analysis for production
+Wants=network-online.target
+After=network-online.target pos-web.service
+
+[Service]
+Type=oneshot
+User=posapp
+Group=posapp
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/etc/pos-system/development.env
+EnvironmentFile=/etc/pos-system/9router-pos.env
+ExecStart=/usr/bin/python3 /usr/local/lib/pos-deploy/weekly_financial_analysis.py prod
+TimeoutStartSec=30min

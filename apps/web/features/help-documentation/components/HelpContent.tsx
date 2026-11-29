@@ -1098,6 +1098,18 @@ const PRINTING_RECEIPT_GUIDE: Omit<AccordionItem, "id"> = {
   ],
 };
 
+const FINANCIAL_AI_GUIDE: AccordionItem = {
+  id: "financial-ai-review",
+  title: "Membaca Ringkasan Keuangan 7 Minggu",
+  description: "Bandingkan profitabilitas, arus kas, piutang, dan utang dengan ringkasan yang tersimpan di Laporan Keuangan dan Pak Teladan.",
+  icon: <TrendingUp className="w-5 h-5 text-brand-600" />,
+  steps: [
+    { title: "Buka ringkasan", description: "Buka Laporan Keuangan atau pilih ikon grafik di atas robot Pak Teladan. Ringkasan dibuat setiap Senin pukul 07.00 WIB dari tujuh pekan lengkap.", icon: <TrendingUp className="w-8 h-8" /> },
+    { title: "Pilih grafik", description: "Baca badge utama di Kesimpulan, lalu pilih Analisis grafik pada kartu Profitabilitas, Arus Kas, atau Piutang & Utang. Pilih pekan untuk melihat nilainya.", icon: <FileText className="w-8 h-8" /> },
+    { title: "Analisis tanggal pilihan", description: "Pilih tanggal di Laporan Keuangan, lalu buka Analisis AI pada grafik Tren Omzet, Cost & Laba Kotor. Izin Analisis AI Keuangan mengatur akses baca serta pembuatan hasil. Owner dan Admin mendapat izin awal.", icon: <ShieldCheck className="w-8 h-8" /> },
+  ],
+};
+
 const OFFLINE_SYNC_GUIDE: AccordionItem = {
   id: "offline-sync",
   title: "Menyiapkan dan memeriksa transaksi offline",
@@ -1113,7 +1125,9 @@ const OFFLINE_SYNC_GUIDE: AccordionItem = {
 export const HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = Object.fromEntries(
   Object.entries(RAW_HELP_ROLE_CONTENT).map(([role, guides]) => [
     role,
-    [...guides, ...(["OWNER", "ADMIN", "CASHIER", "SALES"].includes(role)
+    [...guides,
+      ...(role === "OWNER" || role === "ADMIN" ? [{ ...FINANCIAL_AI_GUIDE, id: `${role.toLowerCase()}-financial-ai-review` }] : []),
+      ...(["OWNER", "ADMIN", "CASHIER", "SALES"].includes(role)
       ? [{ ...PRINTING_RECEIPT_GUIDE, id: `${role.toLowerCase()}-printing-receipts` },
          { ...OFFLINE_SYNC_GUIDE, id: `${role.toLowerCase()}-offline-sync` }]
       : [])].map((guide) => ({

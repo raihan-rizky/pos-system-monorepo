@@ -1,0 +1,313 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/BricolageGrotesque-finance.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/DMSans-finance.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+.review, .chartAnalysis, .assistantReview {
+  color-scheme: light dark;
+  --review-paper: light-dark(#f4f7fa, #101c2b);
+  --review-surface: light-dark(#fff, #18283a);
+  --review-ink: light-dark(#153047, #eef5ff);
+  --review-sub: light-dark(#496174, #b7c9db);
+  --review-line: light-dark(#d3e0e8, #3a5068);
+  --review-quiet: light-dark(#eaf1f6, #22374c);
+  --review-blue: light-dark(#145d85, #9fdbff);
+  --review-focus: light-dark(#145f88, #92d9ff);
+  --review-up: light-dark(#006347, #a3f1c8);
+  --review-down: light-dark(#a92539, #ffabb4);
+  --review-profit: light-dark(#0c8470, #79e1c5);
+  --review-cash: light-dark(#a55c0c, #ffc680);
+  --review-receivables: light-dark(#365ea4, #98b9ff);
+  --review-payables: light-dark(#82570b, #f1c36e);
+  --review-body: "DM Sans", var(--font-inter, system-ui), sans-serif;
+  --review-display: "Bricolage Grotesque", var(--review-body);
+  color: var(--review-ink);
+  font: 400 0.875rem/1.5 var(--review-body);
+}
+
+.review {
+  display: grid;
+  gap: clamp(1rem, 2.3vw, 1.5rem);
+  padding: clamp(0.875rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--review-line);
+  border-radius: 1rem;
+  background: var(--review-paper);
+}
+
+.review :is(h2, h3, h4), .assistantReview h3, .chartAnalysis h3 {
+  font-family: var(--review-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.17;
+}
+
+.reviewHeading, .areaHeading, .cardHeading, .conclusionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.875rem;
+}
+
+.reviewHeading { align-items: end; }
+.reviewHeading h2 { font-size: clamp(1.4rem, 3vw, 2.2rem); letter-spacing: -0.035em; }
+.reviewHeading h2 + p { margin-top: 0.35rem; }
+.areaHeading h3, .conclusionHeading h3 { font-size: 1.17rem; }
+.areaHeading { margin-bottom: 0.65rem; }
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--review-sub, #496174);
+  font-size: 0.78rem;
+}
+
+.meta svg { flex: none; color: var(--review-blue, #145d85); }
+
+.conclusion {
+  --review-up: #a5efc8;
+  --review-down: #ffadb8;
+  --review-gold: #ffd089;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem 1.5rem;
+  padding: clamp(0.85rem, 2.3vw, 1.45rem);
+  border-top: 3px solid var(--review-gold);
+  border-radius: 0.82rem;
+  background: linear-gradient(124deg, #152d47, #11233a);
+  color: #f0f7ff;
+}
+
+.conclusionHeading { justify-content: start; }
+.conclusion .badge { padding-inline: 0.66rem; }
+.conclusion .lead {
+  margin-top: 0.55rem;
+  font: 700 clamp(1.18rem, 2.5vw, 1.68rem)/1.2 var(--review-display);
+  letter-spacing: -0.022em;
+}
+.conclusion .findings { margin-top: 0.6rem; color: #d4e2ef; }
+.conclusionMetric {
+  display: grid;
+  gap: 0.18rem;
+  padding: 0.45rem 0 0.45rem 1rem;
+  border-left: 1px solid #3d536b;
+  color: #bed1e4;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.conclusionMetric dd:first-of-type {
+  color: var(--review-gold);
+  font: 800 clamp(1.55rem, 3.4vw, 2.35rem)/1.15 var(--review-display);
+  letter-spacing: -0.05em;
+}
+
+.badge {
+  --badge-size: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--badge-ring);
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  box-shadow: 0 0 var(--badge-size) var(--badge-glow);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.23;
+}
+
+.badge svg { flex: none; }
+.badge[data-finance-status="improving"] { --badge-bg: #d5f3e3; --badge-ink: #06563b; --badge-ring: #7bbba3; --badge-glow: #46ba8745; }
+.badge[data-finance-status="stable"] { --badge-bg: #e7eef6; --badge-ink: #324864; --badge-ring: #9aaec6; --badge-glow: #9aafc640; }
+.badge[data-finance-status="mixed"] { --badge-bg: #dcecfb; --badge-ink: #194677; --badge-ring: #91b8e4; --badge-glow: #6099d654; }
+.badge[data-finance-status="attention"] { --badge-bg: #ffe7b5; --badge-ink: #67370a; --badge-ring: #e0a645; --badge-glow: #f2aa3a80; --badge-size: 1.15rem; }
+.badge[data-finance-status="limited"] { --badge-bg: #ecedef; --badge-ink: #454952; --badge-ring: #b5b8c0; --badge-glow: #afb2b825; }
+
+.direction { font-weight: 800; }
+.direction[data-direction="up"] { color: var(--review-up, #006347); }
+.direction[data-direction="down"] { color: var(--review-down, #a92539); }
+.findings { display: grid; gap: 0.3rem; list-style: disc; padding-inline-start: 1rem; color: var(--review-sub); overflow-wrap: anywhere; }
+
+.areaGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.area {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: clamp(0.65rem, 1.8vw, 0.95rem);
+  border: 1px solid var(--review-line);
+  border-radius: 0.8rem;
+  background: var(--review-surface);
+}
+.area[data-open] { border-color: var(--review-focus); }
+.area h4, .assistantReview h3 { display: flex; align-items: center; gap: 0.4rem; font-size: 1.02rem; }
+.area h4 svg, .assistantReview h3 svg { flex: none; color: var(--review-blue); }
+
+.areaMetrics { display: flex; flex-wrap: wrap; gap: 0.45rem 0.85rem; margin-bottom: 0.27rem; }
+.areaMetrics dt, .selectedMetric dt { color: var(--review-sub); font-size: 0.75rem; }
+.areaMetrics dd, .selectedMetric dd { font-weight: 800; font-variant-numeric: tabular-nums; }
+.areaMetrics dd { font: 800 clamp(1rem, 1.9vw, 1.35rem)/1.2 var(--review-display); }
+
+.action, .close {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.6rem;
+  border: 1px solid var(--review-line, #d3e0e8);
+  border-radius: 0.55rem;
+  background: var(--review-quiet, #eaf1f6);
+  color: var(--review-blue, #145d85);
+  font-size: 0.77rem;
+  font-weight: 800;
+  text-align: start;
+  cursor: pointer;
+}
+.action svg { flex: none; }
+.action:hover, .close:hover { border-color: var(--review-focus, #145f88); }
+.action:disabled { opacity: 0.62; cursor: wait; }
+.close { justify-content: center; width: 2.5rem; padding: 0; }
+
+.action:focus-visible, .close:focus-visible, .review :is(h2, h3):focus-visible, .assistantReview h3:focus-visible,
+.chartAnalysis:focus-visible, .weekChoices label:has(input:focus-visible) {
+  outline: 2px solid var(--review-focus, #145f88);
+  outline-offset: 3px;
+}
+
+.chartAnalysis, .detail {
+  display: grid;
+  gap: 0.7rem;
+  padding: clamp(0.8rem, 2.4vw, 1.2rem);
+  border: 1px solid var(--review-line);
+  border-radius: 0.8rem;
+  background: var(--review-surface);
+}
+.chartAnalysis { flex: 1 0 100%; }
+.chartAnalysis[hidden] { display: none; }
+.detail h3 { font-size: 1.13rem; }
+.detail h3, .reviewHeading h2 { scroll-margin-block: 1.25rem; }
+
+.sparkline, .detailPlot { position: relative; min-width: 0; }
+.sparkline { height: 3rem; }
+.detailPlot { height: clamp(6rem, 18vw, 10rem); margin-left: 3.9rem; }
+.sparkline > svg, .detailPlot > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.gridLine { stroke: var(--review-line); stroke-dasharray: 4 4; }
+.weekCursor { stroke: var(--review-blue); stroke-dasharray: 3 4; opacity: 0.58; }
+.trendLine { fill: none; stroke: var(--metric-color); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.trendLine[data-metric="payables"] { stroke-dasharray: 4 3; }
+.pointLayer { position: absolute; inset: 0; pointer-events: none; }
+.point, .activePoint {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--metric-color);
+  transform: translate(-50%, -50%);
+}
+.activePoint { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--review-surface); }
+.review [data-metric="grossProfit"] { --metric-color: var(--review-profit); }
+.review [data-metric="netCash"] { --metric-color: var(--review-cash); }
+.review [data-metric="receivables"] { --metric-color: var(--review-receivables); }
+.review [data-metric="payables"] { --metric-color: var(--review-payables); }
+.axis {
+  position: absolute;
+  inset: 0 calc(100% + 0.4rem) 0 auto;
+  width: 3.7rem;
+  text-align: end;
+  color: var(--review-sub);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+.axis span { position: absolute; right: 0; width: 100%; translate: 0 -50%; }
+.noPlot { padding-block: 0.5rem; color: var(--review-sub); font-size: 0.78rem; }
+
+.weekChoices {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 0;
+  margin-inline-start: 3.9rem;
+  padding: 0;
+  border: 0;
+}
+.weekChoices label {
+  position: relative;
+  display: grid;
+  min-height: 2.5rem;
+  place-content: center;
+  padding: 0.24rem;
+  border: 1px solid transparent;
+  border-radius: 0.42rem;
+  color: var(--review-sub);
+  font-size: 0.77rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.weekChoices label:has(input:checked) {
+  border-color: var(--review-focus);
+  background: var(--review-quiet);
+  color: var(--review-blue);
+  font-weight: 800;
+}
+.weekChoices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
+.selectedWeek {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.55rem;
+  background: var(--review-quiet);
+}
+.selectedWeek p { font-size: 0.8rem; font-weight: 700; }
+.selectedWeek dl { display: flex; flex-wrap: wrap; column-gap: 1.15rem; }
+.selectedMetric dt { display: flex; align-items: center; gap: 0.35rem; }
+.selectedMetric dt::before { content: ""; width: 0.46rem; height: 0.46rem; border-radius: 50%; background: var(--metric-color); }
+.latestNotes h4 { margin-bottom: 0.35rem; font-size: 0.85rem; }
+
+.assistantReview {
+  color-scheme: dark;
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.75rem;
+  border: 1px solid var(--review-line);
+  border-radius: 0.8rem;
+  background: var(--review-surface);
+}
+.assistantAreaList { display: grid; gap: 0.35rem; }
+.assistantAreaList li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 0.5rem; }
+
+@media (max-width: 52rem) {
+  .areaGrid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 33rem) {
+  .conclusion { grid-template-columns: 1fr; }
+  .conclusionMetric { padding: 0.6rem 0 0; border-top: 1px solid #3d536b; border-left: 0; }
+  .detailPlot { margin-left: 3.3rem; }
+  .weekChoices { margin-inline-start: 3.3rem; }
+  .axis { width: 3.05rem; }
+}
+
+@media (pointer: coarse) {
+  .action, .close, .weekChoices label { min-height: 2.75rem; }
+  .close { width: 2.75rem; }
+}

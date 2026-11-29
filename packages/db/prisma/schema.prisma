@@ -33,6 +33,7 @@ model User {
   recordedExpenses                    Expense[]                       @relation("recorded_expenses")
   recordedManualIncome                ManualIncome[]                  @relation("recorded_manual_income")
   savedDailyIncomeComparisons         DailyIncomeComparison[]        @relation("daily_income_comparison_actor")
+  financialAiAnalysisReads            FinancialAiAnalysisRead[]
   productImportJobs                   ProductImportJob[]              @relation("created_product_import_jobs")
   productionActivityLogs              ProductionActivityLog[]         @relation("production_activity_actor")
   invoiceDateChangeLogs               InvoiceDateChangeLog[]          @relation("invoice_date_change_actor")
@@ -116,6 +117,7 @@ model Store {
   expenses                     Expense[]
   manualIncome                 ManualIncome[]
   dailyIncomeComparisons       DailyIncomeComparison[]
+  financialAiAnalyses          FinancialAiAnalysis[]
   expenseCategories            CustomExpenseCategory[]
   suratJalan                   SuratJalan[]
   transactions                 Transaction[]
@@ -1977,6 +1979,37 @@ model StoreSettings {
   priceRoundingThreshold Int @default(50)
   priceRoundingExcludedCategories Category[] @relation("PriceRoundingExcludedCategories")
   updatedAt DateTime @updatedAt
+}
+
+model FinancialAiAnalysis {
+  id          String                    @id @default(cuid())
+  storeId     String
+  kind        String
+  dateFrom    String                    @db.VarChar(10)
+  dateTo      String                    @db.VarChar(10)
+  result      Json?
+  model       String?
+  generatedAt DateTime?
+  claimToken  String?
+  claimUntil  DateTime?
+  store       Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  reads       FinancialAiAnalysisRead[]
+
+  @@unique([storeId, kind, dateFrom, dateTo], map: "financial_ai_analysis_scope_key")
+  @@index([storeId, kind, dateTo], map: "financial_ai_analysis_recent_idx")
+  @@map("pos_financial_ai_analyses")
+}
+
+model FinancialAiAnalysisRead {
+  analysisId String
+  userId     String
+  readAt     DateTime            @default(now())
+  analysis   FinancialAiAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([analysisId, userId])
+  @@index([userId])
+  @@map("pos_financial_ai_analysis_reads")
 }
 
 model RolePermission {

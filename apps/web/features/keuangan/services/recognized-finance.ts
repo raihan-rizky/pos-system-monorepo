@@ -14,7 +14,7 @@ type Purchase = {
   totalAmount: Money; paymentMethod: PaymentMethod | null; paymentDueDate: Date | null;
   initialTransferAmount: Money | null; initialTransferPaidAt: Date | null; supplierNameSnapshot: string;
   payments: Array<{ id: string; method: PaymentMethod; amount: Money; dueDate: Date | null }>;
-  supplierPayable: { storeId: string; giroHistoryVerifiedAt: Date | null; payments: Array<{ id: string; amount: Money; paidAt: Date }>; creditApplications?: Array<{ id: string; amount: Money; appliedAt: Date }> } | null;
+  supplierPayable: { storeId: string; giroHistoryVerifiedAt: Date | null; payments: Array<{ id: string; amount: Money; paidAt: Date; origin?: string }>; creditApplications?: Array<{ id: string; amount: Money; appliedAt: Date }> } | null;
   shoppingRequest: { corrections: Array<{ afterSnapshot: unknown; allocations: Array<{
     sourceKind: string; paymentId: string; method: string; amount: Money; sourceAmount: Money; paidAt: Date;
   }> }> };
@@ -60,6 +60,12 @@ export type RecognizedExpenses = {
   byCategory: Array<{ category: ExpenseCategoryKey; total: number }>;
   components: { manual: number; transfer: number; giroPayment: number; giroDue: number; overpayment: number; manualPayable: number };
   correctionOutflow?: number;
+  actualCash?: {
+    daily: Array<{ date: string; total: number }>;
+    refunds: Array<{ date: string; total: number }>;
+    incomplete: boolean;
+    unconfirmedDates: string[];
+  };
 };
 
 function cents(value: Money): number {
@@ -152,11 +158,21 @@ export function buildRecognizedExpenses(input: {
   storeId: string; month: string; now: Date; expenses: Expense[]; backdatedPurchases: BackdatedPurchase[];
   manualPayables?: Awaited<ReturnType<typeof loadManualPayablePeriod>>;
   correctionCash?: Awaited<ReturnType<typeof loadExpenseCorrectionCash>>;
+  includeActualCash?: boolean;
 }): RecognizedExpenses {
   if (!input.storeId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw new Error("Toko atau bulan tidak valid.");
   const asOf = jakartaDate(input.now);
   const rows: RecognizedExpenseRow[] = [];
   let incomplete = false;
+  const actualCash = input.includeActualCash ? { amountByDate: new Map<string, number>(), unconfirmedDates: new Set<string>() } : undefined;
+  function addCash(date: string, amountCents: number, confirmed = true) {
+    if (!actualCash || !date.startsWith(input.month) || date > asOf || amountCents === 0) return;
+    if (!confirmed) {
+      actualCash.unconfirmedDates.add(date);
+      return;
+    }
+    actualCash.amountByDate.set(date, (actualCash.amountByDate.get(date) ?? 0) + amountCents);
+  }
 
   for (const expense of input.expenses) {
     if (expense.storeId !== input.storeId) continue;
@@ -178,6 +194,7 @@ export function buildRecognizedExpenses(input: {
       rows.push({ ...base, id: expense.id, amount: amount / 100, changeAmount: change / 100, netAmount: (amount - change) / 100,
         occurredAt: expense.occurredAt.toISOString(), source: { type: transfer ? "MANUAL_TRANSFER_PURCHASE" : "MANUAL" },
         recognitionKind: transfer ? "transfer" : "manual" });
+      addCash(originalDate, amount - change);
       continue;
     }
 
@@ -230,6 +247,14 @@ export function buildRecognizedExpenses(input: {
       incomplete = true;
       continue;
     }
+    if (actualCash) {
+      // Recognized giro rows follow scheduled due dates. The cash projection follows each original payment instead.
+      const automaticPayments = new Set(purchase.supplierPayable?.payments.filter(payment => payment.origin === "AUTO").map(payment => payment.id));
+      for (const payment of payments) {
+        const confirmed = payment.paymentSource.kind !== "SUPPLIER_PAYABLE_PAYMENT" || !automaticPayments.has(payment.paymentSource.id);
+        addCash(payment.paidAt, payment.amountCents, confirmed);
+      }
+    }
     const source: RecognizedExpenseRow["source"] = !expense.goodsPurchaseId && expense.shoppingRequest
       ? { type: "SHOPPING_REQUEST", id: expense.shoppingRequest.id, number: expense.shoppingRequest.number, goodsPurchaseId: purchase.id }
       : { type: "GOODS_PURCHASE", id: purchase.id, number: purchase.number };
@@ -260,6 +285,9 @@ export function buildRecognizedExpenses(input: {
       incomplete = true;
       continue;
     }
+    if (actualCash) {
+      for (const payment of purchase.payments) addCash(calendarDate(payment.paidAt), cents(payment.amount));
+    }
     for (const entry of projected.rows) {
       if (!entry.date.startsWith(input.month)) continue;
       rows.push({ id: JSON.stringify([purchase.id, entry.kind, entry.scheduleId ?? null, entry.paymentId ?? null]),
@@ -284,6 +312,7 @@ export function buildRecognizedExpenses(input: {
     const group = payableGroups.get(key) ?? { date: payment.date, category: payment.category, amountCents: 0 };
     group.amountCents += payment.amountCents;
     payableGroups.set(key, group);
+    addCash(payment.date, payment.amountCents, payment.origin !== "AUTO");
   }
   for (const group of payableGroups.values()) {
     const at = new Date(`${group.date}T00:00:00+07:00`).toISOString();
@@ -307,6 +336,7 @@ export function buildRecognizedExpenses(input: {
   }
   for (const { date, total } of input.correctionCash?.outflow ?? []) {
     if (!date.startsWith(input.month) || date > asOf) continue;
+    addCash(date, Math.round(total * 100));
     const occurredAt = new Date(`${date}T00:00:00+07:00`).toISOString();
     rows.push({
       id: `cancelled-purchase-payment:${date}`, applicantName: "Koreksi pembelian", category: "OTHER",
@@ -347,6 +377,12 @@ export function buildRecognizedExpenses(input: {
     components: { manual: componentCents.manual / 100, transfer: componentCents.transfer / 100,
       giroPayment: componentCents.giroPayment / 100, giroDue: componentCents.giroDue / 100, overpayment: componentCents.overpayment / 100, manualPayable: componentCents.manualPayable / 100 },
     correctionOutflow: componentCents.correctionOutflow / 100,
+    ...(actualCash && { actualCash: {
+      daily: [...actualCash.amountByDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, total]) => ({ date, total: total / 100 })),
+      refunds: (input.correctionCash?.refunds ?? []).filter(row => row.date.startsWith(input.month) && row.date <= asOf),
+      incomplete,
+      unconfirmedDates: [...actualCash.unconfirmedDates].sort(),
+    } }),
   };
 }
 
@@ -356,6 +392,7 @@ export async function loadRecognizedExpenses(
   now = new Date(),
   includeCorrectionCash = true,
   client?: Prisma.TransactionClient,
+  { includeActualCash = false }: { includeActualCash?: boolean } = {},
 ): Promise<RecognizedExpenses> {
   if (!storeId) throw new Error("Toko pengguna belum tersedia.");
   const range = buildKeuanganMonthRange(month);
@@ -381,7 +418,7 @@ export async function loadRecognizedExpenses(
     id: true, storeId: true, number: true, status: true, statusBeforeCancellation: true, totalAmount: true,
     paymentMethod: true, paymentDueDate: true, initialTransferAmount: true, initialTransferPaidAt: true, supplierNameSnapshot: true,
     payments: { select: { id: true, method: true, amount: true, dueDate: true } },
-    supplierPayable: { select: { storeId: true, giroHistoryVerifiedAt: true, payments: { select: { id: true, amount: true, paidAt: true } },
+    supplierPayable: { select: { storeId: true, giroHistoryVerifiedAt: true, payments: { select: { id: true, amount: true, paidAt: true, origin: true } },
       creditApplications: { where: { storeId }, select: { id: true, amount: true, appliedAt: true } } } },
     shoppingRequest: { select: { corrections: { where: { storeId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { afterSnapshot: true, allocations: { select: { sourceKind: true, paymentId: true, method: true, amount: true, sourceAmount: true, paidAt: true } } } } } },
@@ -412,5 +449,5 @@ export async function loadRecognizedExpenses(
   const [expenses, backdatedPurchases, correctionCash, manualPayables] = await (client
     ? read(client)
     : db.$transaction(read, { isolationLevel: "RepeatableRead", timeout: 30_000 }));
-  return buildRecognizedExpenses({ storeId, month, now, expenses, backdatedPurchases, manualPayables, correctionCash });
+  return buildRecognizedExpenses({ storeId, month, now, expenses, backdatedPurchases, manualPayables, correctionCash, includeActualCash });
 }

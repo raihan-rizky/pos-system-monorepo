@@ -3,6 +3,31 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "weekly-financial-ai-review",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Ringkasan Keuangan 7 Minggu",
+      summary: "Baca status tiap area dan analisis grafik tersimpan di Pak Teladan.",
+    },
+    title: "Ringkasan Keuangan 7 Minggu",
+    summary: "Lihat satu kesimpulan dan tiga analisis untuk profitabilitas, arus kas, serta piutang dan utang. Pak Teladan membuka ringkasan yang sama.",
+    kind: "feature",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report?analysis=weekly",
+    visual: "financial",
+    screenshot: {
+      src: "/images/changelog/ringkasan-keuangan-7-minggu-2026-11-30.png",
+      alt: "Ringkasan Keuangan 7 Minggu dengan data contoh, badge kesimpulan, dan grafik pada tiga kartu area.",
+    },
+    steps: [
+      { title: "Buka ringkasan", detail: "Masuk ke Laporan Keuangan atau pilih ikon grafik Pak Teladan." },
+      { title: "Baca badge", detail: "Lihat status kesimpulan dan setiap area." },
+      { title: "Periksa grafik", detail: "Pilih Analisis grafik, lalu pilih pekan untuk melihat nilainya." },
+    ],
+  },
+  {
     id: "financial-report-selected-period-transparency",
     date: "2026-11-29",
     revision: 1,
