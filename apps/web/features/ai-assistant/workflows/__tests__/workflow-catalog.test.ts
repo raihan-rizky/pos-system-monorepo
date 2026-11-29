@@ -346,7 +346,7 @@ describe("FAQ workflow catalog", () => {
     expect(faqSource).toContain("penyimpanan R2 gagal");
   });
 
-  it("documents automatic goods-purchase expenses and estimated net profit", () => {
+  it("documents automatic goods-purchase expenses and the report breakdown", () => {
     const shopping = FAQ_WORKFLOWS.find((workflow) => workflow.faqNumber === 19);
     const expense = FAQ_WORKFLOWS.find((workflow) => workflow.faqNumber === 20);
     const report = FAQ_WORKFLOWS.find((workflow) => workflow.faqNumber === 21);
@@ -356,8 +356,8 @@ describe("FAQ workflow catalog", () => {
     expect(JSON.stringify(shopping)).toContain("satu Pengeluaran kategori Bahan");
     expect(JSON.stringify(expense)).toContain("Badge Pembelian Barang");
     expect(JSON.stringify(expense)).toContain("memilih tindakan pembelian atau pembayaran sesuai izin");
-    expect(JSON.stringify(report)).toContain("Laba Bersih (Estimasi)");
-    expect(JSON.stringify(report)).toContain("pengeluaran manual dan Pembelian Barang");
+    expect(JSON.stringify(report)).toContain("Lihat rincian angka");
+    expect(JSON.stringify(report)).toContain("pengeluaran manual, Pembelian Barang, dan pembayaran utang pemasok");
     expect(JSON.stringify(purchase)).toContain("Pengeluaran kategori Bahan");
   });
 
@@ -424,6 +424,7 @@ describe("FAQ workflow catalog", () => {
 
     expect(text).toContain("Piutang merangkum sisa transaksi Tempo, Piutang Nota, dan Piutang Manual");
     expect(text).toContain("tanggal akhir rentang");
+    expect(text).toContain("pembayaran yang bertanggal hingga tanggal akhir rentang");
     expect(text).toContain("tanggal pilihan");
     expect(text).toContain("Lihat piutang (customer.receivable:read)");
     expect(text).toContain("role yang digunakan");
