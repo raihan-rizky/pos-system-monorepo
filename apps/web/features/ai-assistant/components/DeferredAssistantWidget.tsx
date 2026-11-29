@@ -5,6 +5,7 @@ import { useState, type ComponentProps } from "react";
 import { useFinancialAnalysisAccess, useWeeklyFinancialAnalysis } from "@/features/financial-analysis/use-financial-analysis";
 import { useNotifications } from "@/features/notifications/components/NotificationProvider";
 import { AssistantLauncher } from "./AssistantLauncher";
+import launcherStyles from "./assistant-launcher.module.css";
 
 type AssistantStart = "chat" | "weekly";
 
@@ -29,7 +30,7 @@ function DormantAssistantLauncher({ loading = false, onOpen }: {
   const access = useFinancialAnalysisAccess();
   const Launcher = access.weekly ? WeeklyDormantLauncher : AssistantLauncher;
 
-  return <div className="fixed bottom-24 right-4 z-50 flex flex-col items-end md:bottom-6 md:right-6">
+  return <div className={`fixed bottom-24 right-4 z-50 flex flex-col items-end md:bottom-6 md:right-6 ${launcherStyles.layer}`}>
     <Launcher open={false} loading={loading} generalUnread={unreadCount} weeklyUnread={false}
       onToggle={() => onOpen?.("chat")} onShowWeekly={() => onOpen?.("weekly")} />
   </div>;
