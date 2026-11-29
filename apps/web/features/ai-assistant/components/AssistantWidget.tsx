@@ -600,7 +600,7 @@ export function AssistantWidget({
 
   return (
     <motion.div
-      className="fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50 flex flex-col items-end"
+      className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50 flex flex-col items-end ${launcherStyles.layer}`}
       drag
       dragMomentum={false}
       style={{ touchAction: "none" }}
@@ -619,7 +619,7 @@ export function AssistantWidget({
           id={chatId}
           ref={chatRef}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-full right-0 origin-bottom-right animate-scale-in p-2 motion-reduce:animate-none"
+          className="pointer-events-auto absolute bottom-full right-0 origin-bottom-right animate-scale-in p-2 motion-reduce:animate-none"
         >
           <div
             className={`relative flex flex-col rounded-3xl bg-gradient-to-br from-surface-800/95 to-surface-900/95 border border-surface-600/50 shadow-2xl backdrop-blur-3xl overflow-hidden ${launcherStyles.panel}`}

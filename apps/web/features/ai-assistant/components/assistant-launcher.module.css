@@ -1,3 +1,5 @@
+.layer { pointer-events: none; }
+
 .launcher {
   --launcher-ink: #eef7ff;
   --launcher-cyan: #7ceaff;
@@ -25,7 +27,7 @@
 }
 
 .general { color: #ffe5e7; background: #7c253d; border-color: #ca6977; }
-.weekly { position: relative; color: #342109; background: #ffdb98; border-color: #c28a37; cursor: pointer; }
+.weekly { position: relative; color: #342109; background: #ffdb98; border-color: #c28a37; cursor: pointer; pointer-events: auto; }
 .weekly::after { position: absolute; inset: -0.57rem -0.12rem; content: ""; }
 .weekly:hover { background: #ffe8b8; }
 .launcher button:disabled { cursor: wait; }
@@ -43,6 +45,7 @@
   background: radial-gradient(circle at 36% 22%, #245782 0, #123657 48%, #0d2239 100%);
   box-shadow: 0 0.6rem 1.4rem #112e4f5c, inset 0 0 0 4px #b4e6ff18;
   cursor: pointer;
+  pointer-events: auto;
   transition: transform 160ms ease, border-color 160ms ease;
 }
 
