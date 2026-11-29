@@ -1,0 +1,11 @@
+[Unit]
+Description=Run POS weekly financial analysis on Monday at 07:00 WIB
+
+[Timer]
+OnCalendar=Mon *-*-* 07:00:00 Asia/Jakarta
+AccuracySec=1s
+Persistent=true
+Unit=pos-financial-analysis-weekly.service
+
+[Install]
+WantedBy=timers.target

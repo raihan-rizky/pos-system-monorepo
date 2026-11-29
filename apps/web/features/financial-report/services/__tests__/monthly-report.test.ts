@@ -58,6 +58,47 @@ describe('pembacaan data bulanan', () => {
     expect(mocks.runTransaction.mock.calls[0][1]).toMatchObject({ isolationLevel: 'RepeatableRead' });
     expect(mocks.balances.mock.calls[0][3]).toBe(mocks.tx);
   });
+
+  it('loads the same dated supplier closing across debt sources without running monthly activity queries', async () => {
+    const cutoff = new Date('2026-11-01T16:59:59.999Z');
+    mocks.balances.mockResolvedValue({ openingInventoryBalance: null, inventoryBalance: null, supplierDebts: [
+      { id: 'linked', date: '2026-10-01', dueDate: null, supplier: 'Pemasok', note: null, amount: 20 },
+    ] });
+    mocks.supplierPayable.mockResolvedValue([{
+      id: 'manual', storeId: 'store-test', supplierName: 'Pemasok', amount: 100.25, debtDate: new Date('2026-10-08'),
+      dueDate: new Date('2026-11-10'), reportCategory: null, note: null,
+      payments: [{ id: 'paid-1', amount: 40, paidAt: new Date('2026-11-01'), origin: 'MANUAL' }],
+    }]);
+    mocks.backdatedPurchase.mockResolvedValue([{
+      id: 'historical', purchaseDate: new Date('2026-10-01'), dueDate: new Date('2026-11-20'), reference: 'P-1',
+      paymentMethod: 'GIRO', amount: 90, payments: [
+        { id: 'paid-2', paidAt: new Date('2026-10-30'), amount: 15 },
+        { id: 'paid-later', paidAt: new Date('2026-11-02'), amount: 10 },
+      ],
+    }]);
+
+    const result = await getMonthlyFinancialReport('store-test', 2026, 11, cutoff, { basis: 'supplier-closing' });
+    expect(result.supplierDebtBalance).toBe(155.25);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.customerReceivable).not.toHaveBeenCalled();
+    expect(mocks.manualIncome).not.toHaveBeenCalled();
+    expect(mocks.balances).toHaveBeenCalledWith('store-test', expect.objectContaining({ to: '2026-11-01' }), cutoff,
+      mocks.tx, { includeInventory: false });
+  });
+
+  it('keeps the dated supplier balance unknown when a manual payable has an unconfirmed auto settlement', async () => {
+    const cutoff = new Date('2026-11-01T16:59:59.999Z');
+    mocks.supplierPayable.mockResolvedValue([{
+      id: 'manual', storeId: 'store-test', supplierName: 'Pemasok', amount: 100, debtDate: new Date('2026-10-08'),
+      dueDate: new Date('2026-10-28'), reportCategory: null, note: null,
+      payments: [{ id: 'auto:manual', amount: 100, paidAt: new Date('2026-10-28'), origin: 'AUTO' }],
+    }]);
+
+    await expect(getMonthlyFinancialReport('store-test', 2026, 11, cutoff, { basis: 'supplier-closing' }))
+      .resolves.toMatchObject({ supplierDebtBalance: null, supplierDebtIncomplete: true });
+    await expect(getMonthlyFinancialReport('store-test', 2026, 11, cutoff))
+      .resolves.toMatchObject({ supplierDebtBalance: 0, supplierDebtIncomplete: false });
+  });
   it('membaca nama kategori khusus untuk pengeluaran manual pada sheet RP', async () => {
     mocks.expense.mockResolvedValue([{ id: 'manual-1', occurredAt: new Date('2026-09-02T03:00:00Z'), category: 'OTHER', customCategory: { name: 'Kemasan' }, amount: 100, changeAmount: 20, description: 'Kantong', goodsPurchaseId: null, shoppingRequestId: null, goodsPurchase: null, shoppingRequest: null }]);
     const result = await getMonthlyFinancialReport('store-test', 2026, 9, new Date('2026-10-21T00:00:00Z'));

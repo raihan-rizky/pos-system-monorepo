@@ -31,4 +31,15 @@ describe('saldo hutang pemasok bulanan', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(mocks.query).not.toHaveBeenCalled();
   });
+
+  it('reads dated supplier balances without running the inventory query when inventory is disabled', async () => {
+    const query = vi.fn().mockResolvedValue([
+      { id: 'supplier-1', date: '2026-11-01', dueDate: null, supplier: 'Pemasok', note: null, amount: '32.25' },
+    ]);
+    const cutoff = new Date('2026-11-08T16:59:59.999Z');
+    const result = await getMonthlyBalances('store-1', buildMonthlyPeriod(2026, 11, cutoff), cutoff,
+      { $queryRaw: query } as never, { includeInventory: false });
+    expect(result).toMatchObject({ inventoryBalance: null, supplierDebtBalance: 32.25 });
+    expect(query).toHaveBeenCalledOnce();
+  });
 });

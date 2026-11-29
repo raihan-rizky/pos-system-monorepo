@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import React, { useId, useMemo, useState, useRef, useEffect } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   appendAssistantActionFailure,
   appendAssistantActionLogEntry,
@@ -31,15 +31,28 @@ import {
 } from "../helpers/assistant-client-actions";
 import { useNotifications } from "@/features/notifications/components/NotificationProvider";
 import type { AppNotification } from "@/features/notifications/types/notification";
+import { buildFinancialReportRange } from "@/features/financial-report/helpers/report-core";
+import { ChartReviewInAssistant } from "@/features/financial-analysis/components/ChartFinancialAnalysis";
+import { WeeklyReviewInAssistant } from "@/features/financial-analysis/components/WeeklyFinancialReview";
+import type { ChartFinancialReview } from "@/features/financial-analysis/contracts";
+import { fetchSavedChartShortcut } from "@/features/financial-analysis/financial-analysis-client";
+import { useFinancialAnalysisAccess, useWeeklyFinancialAnalysis } from "@/features/financial-analysis/use-financial-analysis";
 import {
   getQuickPromptsForRole,
   isGlowingQuickPrompt,
 } from "../helpers/quick-prompt-catalog";
+import { AssistantLauncher } from "./AssistantLauncher";
+import launcherStyles from "./assistant-launcher.module.css";
 
 const MAX_HISTORY_MESSAGES = 10;
+const THIRTY_DAY_FINANCIAL_PROMPT = "Analisis performa finansial 30 hari terakhir";
+const FINANCIAL_QUICK_PROMPT = "Ringkasan keuangan mingguan";
+const QUICK_PROMPT_STYLE = "snap-start shrink-0 whitespace-nowrap rounded-full border bg-surface-800/80 px-3.5 py-1.5 text-[11px] font-medium shadow-sm transition-all duration-200 hover:border-surface-600 hover:bg-surface-700 hover:text-surface-100 focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50";
 
 type AssistantWidgetProps = {
   defaultOpen?: boolean;
+  initialWeeklyFocus?: boolean;
+  animateInitialClick?: boolean;
   initialMessages?: Message[];
   userRole?: string;
   userId?: string | null;
@@ -99,6 +112,8 @@ function waitForStatusPaint() {
 
 export function AssistantWidget({
   defaultOpen = false,
+  initialWeeklyFocus = false,
+  animateInitialClick = false,
   initialMessages = [],
   userRole,
   userId,
@@ -106,7 +121,12 @@ export function AssistantWidget({
   authorizationFingerprint,
   notificationSnapshot,
 }: AssistantWidgetProps) {
+  const chatId = useId();
+  const reduceMotion = useReducedMotion();
   const roleContext = useRole();
+  const financialAccess = useFinancialAnalysisAccess();
+  const financialScope = JSON.stringify(financialAccess.scope);
+  const weekly = useWeeklyFinancialAnalysis();
   const effectiveRole = userRole ?? roleContext.role ?? "ADMIN";
   const effectiveUserId = userId ?? roleContext.userId;
   const effectiveStoreId = storeId ?? roleContext.storeId;
@@ -119,6 +139,14 @@ export function AssistantWidget({
     (notification) => !notification.readAt,
   );
   const [open, setOpen] = useState(defaultOpen);
+  const [financialFocus, setFinancialFocus] = useState<{ kind: "weekly" | "chart" } | null>(initialWeeklyFocus ? { kind: "weekly" } : null);
+  const [chartShortcut, setChartShortcut] = useState<{ scope: string; review: ChartFinancialReview | null; pending: boolean }>();
+  const savedChart = financialAccess.chart && chartShortcut?.scope === financialScope ? chartShortcut.review : null;
+  const chartLookupPending = financialAccess.chart && chartShortcut?.scope === financialScope && chartShortcut.pending;
+  const chartLookup = useRef<AbortController | null>(null);
+  const weeklyHeading = useRef<HTMLHeadingElement>(null);
+  const chartHeading = useRef<HTMLHeadingElement>(null);
+  const scrollToMessagesOnOpen = useRef(!initialWeeklyFocus);
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -139,6 +167,13 @@ export function AssistantWidget({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
+
+  useEffect(() => () => chartLookup.current?.abort(), [financialScope]);
+
+  useEffect(() => {
+    if (!open || !financialFocus) return;
+    (financialFocus.kind === "weekly" ? weeklyHeading : chartHeading).current?.focus();
+  }, [open, financialFocus, weekly.review, weekly.loading, savedChart]);
 
   const checkScrollLimits = () => {
     const el = scrollContainerRef.current;
@@ -277,6 +312,8 @@ export function AssistantWidget({
 
   const handleClose = () => {
     activeRequestRef.current?.abort();
+    chartLookup.current?.abort();
+    if (chartLookupPending) setChartShortcut(undefined);
     setOpen(false);
   };
 
@@ -289,11 +326,11 @@ export function AssistantWidget({
   const showTypingIndicator = isStreaming && !(lastMessage?.role === "assistant" && lastMessage.actionLog?.length);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
   };
 
   useEffect(() => {
-    if (open) {
+    if (open && (isStreaming || (scrollToMessagesOnOpen.current && messages.length > 0))) {
       scrollToBottom();
     }
   }, [messages, open, isStreaming]);
@@ -310,9 +347,36 @@ export function AssistantWidget({
     }
   };
 
-  const handleTemplateQuestion = (question: string) => {
-    setInput(question);
-    window.requestAnimationFrame(() => textareaRef.current?.focus());
+  function showWeeklyReview() {
+    scrollToMessagesOnOpen.current = false;
+    setFinancialFocus({ kind: "weekly" });
+    setOpen(true);
+  }
+
+  const handleTemplateQuestion = async (question: string) => {
+    chartLookup.current?.abort();
+    const fillPrompt = () => {
+      setInput(question);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    if (question !== THIRTY_DAY_FINANCIAL_PROMPT || !financialAccess.chart) {
+      if (chartLookupPending) setChartShortcut(undefined);
+      fillPrompt();
+      return;
+    }
+
+    const controller = new AbortController();
+    chartLookup.current = controller;
+    setChartShortcut({ scope: financialScope, pending: true, review: null });
+    const review = await fetchSavedChartShortcut(buildFinancialReportRange("30d"), controller.signal).catch(() => null);
+    if (controller.signal.aborted) return;
+    chartLookup.current = null;
+    setChartShortcut({ scope: financialScope, pending: false, review });
+    if (review) {
+      setFinancialFocus({ kind: "chart" });
+      return;
+    }
+    fillPrompt();
   };
 
   const downloadGeneratedFile = async (action: Extract<AssistantClientAction, { kind: "export_financial_report" | "export_customer_recap" }>) => {
@@ -541,51 +605,27 @@ export function AssistantWidget({
       dragMomentum={false}
       style={{ touchAction: "none" }}
     >
-      <button
-        type="button"
-        className={`floating-ai-button relative w-12 h-12 md:w-16 md:h-16 rounded-full flex items-center justify-center transition-all duration-500 transform hover:scale-105 hover:shadow-[0_0_30px_rgba(12,152,233,0.8),0_0_50px_rgba(0,121,199,0.6)] ${open ? "rotate-90" : "rotate-0"}`}
-        onClick={() => {
-          if (open) activeRequestRef.current?.abort();
-          setOpen((prev) => !prev);
-        }}
-        aria-label={open ? "Tutup asisten AI" : "Buka asisten AI"}
-        style={{
-          background: "linear-gradient(135deg, rgba(12, 152, 233, 0.8) 0%, rgba(1, 96, 161, 0.8) 100%)",
-          boxShadow: "0 0 20px rgba(12, 152, 233, 0.7), 0 0 40px rgba(0, 121, 199, 0.5), 0 0 60px rgba(1, 96, 161, 0.3)",
-          border: "2px solid rgba(255, 255, 255, 0.2)",
-        }}
-      >
-        <div className="absolute inset-0 rounded-full bg-gradient-to-b from-white/20 to-transparent opacity-30"></div>
-        <div className="absolute inset-0 rounded-full border-2 border-white/10"></div>
-        <div className="relative z-10">
-          {open ? <X className="w-6 h-6 md:w-8 md:h-8 text-white" /> : <Bot className="w-6 h-6 md:w-8 md:h-8 text-white" />}
-        </div>
-        <div className="absolute inset-0 rounded-full animate-ping opacity-20 bg-brand-500"></div>
-        {notificationInbox.unreadCount > 0 ? (
-          <span
-            aria-label={`${notificationInbox.unreadCount} notifikasi belum dibaca`}
-            className="absolute -right-1.5 -top-1.5 z-20 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-black text-white ring-2 ring-surface-900"
-          >
-            {notificationInbox.unreadCount > 99 ? "99+" : notificationInbox.unreadCount}
-          </span>
-        ) : null}
-      </button>
+      <AssistantLauncher open={open} chatId={open ? chatId : undefined} generalUnread={notificationInbox.unreadCount} weeklyUnread={weekly.unread}
+        animateInitialClick={animateInitialClick}
+        onShowWeekly={showWeeklyReview} onToggle={() => {
+          if (open) { handleClose(); return; }
+          scrollToMessagesOnOpen.current = true;
+          setFinancialFocus(null);
+          setOpen(true);
+        }} />
 
       {open && (
         <div
+          id={chatId}
           ref={chatRef}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-24 right-0 origin-bottom-right animate-scale-in p-2"
+          className="absolute bottom-full right-0 origin-bottom-right animate-scale-in p-2 motion-reduce:animate-none"
         >
           <div
-            className="relative flex flex-col rounded-3xl bg-gradient-to-br from-surface-800/95 to-surface-900/95 border border-surface-600/50 shadow-2xl backdrop-blur-3xl overflow-hidden"
+            className={`relative flex flex-col rounded-3xl bg-gradient-to-br from-surface-800/95 to-surface-900/95 border border-surface-600/50 shadow-2xl backdrop-blur-3xl overflow-hidden ${launcherStyles.panel}`}
             style={{
               width: size.width ? `${size.width}px` : "min(450px, calc(100vw - 3rem))",
-              height: size.height ? `${size.height}px` : "min(600px, 80vh)",
-              minWidth: "320px",
-              minHeight: "400px",
-              maxWidth: "90vw",
-              maxHeight: "90vh"
+              height: size.height ? `${size.height}px` : "min(600px, 80dvh)",
             }}
           >
             {/* Resize Handles */}
@@ -605,7 +645,7 @@ export function AssistantWidget({
             <div className="flex items-center justify-between px-6 pt-4 pb-3 border-b border-surface-700/50">
               <div className="flex items-center gap-2">
                 <div className="relative flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success-400 opacity-75"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success-400 opacity-75 motion-reduce:animate-none"></span>
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-success-500"></span>
                 </div>
                 <span className="text-sm font-semibold text-surface-200">Pak Teladan</span>
@@ -694,8 +734,20 @@ export function AssistantWidget({
               </section>
             ) : null}
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-surface-600 scrollbar-track-transparent text-sm">
-              {messages.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-sm scrollbar-thin scrollbar-thumb-surface-600 scrollbar-track-transparent sm:p-5">
+              {weekly.review && <WeeklyReviewInAssistant review={weekly.review} headingRef={weeklyHeading}
+                onRead={weekly.unread ? weekly.markRead : undefined} onNavigate={handleClose} />}
+              {!weekly.review && weekly.allowed && financialFocus?.kind === "weekly" && (
+                <section className="rounded-xl border border-surface-600 bg-surface-900/65 p-3 text-surface-200">
+                  <h3 ref={weeklyHeading} tabIndex={-1} className="font-bold">Ringkasan Keuangan 7 Minggu</h3>
+                  {weekly.loading ? <p role="status">Memuat ringkasan tersimpan…</p>
+                    : weekly.failed ? <p role="alert">Gagal memuat ringkasan. {" "}<button type="button" className="underline" onClick={() => void weekly.retry()}>Coba lagi</button></p>
+                      : <p>Ringkasan mingguan belum tersedia.</p>}
+                </section>
+              )}
+              {chartLookupPending && <p role="status" className="text-surface-300">Mencari analisis tersimpan untuk 30 hari…</p>}
+              {savedChart && <ChartReviewInAssistant analysis={savedChart} headingRef={chartHeading} onNavigate={handleClose} />}
+              {messages.length === 0 && !weekly.review && !savedChart ? (
                 <div className="flex flex-col items-center justify-center h-full text-center text-surface-400 opacity-80 gap-3">
                   <Bot className="w-12 h-12 text-surface-600" />
                   <p>Halo, saya siap membantu sesuai akses role kamu.</p>
@@ -834,15 +886,19 @@ export function AssistantWidget({
                   className="-mx-1 flex flex-1 min-w-0 snap-x snap-mandatory flex-nowrap items-center gap-2 overflow-x-auto px-1 py-1 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:'none'] [scrollbar-width:'none'] [&::-webkit-scrollbar]:hidden"
                   aria-label="Prompt cepat"
                 >
+                  {weekly.allowed && <button type="button" onClick={showWeeklyReview} disabled={isStreaming}
+                    title="Buka ringkasan keuangan tersimpan" className={`border-brand-400/70 text-brand-100 ${QUICK_PROMPT_STYLE}`}>
+                    {FINANCIAL_QUICK_PROMPT}
+                  </button>}
                   {templateQuestions.map((q) => (
                     <button
                       key={q}
                       type="button"
-                      onClick={() => handleTemplateQuestion(q)}
+                      onClick={() => void handleTemplateQuestion(q)}
                       disabled={isStreaming}
                       aria-label={`Pakai prompt: ${q}`}
                       title="Isi pesan dengan prompt ini"
-                      className={`${isGlowingQuickPrompt(q) ? "assistant-quick-prompt-glow border-brand-400/70 text-brand-100" : "border-surface-700/60 text-surface-300"} snap-start shrink-0 whitespace-nowrap rounded-full border bg-surface-800/80 px-3.5 py-1.5 text-[11px] font-medium shadow-sm transition-all duration-200 hover:border-surface-600 hover:bg-surface-700 hover:text-surface-100 focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50`}
+                      className={`${isGlowingQuickPrompt(q) ? "assistant-quick-prompt-glow border-brand-400/70 text-brand-100" : "border-surface-700/60 text-surface-300"} ${QUICK_PROMPT_STYLE}`}
                     >
                       {q}
                     </button>

@@ -1,4 +1,6 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import type { ReactElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -7,6 +9,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AssistantWidget } from "../AssistantWidget";
+
+function renderToStaticMarkup(element: ReactElement) {
+  return renderMarkup(<QueryClientProvider client={new QueryClient()}>{element}</QueryClientProvider>);
+}
 
 describe("AssistantWidget", () => {
   it("renders a floating assistant button", () => {

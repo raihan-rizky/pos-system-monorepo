@@ -14,6 +14,8 @@ export const AUDITED_HELP_STEP_TARGETS: Record<string, readonly AuditedHelpStepT
   "owner-receipt-changes": [["history", "history-receipt-changes-action"], ["history", "history-receipt-comparison"]],
   "owner-offline-sync": same("pos", "pos-primary", 3),
   "admin-offline-sync": same("pos", "pos-primary", 3),
+  "owner-financial-ai-review": [["finance", "finance-primary"], ["finance", "finance-summary"], ["finance", "finance-date-filter"]],
+  "admin-financial-ai-review": [["finance", "finance-primary"], ["finance", "finance-summary"], ["finance", "finance-date-filter"]],
   "cashier-offline-sync": same("pos", "pos-primary", 3),
   "sales-offline-sync": same("pos", "pos-primary", 3),
   "owner-printing-receipts": [["pos", "pos-printing-tabs"], ["pos", "pos-printing-new"], ["pos", "pos-printing-sheet"], ["pos", "pos-printing-checkout"], ["history", "history-category"]],

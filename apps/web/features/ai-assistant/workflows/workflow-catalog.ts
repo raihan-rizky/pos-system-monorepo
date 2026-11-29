@@ -1117,6 +1117,30 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Periksa status", description: "Pilih Coba lagi jika balasan gagal. Untuk status Belum terkonfirmasi, pilih Periksa percakapan bila riwayat belum tersedia. Periksa apakah pesan sudah masuk sebelum memilih Kirim ulang." },
     ],
   }),
+  workflow({
+    faqNumber: 59,
+    slug: "weekly-financial-review",
+    title: "Bagaimana cara membaca Ringkasan Keuangan 7 Minggu?",
+    aliases: ["ringkasan keuangan 7 minggu", "ringkasan keuangan mingguan", "badge ringkasan keuangan", "analisis grafik mingguan"],
+    route: "/financial-report?analysis=weekly",
+    requiredPages: ["/financial-report"],
+    actionLabel: "Buka Ringkasan Keuangan",
+    iconKey: "trending-up",
+    requiredCapabilities: [
+      { resource: "financial-report", action: "read" },
+      { resource: "chart-ai-insight", action: "read" },
+      { resource: "transaction", action: "read" },
+      { resource: "customer.receivable", action: "read" },
+      { resource: "income", action: "read" },
+      { resource: "expense", action: "read" },
+      { resource: "expense.payable", action: "read" },
+    ],
+    steps: [
+      { title: "Buka ringkasan tersimpan", description: "Buka Laporan Keuangan atau pilih ikon grafik di atas robot Pak Teladan." },
+      { title: "Baca status setiap area", description: "Lihat badge kesimpulan dan badge Profitabilitas, Arus Kas, serta Piutang & Utang." },
+      { title: "Lihat pekan di grafik", description: "Pilih Analisis grafik pada area terkait, lalu pilih pekan untuk melihat nilainya." },
+    ],
+  }),
 ];
 
 export function getWorkflowPayload(workflow: AssistantWorkflowDefinition): AssistantWorkflowPayload {

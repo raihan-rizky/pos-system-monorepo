@@ -7,6 +7,7 @@ import { DailyIncomeReport } from "@/features/financial-report/components/DailyI
 import { DailyIncomeReceiptDialog } from "@/features/financial-report/components/DailyIncomeReceiptDialog";
 import { DailyReportDialog } from "@/features/financial-report/components/DailyReportDialog";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import {
   RefreshCw,
   Wallet,
@@ -30,6 +31,8 @@ import { PaymentBreakdownCard } from "@/features/financial-report/components/Pay
 import { RankedListCard } from "@/features/financial-report/components/RankedListCard";
 import { ShiftReconciliationCard } from "@/features/financial-report/components/ShiftReconciliationCard";
 import { LossStokBreakdownCard } from "@/features/financial-report/components/LossStokBreakdownCard";
+import { WeeklyFinancialReportSection } from "@/features/financial-analysis/components/WeeklyFinancialReview";
+import { financialAnalysisLocation, type FinancialAnalysisLocation } from "@/features/financial-analysis/financial-analysis-client";
 
 const ReportExportMenu = dynamic(
   () =>
@@ -79,9 +82,22 @@ function formatRange(dateFrom: string, dateTo: string): string {
   return `${fmt(dateFrom)} – ${fmt(dateTo)}`;
 }
 
+function FinancialAnalysisRoute({ onNavigate }: { onNavigate: (location: FinancialAnalysisLocation | null) => void }) {
+  const search = useSearchParams()?.toString() ?? "";
+  React.useEffect(() => {
+    onNavigate(financialAnalysisLocation(new URLSearchParams(search)));
+  }, [onNavigate, search]);
+  return null;
+}
+
 export default function FinancialReportPage() {
   const { role, canAccess, canPerform } = useRole();
   const [viewMode, setViewMode] = React.useState<"full" | "daily" | "sales">("full");
+  const [analysisLocation, setAnalysisLocation] = React.useState<FinancialAnalysisLocation | null>(null);
+  const navigateToAnalysis = React.useCallback((location: FinancialAnalysisLocation | null) => {
+    setAnalysisLocation(location);
+    if (location) setViewMode("full");
+  }, []);
   if (!canAccess("/financial-report")) return <p className="p-6 text-sm text-surface-600">Akses Laporan Keuangan belum diizinkan.</p>;
   const canReadFullReport = canPerform("financial-report", "read");
   if (!canReadFullReport) return <DailyIncomeReport />;
@@ -92,6 +108,7 @@ export default function FinancialReportPage() {
     owner ? ["sales", "Lihat sebagai Sales"] : ["daily", "Pemasukan Harian"],
   ];
   return <div className="flex min-h-0 flex-1 flex-col">
+    <React.Suspense fallback={null}><FinancialAnalysisRoute onNavigate={navigateToAnalysis} /></React.Suspense>
     <div className="border-b border-surface-200 bg-white px-4 py-3 md:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Tampilan laporan" className="inline-flex flex-wrap gap-1 rounded-xl bg-surface-100 p-1">
@@ -100,11 +117,15 @@ export default function FinancialReportPage() {
         {currentView === "sales" && <p className="text-xs text-surface-600">Tampilan Sales mengikuti izin Sales yang diatur di Hak Akses.</p>}
       </div>
     </div>
-    {currentView === "sales" ? <DailyIncomeReport previewSales fullReportPreview={exportAccess => <FullFinancialReport previewSales previewExportAccess={exportAccess} />} /> : currentView === "daily" ? <DailyIncomeReport /> : <FullFinancialReport />}
+    {currentView === "sales" ? <DailyIncomeReport previewSales fullReportPreview={exportAccess => <FullFinancialReport previewSales previewExportAccess={exportAccess} />} /> : currentView === "daily" ? <DailyIncomeReport /> : <FullFinancialReport analysisLocation={analysisLocation} />}
   </div>;
 }
 
-function FullFinancialReport({ previewSales = false, previewExportAccess = false }: { previewSales?: boolean; previewExportAccess?: boolean } = {}) {
+function FullFinancialReport({ previewSales = false, previewExportAccess = false, analysisLocation }: {
+  previewSales?: boolean;
+  previewExportAccess?: boolean;
+  analysisLocation?: FinancialAnalysisLocation | null;
+} = {}) {
   const { role, canPerform } = useRole();
   const canOpenDailyReport = canPerform("financial-report.daily-report", "read");
   const canOpenReceiptDetails = role === "OWNER" && !previewSales;
@@ -118,6 +139,16 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   );
   const [dateFrom, setDateFrom] = React.useState(initialRange.dateFrom);
   const [dateTo, setDateTo] = React.useState(initialRange.dateTo);
+  const linkedChartRange = analysisLocation?.kind === "chart" ? analysisLocation.range : null;
+  const openLinkedChart = linkedChartRange?.dateFrom === dateFrom && linkedChartRange.dateTo === dateTo;
+
+  React.useEffect(() => {
+    if (!linkedChartRange) return;
+    setPreset("custom");
+    setDateFrom(linkedChartRange.dateFrom);
+    setDateTo(linkedChartRange.dateTo);
+  }, [linkedChartRange]);
+
   const validRange = Boolean(dateFrom && dateTo && dateFrom <= dateTo);
   const { data: result, isLoading, isFetching, error } = useFinancialReport({
     dateFrom,
@@ -364,6 +395,10 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           </div>
         )}
 
+        <WeeklyFinancialReportSection view={previewSales ? "sales" : undefined}
+          requestedOpen={analysisLocation?.kind === "weekly"}
+          requestedArea={analysisLocation?.kind === "weekly" ? analysisLocation.area : undefined} />
+
         {(report || isLoading) && <section
           aria-label="Ringkasan KPI"
           className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4"
@@ -482,7 +517,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           <FinancialReportDetails report={report} rangeLabel={formatRange(report.dateFrom, report.dateTo)} />
         )}
 
-        <TrendChart trend={report?.trend} loading={isLoading} />
+        <TrendChart trend={report?.trend} loading={isLoading} range={{ dateFrom, dateTo }}
+          view={previewSales ? "sales" : undefined} requestedAnalysisOpen={openLinkedChart} />
 
         <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <PaymentBreakdownCard
