@@ -64,6 +64,7 @@ type ProgressEvent =
 interface AssistantServiceConfig {
   apiKey: string;
   model: string;
+  baseURL?: string;
   client?: OpenAI;
   toolsRepository?: AssistantToolsRepository;
   fastPathIntents?: ReadonlySet<FastPathIntentName>;
@@ -398,7 +399,10 @@ export class AssistantService {
   }
 
   private getClient() {
-    this.client ??= new OpenAI({ apiKey: this.config.apiKey, baseURL: NEBIUS_BASE_URL });
+    this.client ??= new OpenAI({
+      apiKey: this.config.apiKey,
+      baseURL: this.config.baseURL ?? NEBIUS_BASE_URL,
+    });
     return this.client;
   }
 
