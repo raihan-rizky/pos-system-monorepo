@@ -13,7 +13,7 @@ export function WhatsAppPreview(ctx: PreviewContext) {
       <GuideTarget
         ctx={ctx}
         target="wa-inbox"
-        className="mx-auto flex min-h-[660px] max-w-5xl flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-sm"
+        className="flex min-h-[660px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-sm"
       >
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-200 bg-white px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
