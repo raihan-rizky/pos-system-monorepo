@@ -64,7 +64,7 @@ test("KPI info tooltip opens on click and closes on Esc", async ({
 
   await expect(page.getByRole("tooltip")).toBeVisible();
   await expect(page.getByRole("tooltip")).toContainText(
-    "subtotal item − diskon item",
+    "penjualan bersih sebelum pajak + pemasukan manual",
   );
 
   await page.keyboard.press("Escape");

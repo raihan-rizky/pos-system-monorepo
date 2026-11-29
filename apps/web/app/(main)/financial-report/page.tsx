@@ -25,6 +25,7 @@ import {
 } from "@/features/financial-report/helpers/report-core";
 import { useFinancialReport } from "@/features/financial-report/hooks/useFinancialReport";
 import { KpiCard } from "@/features/financial-report/components/KpiCard";
+import { FinancialReportDetails } from "@/features/financial-report/components/FinancialReportDetails";
 import { PaymentBreakdownCard } from "@/features/financial-report/components/PaymentBreakdownCard";
 import { RankedListCard } from "@/features/financial-report/components/RankedListCard";
 import { ShiftReconciliationCard } from "@/features/financial-report/components/ShiftReconciliationCard";
@@ -117,11 +118,13 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   );
   const [dateFrom, setDateFrom] = React.useState(initialRange.dateFrom);
   const [dateTo, setDateTo] = React.useState(initialRange.dateTo);
-  const { data: report, isLoading, isFetching, error } = useFinancialReport({
+  const validRange = Boolean(dateFrom && dateTo && dateFrom <= dateTo);
+  const { data: result, isLoading, isFetching, error } = useFinancialReport({
     dateFrom,
     dateTo,
     ...(previewSales ? { view: "sales" as const } : {}),
   });
+  const report = result?.dateFrom === dateFrom && result.dateTo === dateTo ? result : undefined;
 
   const selectPreset = React.useCallback((nextPreset: FinancialReportPreset) => {
     const range = buildFinancialReportRange(nextPreset);
@@ -153,10 +156,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   const incompleteExpenseCount = summary?.incompleteExpenseCount ?? 0;
   const lossTone = lossStokNet > 0 ? "warning" : lossStokNet < 0 ? "success" : "neutral";
 
-  const collectionRate =
-    summary && summary.revenue > 0
-      ? Math.min(1, summary.collected / summary.revenue)
-      : 0;
+  const profitIncomplete = Boolean(summary?.missingCostLineCount || report?.details?.profit.missingStockCostCount || report?.details?.profit.missingItemDetailsCount);
 
   const productRows = React.useMemo(
     () =>
@@ -311,8 +311,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
                 aria-hidden="true"
               />
               <p>
-                {summary.missingCostLineCount} item belum punya HPP. Gross
-                profit untuk item tersebut dihitung sebagai 0.
+                {summary.missingCostLineCount} baris item belum punya HPP. Laba kotor hanya mencakup penjualan dengan HPP tercatat.
               </p>
             </div>
           )}
@@ -334,7 +333,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
               />
               <p>
                 {lossStokUnclassifiedCount} entri stok belum ditandai alasannya
-                (waste, opname, dll). Nilai mereka tidak dihitung di Loss Stok.
+                (waste, opname, dan lainnya). Entri dengan HPP tercatat tampil sebagai alasan belum ditentukan.
               </p>
             </div>
           )}
@@ -350,22 +349,22 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
               />
               <p>
                 {incompleteExpenseCount} pengeluaran bertanda Harga modal tidak tersedia saat approval.
-                Nilai Pengeluaran dan Laba Bersih (Estimasi) dapat lebih rendah dari biaya sebenarnya.
+                Nilai Pengeluaran dapat lebih rendah dari biaya sebenarnya.
               </p>
             </div>
           )}
         </section>
 
-        {error && (
+        {(!validRange || error) && (
           <div
             role="alert"
             className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
           >
-            {error instanceof Error ? error.message : "Gagal memuat laporan"}
+            {!validRange ? "Pilih tanggal mulai dan akhir yang valid." : error instanceof Error ? error.message : "Gagal memuat laporan"}
           </div>
         )}
 
-        <section
+        {(report || isLoading) && <section
           aria-label="Ringkasan KPI"
           className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4"
         >
@@ -377,38 +376,38 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             loading={isLoading}
             icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
             infoText={{
-              title: "Omzet (Net Sales)",
+              title: "Omzet",
               description:
-                "Total semua transaksi setelah dikurangi diskon.",
-              formula: "subtotal item − diskon item",
+                "Penjualan menurut tanggal nota dalam periode, setelah diskon dan sebelum pajak, ditambah pemasukan manual.",
+              formula: "penjualan bersih sebelum pajak + pemasukan manual",
             }}
           />
           <KpiCard
             label="Terkumpul"
             value={formatRupiahPrecise(summary?.collected ?? 0)}
-            hint={`${(collectionRate * 100).toFixed(1)}% dari omzet`}
+            hint="Menurut tanggal bayar"
             tone="success"
             loading={isLoading}
             icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
             infoText={{
               title: "Uang Terkumpul",
               description:
-                "Bagian dari Omzet yang sudah dibayar (DP terhitung sebatas yang dibayar).",
-              formula: "total dibayar dari transaksi terkonfirmasi",
+                "Uang yang diterima pada periode ini, termasuk pembayaran nota dari periode lain dan pemasukan manual.",
+              formula: "pembayaran bersih nota + pemasukan manual + pembayaran piutang manual",
             }}
           />
           <KpiCard
             label="Laba Kotor"
             value={formatRupiahPrecise(summary?.grossProfit ?? 0)}
-            hint="Setelah HPP & Loss Stok"
-            tone="success"
+            hint={profitIncomplete ? "Belum lengkap" : "Setelah HPP & Loss Stok"}
+            tone={profitIncomplete ? "warning" : "success"}
             loading={isLoading}
             icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
             infoText={{
               title: "Laba Kotor",
               description:
-                "Sisa dari Omzet setelah dikurangi HPP barang terjual dan kerugian stok.",
-              formula: "Omzet − COGS − Loss Stok",
+                "Laba dari penjualan dengan HPP tercatat setelah diskon, sebelum pajak, dikurangi nilai loss stok.",
+              formula: "penjualan dengan HPP − HPP tercatat − loss stok",
             }}
           />
           <KpiCard
@@ -421,37 +420,37 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             infoText={{
               title: "Pengeluaran",
               description:
-                "Total pengeluaran manual dan Pembelian Barang pada periode ini.",
-              formula: "jumlah - kembalian",
+                "Pengeluaran, pembelian barang, dan pembayaran utang pemasok yang diakui pada periode ini.",
+              formula: "pengeluaran setelah kembalian + pembayaran utang pemasok tercatat",
             }}
           />
           <KpiCard
             label="Outstanding DP"
             value={formatRupiahPrecise(summary?.outstandingDp ?? 0)}
-            hint="Sisa belum dibayar"
+            hint={report?.details?.outstandingDp?.incompleteCount ? "Riwayat belum lengkap" : `Saldo akhir · ${dateTo}`}
             tone="warning"
             loading={isLoading}
             icon={<Hourglass className="h-4 w-4" aria-hidden="true" />}
             infoText={{
               title: "Sisa DP Belum Lunas",
               description:
-                "Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual.",
-              formula: "total − dibayar (untuk transaksi DP)",
+                "Sisa pembayaran nota DP sampai akhir periode, termasuk nota DP dari periode sebelumnya.",
+              formula: "saldo awal + tagihan baru − pembayaran tercatat",
             }}
           />
           {report?.summary.receivableBalance !== undefined && (
             <KpiCard
               label="Piutang"
               value={formatRupiahPrecise(report.summary.receivableBalance)}
-              hint="Saldo terkini"
+              hint={report?.details?.receivables?.incompleteCount ? "Riwayat belum lengkap" : `Saldo akhir · ${dateTo}`}
               tone="warning"
               loading={isLoading}
               icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
               infoText={{
                 title: "Piutang Tempo dan Manual",
                 description:
-                  "Sisa tagihan Tempo dan Piutang Manual yang tercatat hingga tanggal akhir laporan, berdasarkan pembayaran terbaru. Tidak termasuk DP.",
-                formula: "sisa Tempo + sisa Piutang Manual",
+                  "Saldo sisa nota Tempo dan Piutang Manual berdasarkan pembayaran hingga akhir periode.",
+                formula: "saldo awal + tagihan baru − pembayaran tercatat",
               }}
             />
           )}
@@ -459,7 +458,9 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             label="Loss Stok"
             value={formatRupiahPrecise(lossStokNet)}
             hint={
-              lossStokUnclassifiedCount > 0
+              report?.details?.profit.missingStockCostCount
+                ? "Belum lengkap"
+                : lossStokUnclassifiedCount > 0
                 ? `${lossStokUnclassifiedCount} belum diklasifikasi`
                 : lossStokNet < 0
                   ? "Kelebihan stok ditemukan"
@@ -475,7 +476,11 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
               formula: "(waste + usage + opname + penyesuaian) × HPP",
             }}
           />
-        </section>
+        </section>}
+
+        {report && report.dateFrom === dateFrom && report.dateTo === dateTo && report.details && (
+          <FinancialReportDetails report={report} rangeLabel={formatRange(report.dateFrom, report.dateTo)} />
+        )}
 
         <TrendChart trend={report?.trend} loading={isLoading} />
 

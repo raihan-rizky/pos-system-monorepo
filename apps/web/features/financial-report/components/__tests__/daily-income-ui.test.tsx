@@ -11,7 +11,7 @@ import FinancialReportPage from "@/app/(main)/financial-report/page";
 import { DailyIncomeReport } from "../DailyIncomeReport";
 import { ReportExportMenu } from "../ReportExportMenu";
 
-const fullReport = { dateFrom: "2026-11-05", dateTo: "2026-11-05", summary: {}, topProducts: [], salespersons: [], categories: [], subcategories: [], paymentMethods: [], shifts: [], lossStok: [], trend: [] };
+const fullReport = { dateFrom: "2026-11-01", dateTo: "2026-11-05", summary: {}, topProducts: [], salespersons: [], categories: [], subcategories: [], paymentMethods: [], shifts: [], lossStok: [], trend: [] };
 describe("daily financial report UI", () => {
   beforeEach(() => {
     vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-05T03:00:00Z"));
@@ -93,6 +93,13 @@ describe("daily financial report UI", () => {
     mocks.role.mockReturnValue({ role: "OWNER", canAccess: () => true, canPerform: () => true });
     mocks.full.mockReturnValue({ data: { ...fullReport, summary: { revenue: 0.99 } }, isLoading: false, isFetching: false, error: null });
     expect(renderToStaticMarkup(createElement(FinancialReportPage))).toContain("0,99");
+  });
+  it("hides stale amounts if a response still belongs to the previous selection", () => {
+    mocks.role.mockReturnValue({ role: "OWNER", canAccess: () => true, canPerform: () => true });
+    mocks.full.mockReturnValue({ data: { ...fullReport, dateTo: "2026-11-04", summary: { revenue: 123456 } }, isLoading: false, isFetching: true });
+    const html = renderToStaticMarkup(createElement(FinancialReportPage));
+    expect(html.includes("123.456")).toBe(false);
+    expect(html.includes("Lihat rincian angka")).toBe(false);
   });
   it("menampilkan pecahan rupiah pada saldo piutang", () => {
     mocks.role.mockReturnValue({ role: "OWNER", canAccess: () => true, canPerform: () => true });

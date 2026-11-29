@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "financial-report-selected-period-transparency",
+    date: "2026-11-29",
+    revision: 1,
+    highlight: {
+      title: "Rincian angka Laporan Keuangan",
+      summary: "Periksa omzet, penerimaan, dan saldo sesuai tanggal pilihan.",
+    },
+    title: "Cek asal angka di Laporan Keuangan",
+    summary: "Lihat penjualan, pembayaran, biaya, dan pergerakan saldo dalam rentang pilihan. Angka yang belum lengkap ditandai agar mudah diperiksa.",
+    kind: "fix",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Buka Laporan Lengkap", detail: "Masuk ke menu Laporan Keuangan." },
+      { title: "Pilih periode", detail: "Atur tanggal Dari dan Sampai." },
+      { title: "Periksa komponen angka", detail: "Buka Lihat rincian angka di bawah kartu ringkasan." },
+    ],
+  },
+  {
     id: "wa-manual-reply-status",
     date: "2026-11-29",
     revision: 1,

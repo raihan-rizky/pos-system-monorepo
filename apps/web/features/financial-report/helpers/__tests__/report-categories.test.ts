@@ -14,8 +14,8 @@ describe("full report main categories and subcategories", () => {
       expect.objectContaining({ categoryName: "Percetakan", subcategoryName: "Plat", revenue: 100 }),
     ]));
     expect(report.summary.revenue).toBe(190);
-    expect(report.subcategories.find(row => row.subcategoryName === "Buku")?.grossProfit).toBe(40);
-    expect(report.subcategories.find(row => row.subcategoryName === "Alat Tulis")?.grossProfit).toBe(30);
+    expect(report.subcategories.find(row => row.subcategoryName === "Buku")?.grossProfit).toBe(34);
+    expect(report.subcategories.find(row => row.subcategoryName === "Alat Tulis")?.grossProfit).toBe(26);
   });
   it("recognizes printing service rows in legacy invoices", () => {
     const report = buildFinancialReport({ dateFrom: "2026-11-05", dateTo: "2026-11-05", transactions: [tx({ items: [{ productName: "Jasa", printingServiceId: "service-1", subtotal: 100, quantity: 1, unitCost: 10 }] })] as FinancialReportTransaction[], shifts: [] });

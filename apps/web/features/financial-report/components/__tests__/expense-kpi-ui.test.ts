@@ -21,7 +21,7 @@ describe("KPI pengeluaran pada Laporan Keuangan", () => {
     expect(content).toContain("Harga modal tidak tersedia saat approval");
     expect(content).toContain('label="Piutang"');
     expect(content).toContain("report?.summary.receivableBalance !== undefined");
-    expect(content).toContain("Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual.");
+    expect(content).toContain("Sisa pembayaran nota DP sampai akhir periode");
   });
 
   it("requests the Owner's Sales preview with the effective Sales view", () => {
@@ -40,5 +40,14 @@ describe("KPI pengeluaran pada Laporan Keuangan", () => {
     expect(hook).toContain(
       'if (params.view === "sales") searchParams.set("view", "sales");',
     );
+  });
+
+  it("explains receipts and shows details only for the report's selected dates", () => {
+    const page = readFileSync(join(process.cwd(), "app/(main)/financial-report/page.tsx"), "utf8");
+    expect(page.includes("<FinancialReportDetails report={report}")).toBe(true);
+    expect(page).not.toContain("% dari omzet");
+    expect(page).toContain("Menurut tanggal bayar");
+    expect(page).toContain("Belum lengkap");
+    expect(page).toContain("report.dateFrom === dateFrom && report.dateTo === dateTo");
   });
 });
