@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db, Prisma } from "@pos/db";
 import { requirePermission, handleAuthError } from "@/lib/rbac/guard";
 import { z } from "zod";
+import { getShiftCashSummary } from "@/lib/shift/cash-summary";
 
 import { getLogger } from "@/lib/logger";
 
@@ -60,22 +61,9 @@ export async function PATCH(
       shift.status === "CLOSED" &&
       (openingBalance !== undefined || closingBalance !== undefined)
     ) {
-      const cashTransactions = await db.transaction.findMany({
-        where: {
-          storeId,
-          paymentMethod: "CASH",
-          status: { in: ["COMPLETED", "DP"] },
-          createdAt: {
-            gte: shift.openedAt,
-            lte: shift.closedAt || new Date(),
-          },
-        },
-        select: { total: true, amountPaid: true, status: true },
-      });
-
-      const totalCashIncome = cashTransactions.reduce((acc, t) => {
-        return acc + Number(t.status === "DP" ? t.amountPaid : t.total);
-      }, 0);
+      const totalCashIncome = shift.expectedBalance === null
+        ? (await getShiftCashSummary(db, shift, shift.closedAt ?? new Date())).totalCashTransactions
+        : Number(shift.expectedBalance) - Number(shift.openingBalance);
       const newOpening =
         openingBalance !== undefined
           ? openingBalance

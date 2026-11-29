@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   getWahaChatMessages,
   getWahaChats,
   isWaConfigured,
-  sendWaTextMessage,
+  normalizeWahaChatId,
+  requestWaTextMessage,
   WahaChat,
   WahaMessage,
 } from "@/lib/whatsapp";
@@ -11,6 +13,7 @@ import { requirePermission, handleAuthError } from "@/lib/rbac/guard";
 
 import { getLogger } from "@/lib/logger";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { getWahaMessageId } from "@/lib/wa-message-identity";
 
 const log = getLogger("api:wa:messages");
 export const dynamic = "force-dynamic";
@@ -107,16 +110,23 @@ export async function GET(request: Request) {
     }
 
     let wahaMessages: WahaMessage[] = [];
+    let historyStatus: "loaded" | "partial" = "partial";
+    let directHistoryFetchSucceeded = false;
     try {
       log.info(`[WA/Messages] Fetching messages for chatId=${chatId}...`);
-      wahaMessages = await getWahaChatMessages(chatId, 100, true); // Pastiin downloadMedia = true
+      const directMessages = await getWahaChatMessages(chatId, 100, true);
+      if (!Array.isArray(directMessages)) {
+        throw new Error("Direct fetch did not return a message list");
+      }
+      wahaMessages = directMessages;
+      directHistoryFetchSucceeded = true;
       log.info(
-        `[WA/Messages] Direct fetch returned ${wahaMessages?.length || 0} messages`,
+        `[WA/Messages] Direct fetch returned ${wahaMessages.length} messages`,
       );
 
       // If WEBJS succeeds but returns an empty array due to sync delays for brand new numbers,
       // intentionally throw an error to force the fallback mechanism to extract the lastMessage.
-      if (!wahaMessages || wahaMessages.length === 0) {
+      if (wahaMessages.length === 0) {
         log.info(
           `[WA/Messages] Empty result from direct fetch, triggering fallback...`,
         );
@@ -124,6 +134,7 @@ export async function GET(request: Request) {
           "Direct fetch returned empty array, falling back to overview extraction",
         );
       }
+      historyStatus = "loaded";
     } catch (fetchError: any) {
       // Fallback: extract the last message from the chat overview silently
       log.info(
@@ -168,6 +179,7 @@ export async function GET(request: Request) {
             `[WA/Messages] Fallback extracted 1 message from chat overview`,
           );
         } else {
+          historyStatus = directHistoryFetchSucceeded ? "loaded" : "partial";
           log.info(
             `[WA/Messages] Fallback found no lastMessage for chatId=${chatId}`,
           );
@@ -184,8 +196,13 @@ export async function GET(request: Request) {
     const messages = wahaMessages.map((msg: WahaMessage) => {
       const data = msg._data || msg;
       
-      const extractedId = extractId(msg.id);
-      const msgId = extractedId || data.id?._serialized || data.key?.id || `msg_${Date.now()}_${Math.random()}`;
+      const extractedId = getWahaMessageId(msg);
+      const msgId =
+        extractedId ||
+        extractId(msg.id) ||
+        data.id?._serialized ||
+        data.key?.id ||
+        `msg_${Date.now()}_${Math.random()}`;
 
       const isFromMe = extractFromMe(msg.id) ?? data.key?.fromMe ?? data.id?.fromMe ?? msg.fromMe ?? data.fromMe ?? false;
       let ts = msg.timestamp || data.messageTimestamp || data.timestamp || data.t;
@@ -226,7 +243,7 @@ export async function GET(request: Request) {
       `[WA/Messages] Returning ${messages.length} messages for chatId=${chatIdParam || phone} in ${duration}ms`,
     );
 
-    return NextResponse.json({ data: messages });
+    return NextResponse.json({ data: messages, historyStatus });
   } catch (error: any) {
     const authErr = handleAuthError(error);
     if (authErr) return authErr;
@@ -249,15 +266,22 @@ export async function GET(request: Request) {
  * Body: { phone: string, content: string }
  */
 
-import { z } from "zod";
-
 const sendWaMessageSchema = z.object({
-  phone: z.string().optional(),
-  chatId: z.string().optional(),
+  phone: z.string().trim().optional(),
+  chatId: z.string().trim().optional(),
   content: z.string().min(1, "content is required"),
-}).refine(data => data.phone || data.chatId, {
-  message: "Phone/chatId and content are required"
+}).refine((data) => data.phone || data.chatId, {
+  message: "Phone/chatId and content are required",
 });
+
+const WA_SEND_TIMEOUT_MS = 10_000;
+
+function getWahaSendErrorCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return null;
+  }
+  return typeof error.code === "string" ? error.code : null;
+}
 
 export async function POST(request: Request) {
   const startTime = performance.now();
@@ -273,7 +297,7 @@ export async function POST(request: Request) {
   if (!isWaConfigured()) {
     log.warn(`[WA/SendMsg] WAHA not configured â€” returning 503`);
     return NextResponse.json(
-      { message: "WAHA is not configured" },
+      { status: "failed", message: "Layanan WhatsApp belum dikonfigurasi." },
       { status: 503 },
     );
   }
@@ -286,52 +310,115 @@ export async function POST(request: Request) {
     if (!validatedData.success) {
       log.warn(`[WA/SendMsg] Validation failed`);
       return NextResponse.json(
-        { message: "Validation error", errors: validatedData.error.flatten().fieldErrors },
-        { status: 422 }
+        {
+          status: "failed",
+          message: "Data pesan WhatsApp tidak valid.",
+          errors: validatedData.error.flatten().fieldErrors,
+        },
+        { status: 422 },
       );
     }
 
     const { phone, chatId: rawChatId, content } = validatedData.data;
-
-    // Use chatId (with @lid/@c.us suffix) if provided, otherwise fall back to phone.
-    // Schema refinement ensures one of them is set, but TS narrowing can't see it.
     const targetId = rawChatId || phone;
     if (!targetId) {
       return NextResponse.json(
-        { message: "Validation error", errors: { phone: ["Phone or chatId is required"] } },
-        { status: 422 },
+        { status: "failed", message: "Nomor telepon atau ID chat wajib diisi." },
+        { status: 400 },
+      );
+    }
+    const chatId = normalizeWahaChatId(targetId);
+    if (!chatId) {
+      return NextResponse.json(
+        { status: "failed", message: "Nomor telepon atau ID chat WhatsApp tidak valid." },
+        { status: 400 },
       );
     }
     log.info(
-      `[WA/SendMsg] targetId=${targetId}, contentLength=${content?.length || 0}`,
+      `[WA/SendMsg] targetId=${chatId}, contentLength=${content.length}`,
     );
 
-    // Send message via WAHA instantly in the background without awaiting it.
-    // This allows the UI to unlock immediately and appear instantaneous organically.
-    sendWaTextMessage(targetId, content).catch((e) => {
-      log.error(
-        `[WA/SendMsg] Background WAHA send failed for ${targetId}:`,
-        e.message,
-      );
+    const controller = new AbortController();
+    let didTimeout = false;
+    let providerAccepted = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<null>((resolve, reject) => {
+      timeoutId = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+        if (providerAccepted) resolve(null);
+        else reject(new Error("WhatsApp send timed out"));
+      }, WA_SEND_TIMEOUT_MS);
     });
 
-    const duration = (performance.now() - startTime).toFixed(1);
-    log.info(
-      `[WA/SendMsg] Message queued for ${targetId} in ${duration}ms (fire-and-forget)`,
-    );
+    try {
+      const providerPayloadPromise = requestWaTextMessage(chatId, content, {
+        signal: controller.signal,
+      }).then(async (response) => {
+        providerAccepted = true;
+        try {
+          return await response.json();
+        } catch {
+          // WAHA may accept a message without returning a JSON receipt.
+          return null;
+        }
+      });
+      const providerPayload = await Promise.race([
+        providerPayloadPromise,
+        timeoutPromise,
+      ]);
+      const providerMessageId = getWahaMessageId(providerPayload);
+      const duration = (performance.now() - startTime).toFixed(1);
+      log.info(
+        `[WA/SendMsg] WAHA accepted message for ${chatId} in ${duration}ms`,
+      );
 
-    return NextResponse.json(
-      {
-        data: {
-          id: `fast-${Date.now()}`,
-          phone,
-          role: "assistant",
-          content,
-          created_at: new Date().toISOString(),
+      return NextResponse.json(
+        {
+          status: "accepted",
+          providerMessageId,
+          data: {
+            id:
+              providerMessageId ??
+              `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            phone: phone || chatId,
+            chat_id: chatId,
+            role: "assistant",
+            content,
+            created_at: new Date().toISOString(),
+            image_url: null,
+          },
         },
-      },
-      { status: 201 },
-    );
+        { status: 201 },
+      );
+    } catch (error) {
+      if (didTimeout || controller.signal.aborted) {
+        log.warn(`[WA/SendMsg] WAHA did not confirm message for ${chatId} within 10 seconds`);
+        return NextResponse.json(
+          {
+            status: "unconfirmed",
+            message:
+              "WhatsApp belum mengonfirmasi pengiriman dalam 10 detik. Periksa riwayat chat sebelum mengirim ulang.",
+          },
+          { status: 504 },
+        );
+      }
+
+      const providerRejected = getWahaSendErrorCode(error) === "WAHA_REJECTED";
+      const message = providerRejected
+        ? "WhatsApp menolak pengiriman pesan."
+        : "Status pengiriman belum dapat dipastikan. Periksa riwayat chat sebelum mengirim ulang.";
+      log.error(`[WA/SendMsg] ${message}`, error);
+      return NextResponse.json(
+        {
+          status: providerRejected ? "failed" : "unconfirmed",
+          message,
+        },
+        { status: 502 },
+      );
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    }
   } catch (error: any) {
     const authErr = handleAuthError(error);
     if (authErr) return authErr;
@@ -342,7 +429,7 @@ export async function POST(request: Request) {
       error.message || error,
     );
     return NextResponse.json(
-      { message: error.message || "Failed to send WA message" },
+      { status: "failed", message: "Permintaan pengiriman WhatsApp gagal diproses." },
       { status: 500 },
     );
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db, type Prisma } from "@pos/db";
 import { z } from "zod";
 import { requirePermission, handleAuthError } from "@/lib/rbac/guard";
-import { cashReceived } from "@/lib/shift/cash-summary";
+import { getShiftCashSummary } from "@/lib/shift/cash-summary";
 
 import { getLogger } from "@/lib/logger";
 
@@ -20,7 +20,12 @@ const closeShiftSummarySchema = z.object({
   shiftId: z.string().min(1),
 });
 
-async function buildCloseShiftSummary(shiftId: string, storeId: string, closedAt?: Date, client: Pick<Prisma.TransactionClient, "cashierShift" | "transaction"> = db) {
+async function buildCloseShiftSummary(
+  shiftId: string,
+  storeId: string,
+  asOf: Date,
+  client: Pick<Prisma.TransactionClient, "cashierShift" | "transaction"> = db,
+) {
   const shift = await client.cashierShift.findFirst({
     where: {
       id: shiftId,
@@ -31,31 +36,9 @@ async function buildCloseShiftSummary(shiftId: string, storeId: string, closedAt
 
   if (!shift) return null;
 
-  const cashTransactions = await client.transaction.findMany({
-    where: {
-      storeId,
-      status: { in: ["COMPLETED", "DP"] },
-      createdAt: {
-        gte: shift.openedAt,
-        ...(closedAt ? { lte: closedAt } : {}),
-      },
-    },
-    select: { total: true, amountPaid: true, status: true, paymentMethod: true, change: true,
-      payments: { select: { method: true, amount: true } } },
-  });
-
-  const totalCashTransactions = cashTransactions.reduce((acc, transaction) => acc + cashReceived(transaction), 0);
-  const openingBalance = Number(shift.openingBalance);
-  const expectedBalance = openingBalance + totalCashTransactions;
-
   return {
     shift,
-    summary: {
-      shiftId: shift.id,
-      openingBalance,
-      totalCashTransactions,
-      expectedBalance,
-    },
+    summary: await getShiftCashSummary(client, shift, asOf),
   };
 }
 
@@ -76,7 +59,8 @@ export async function GET(request: Request) {
     }
 
     const storeId = user.storeId || "store-main";
-    const result = await buildCloseShiftSummary(parsed.data.shiftId, storeId);
+    const asOf = new Date();
+    const result = await buildCloseShiftSummary(parsed.data.shiftId, storeId, asOf);
 
     if (!result) {
       return NextResponse.json(

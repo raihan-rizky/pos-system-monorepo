@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   TrendingUp,
   History,
+  MessageCircle,
   Pencil,
   GitCompareArrows,
   Warehouse,
@@ -88,8 +89,21 @@ const CATEGORY_HELP_STEPS: Step[] = [
   { title: "Konfirmasi lalu periksa hasil", description: CATEGORY_HELP.confirm, icon: <ShieldCheck className="w-8 h-8" /> },
 ];
 
+const WA_MANUAL_REPLY_GUIDE: AccordionItem = {
+  id: "wa-manual-reply",
+  title: "Balas WhatsApp dan cek status",
+  description: "Pantau balasan manual dari menu WA dan periksa riwayat saat hasil pengiriman belum diketahui.",
+  icon: <MessageCircle className="w-5 h-5 text-brand-600" />,
+  steps: [
+    { title: "Buka percakapan", description: "Buka menu WA dan pilih percakapan. Ambil alih chat jika balasan AI masih aktif.", icon: <MessageCircle className="w-8 h-8" /> },
+    { title: "Kirim balasan", description: "Tulis pesan dan pilih Kirim balasan. Status Mengirim berubah menjadi Diterima WAHA setelah layanan pengirim menerima pesan.", icon: <CheckCircle2 className="w-8 h-8" /> },
+    { title: "Periksa status", description: "Pilih Coba lagi jika balasan gagal. Jika Belum terkonfirmasi, gunakan Periksa percakapan saat riwayat belum tersedia. Lihat riwayat sebelum memilih Kirim ulang.", icon: <History className="w-8 h-8" /> },
+  ],
+};
+
 const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
   OWNER: [
+    WA_MANUAL_REPLY_GUIDE,
     {
       id: "owner-price-rounding",
       title: "Mengatur Pembulatan Harga Jual",
@@ -415,6 +429,7 @@ const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
     }
   ],
   ADMIN: [
+    WA_MANUAL_REPLY_GUIDE,
     {
       id: "admin-settings",
       title: "Pengaturan Toko",
@@ -634,12 +649,12 @@ const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
     {
       id: "cashier-shift",
       title: "Memulai & Mengakhiri Shift",
-      description: "Biar uang kas di laci kasir nggak selisih, selalu buka shift saat kamu mulai kerja dan tutup shift pas jam kerjamu selesai, ya!",
+      description: "Gunakan satu laci kasir bersama untuk toko. Buka shift saat mulai kerja, cocokkan saldo perkiraan saat menutup, dan catat uang fisik di laci agar selisih terlihat.",
       icon: <History className="w-5 h-5 text-brand-600" />,
       steps: [
-        { title: "Buka Shift Kasir", description: "Saat baru login ke aplikasi, Anda akan diarahkan ke halaman awal shift. Jika tidak, buka sidebar kiri, masuk ke kategori 'Lainnya', dan klik menu 'Shift Kasir' (ikon koper).", icon: <DollarSign className="w-8 h-8" /> },
-        { title: "Mulai Shift", description: "Ketikkan nominal modal uang tunai awal yang ada di dalam laci kasir fisik pada kolom kas awal, kemudian klik tombol hitam 'Mulai Shift'.", icon: <ShoppingCart className="w-8 h-8" /> },
-        { title: "Akhiri Shift", description: "Saat jam kerja selesai, kembali ke menu 'Shift Kasir' atau klik foto profil Anda di kanan atas dan pilih 'Tutup Shift'. Masukkan total nominal fisik uang tunai di laci, lalu klik tombol merah 'Konfirmasi Akhiri Shift'.", icon: <FileText className="w-8 h-8" /> },
+        { title: "Buka Shift Kasir", description: "Buka halaman 'Riwayat Shift Kasir' lalu pilih 'Buka Shift'. Jika halaman awal shift muncul setelah login, kamu juga bisa mulai dari sana.", icon: <DollarSign className="w-8 h-8" /> },
+        { title: "Mulai Shift", description: "Pilih Buka Shift, isi Modal Awal Laci dengan uang tunai yang tersedia, lalu pilih Buka Shift pada formulir. Setiap toko bisa membuka satu shift pada satu waktu.", icon: <ShoppingCart className="w-8 h-8" /> },
+        { title: "Akhiri Shift", description: "Buka Tutup Shift untuk memeriksa kas bersih dan saldo perkiraan. Masukkan uang fisik di laci, lihat selisih, lalu pilih Akhiri Shift. Untuk shift offline, aplikasi menghitung rekap setelah sinkronisasi. Riwayat menampilkan durasi kerja setelah dikurangi jeda.", icon: <FileText className="w-8 h-8" /> },
       ]
     },
     {

@@ -485,3 +485,9 @@ Di baki pemindahan, pilih **ATK** atau **PERCETAKAN**, lalu subkategori; di pons
 1. Buka **Inventaris → Riwayat → Log Stok**, pilih **Pemakaian Internal**, lalu periksa status entri.
 2. Untuk permintaan sendiri yang menunggu, pilih **Edit** untuk memperbarui produk, jumlah, atau alasan. Pilih **Batalkan** untuk menarik permintaan. Aksi mengikuti izin akun.
 3. Untuk pemakaian yang sudah disetujui, Owner dapat memilih **Koreksi** atau **Batalkan** dan mengisi alasan selama hari stok masih terbuka. Pembatalan mengembalikan jumlah pemakaian yang masih tercatat keluar. Gunakan **Input awal** untuk memeriksa log asli dan **Rekap Pemakaian Internal** untuk melihat hasilnya.
+
+### Q58: Bagaimana cara memeriksa status balasan WhatsApp?
+
+1. Buka menu **WA**, pilih percakapan, lalu ambil alih chat jika balasan AI masih aktif.
+2. Ketik balasan dan pilih **Kirim balasan**. Aplikasi menampilkan **Mengirim** selama menunggu jawaban, lalu **Diterima WAHA** setelah layanan menerima pesan.
+3. Jika pengiriman gagal, gunakan **Coba lagi**. Untuk status **Belum terkonfirmasi**, pilih **Periksa percakapan** bila riwayat belum tersedia. Cek riwayat sebelum memilih **Kirim ulang**.

@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { getWahaMessageId, getWahaMessageKey } from "@/lib/wa-message-identity";
 
 export interface WaContact {
   id: string;
@@ -23,6 +24,26 @@ export interface WaMessage {
   content: string;
   created_at: string;
   image_url: string | null;
+}
+
+type WaHistory = {
+  data: WaMessage[];
+  historyStatus?: "loaded" | "partial";
+};
+
+type WaReplyResult = {
+  status: "accepted";
+  providerMessageId: string | null;
+  data: WaMessage;
+};
+
+export class WaReplyError extends Error {
+  constructor(
+    message: string,
+    readonly outcome: "failed" | "unconfirmed",
+  ) {
+    super(message);
+  }
 }
 
 type WahaId =
@@ -103,11 +124,7 @@ function getRealtimeMessage(payload: WahaRealtimePayload): WaMessage | null {
       : rawTimestamp
     : Date.now();
 
-  const messageId =
-    extractWaId(id) ||
-    payload.key?.id ||
-    data.key?.id ||
-    `realtime-${chatId}-${timestampMs}`;
+  const messageId = getWahaMessageId(payload) ?? `realtime-${chatId}-${timestampMs}`;
   const hasMedia =
     payload.hasMedia ||
     data.hasMedia ||
@@ -129,14 +146,36 @@ function getRealtimeMessage(payload: WahaRealtimePayload): WaMessage | null {
   };
 }
 
-function upsertMessage(messages: WaMessage[] | undefined, incoming: WaMessage) {
+export function mergeWaMessages(cached: WaMessage[], incoming: WaMessage[]) {
   const byId = new Map<string, WaMessage>();
-  for (const message of messages || []) {
-    byId.set(message.id, message);
-  }
-  byId.set(incoming.id, incoming);
+  for (const message of cached) byId.set(getWahaMessageKey(message.id), message);
+  for (const message of incoming) byId.set(getWahaMessageKey(message.id), message);
 
-  return Array.from(byId.values());
+  return [...byId.values()].sort(
+    (left, right) => Date.parse(left.created_at) - Date.parse(right.created_at),
+  );
+}
+
+async function fetchWaHistory(chatId: string): Promise<WaHistory> {
+  const response = await fetch(
+    `/api/wa/messages?chatId=${encodeURIComponent(chatId)}`,
+    { cache: "no-store" },
+  );
+  if (!response.ok) throw new Error("Riwayat percakapan belum bisa dimuat.");
+  const history = (await response.json()) as WaHistory;
+  if (!Array.isArray(history?.data)) throw new Error("Riwayat percakapan belum bisa dimuat.");
+  return history;
+}
+
+export function useWaHistoryCheck() {
+  const queryClient = useQueryClient();
+  return async (chatId: string) => {
+    const history = await fetchWaHistory(chatId);
+    queryClient.setQueryData<WaMessage[]>(["wa-messages", chatId], (cached) =>
+      mergeWaMessages(cached ?? [], history.data),
+    );
+    return history.historyStatus === "loaded";
+  };
 }
 
 function upsertContact(
@@ -237,7 +276,7 @@ export function useWaMessages(chatId: string | null) {
           if (incomingChatId === chatId) {
             queryClient.setQueryData<WaMessage[]>(
               ["wa-messages", chatId],
-              (old) => upsertMessage(old, message),
+              (old) => mergeWaMessages(old ?? [], [message]),
             );
           }
           queryClient.setQueryData<WaContact[]>(["wa-contacts"], (old) =>
@@ -264,42 +303,9 @@ export function useWaMessages(chatId: string | null) {
     queryKey: ["wa-messages", chatId],
     queryFn: async (): Promise<WaMessage[]> => {
       if (!chatId || chatId === "0") return [];
-      const res = await fetch(
-        `/api/wa/messages?chatId=${encodeURIComponent(chatId)}`,
-      );
-      if (!res.ok) throw new Error("Failed to fetch WA messages");
-      const json = await res.json();
-      const freshMessages: WaMessage[] = json.data;
-
-      // Merge with existing cached messages so fallback responses
-      // (which may only contain 1 message) don't erase history
-      const cached: WaMessage[] =
-        queryClient.getQueryData(["wa-messages", chatId]) || [];
-
-      // Use a map to deduplicate by ID
-      const merged = new Map<string, WaMessage>();
-      for (const msg of cached) {
-        const msgIdStr = String(msg.id);
-        if (msgIdStr.startsWith("optimistic-") || msgIdStr.startsWith("fast-")) {
-          // Keep optimistic messages for up to 15 seconds to prevent flickering
-          // while waiting for WAHA to truly sync the sent message
-          const msgAge = Date.now() - new Date(msg.created_at).getTime();
-          if (msgAge < 15000) {
-            // Check if backend already sent the true message (same content, assistant role, close timestamp)
-            const isDuplicated = freshMessages.some(fm => fm.content === msg.content && fm.role === msg.role && Math.abs(new Date(fm.created_at).getTime() - new Date(msg.created_at).getTime()) < 30000);
-            if (!isDuplicated) {
-              merged.set(msgIdStr, msg);
-            }
-          }
-        } else {
-          merged.set(msgIdStr, msg);
-        }
-      }
-      for (const msg of freshMessages) {
-        merged.set(msg.id, msg);
-      }
-
-      return Array.from(merged.values());
+      const { data } = await fetchWaHistory(chatId);
+      const cached = queryClient.getQueryData<WaMessage[]>(["wa-messages", chatId]);
+      return mergeWaMessages(cached ?? [], data);
     },
     enabled: !!chatId,
     staleTime: 1000,
@@ -313,33 +319,39 @@ export function useWaMessages(chatId: string | null) {
 export function useSendMessage() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { chatId: string; content: string }) => {
-      const res = await fetch("/api/wa/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...vars,
-          phone: vars.chatId.split("@")[0],
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to send WA message");
+    networkMode: "always",
+    retry: false,
+    mutationFn: async (vars: { chatId: string; content: string }): Promise<WaReplyResult> => {
+      let response: Response;
+      try {
+        response = await fetch("/api/wa/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(vars),
+        });
+      } catch {
+        throw new WaReplyError("Hasil pengiriman belum diketahui.", "unconfirmed");
       }
-      return res.json();
+
+      const result = await response.json().catch(() => null);
+      if (response.ok && result?.status === "accepted" && result.data) return result;
+
+      const rejected = response.status >= 400 && response.status < 500 && response.status !== 408;
+      const outcome = result?.status === "failed" || result?.status === "unconfirmed"
+        ? result.status
+        : rejected ? "failed" : "unconfirmed";
+      const message = typeof result?.message === "string" ? result.message
+        : outcome === "failed" ? "Balasan gagal dikirim." : "Hasil pengiriman belum diketahui.";
+      throw new WaReplyError(message, outcome);
     },
     onSuccess: (response, vars) => {
-      // The backend now resolves instantly. We append the server-acknowledged message to the cache natively
-      const serverMsg = response.data;
-      queryClient.setQueryData<WaMessage[]>(["wa-messages", vars.chatId], (old) => {
-        return [...(old || []), serverMsg];
-      });
+      if (!response.providerMessageId) return;
+      queryClient.setQueryData<WaMessage[]>(["wa-messages", vars.chatId], (cached) =>
+        mergeWaMessages([response.data], cached ?? []),
+      );
     },
-    onSettled: (_data, _error, vars) => {
-      // We no longer blindly invalidate here because the server responded instantly and 
-      // the background WAHA task might take 2 seconds. The 3-second background polling
-      // will naturally catch the true message organically without duplicates.
-      queryClient.invalidateQueries({ queryKey: ["wa-contacts"] });
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["wa-contacts"] });
     },
   });
 }

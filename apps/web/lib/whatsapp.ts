@@ -161,10 +161,11 @@ export async function getWahaChatMessages(
 
 // ── Send text message ────────────────────────────────────────────
 
-export async function sendWaTextMessage(
+export async function requestWaTextMessage(
   to: string,
   body: string,
-): Promise<unknown> {
+  options?: { signal?: AbortSignal },
+): Promise<Response> {
   const { baseUrl, apiKey, session } = getWahaConfig();
   const url = `${baseUrl}/api/sendText`;
 
@@ -179,20 +180,53 @@ export async function sendWaTextMessage(
     text: body,
   };
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: getHeaders(apiKey),
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: getHeaders(apiKey),
+      body: JSON.stringify(payload),
+      signal: options?.signal,
+    });
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    const transportError = new Error(
+      error instanceof Error ? error.message : "WAHA transport failed",
+    ) as Error & { code: string };
+    transportError.code = "WAHA_TRANSPORT";
+    throw transportError;
+  }
 
   if (!res.ok) {
-    const errorText = await res.text();
+    const errorText = await res.text().catch(() => "");
     log.error(
       `[WAHA] Failed to send message to ${to} — ${res.status}: ${errorText}`,
     );
-    throw new Error(`Failed to send WhatsApp message: ${res.statusText}`);
+    const rejectionError = new Error(
+      `Failed to send WhatsApp message: ${res.statusText}`,
+    ) as Error & { code: string };
+    const wasRejected = res.status >= 400 && res.status < 500 && res.status !== 408;
+    rejectionError.code = wasRejected ? "WAHA_REJECTED" : "WAHA_TRANSPORT";
+    throw rejectionError;
   }
 
   log.info(`[WAHA] Message sent to ${to}`);
-  return res.json();
+  return res;
+}
+
+/** Sends a text message and parses WAHA's JSON receipt for existing callers. */
+export async function sendWaTextMessage(
+  to: string,
+  body: string,
+): Promise<unknown> {
+  const res = await requestWaTextMessage(to, body);
+  try {
+    return await res.json();
+  } catch (error) {
+    const transportError = new Error(
+      error instanceof Error ? error.message : "WAHA response could not be read",
+    ) as Error & { code: string };
+    transportError.code = "WAHA_TRANSPORT";
+    throw transportError;
+  }
 }

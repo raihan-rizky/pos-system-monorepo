@@ -9,6 +9,7 @@ const shiftCountMock = vi.hoisted(() => vi.fn());
 const shiftCreateMock = vi.hoisted(() => vi.fn());
 const getShiftSettingsMock = vi.hoisted(() => vi.fn());
 const transactionMock = vi.hoisted(() => vi.fn());
+const transactionFindManyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/rbac/guard", () => ({
   requirePermission: requirePermissionMock,
@@ -28,7 +29,7 @@ vi.mock("@pos/db", () => ({
       create: shiftCreateMock,
     },
     transaction: {
-      findMany: vi.fn().mockResolvedValue([]),
+      findMany: transactionFindManyMock,
     },
     $transaction: transactionMock,
   },
@@ -46,6 +47,26 @@ function makeRequest(body: unknown) {
   });
 }
 
+const splitCashPayment = {
+  status: "COMPLETED",
+  paymentMethod: "CASH",
+  total: 100000,
+  amountPaid: 110000,
+  change: 10000,
+  payments: [
+    { method: "CASH", amount: 60000 },
+    { method: "TRANSFER", amount: 50000 },
+  ],
+};
+const dpCashPayment = {
+  status: "DP",
+  paymentMethod: "CASH",
+  total: 150000,
+  amountPaid: 40000,
+  change: 0,
+  payments: [],
+};
+
 describe("/api/shifts pause state", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -57,6 +78,7 @@ describe("/api/shifts pause state", () => {
     shiftFindFirstMock.mockResolvedValue(null);
     shiftFindManyMock.mockResolvedValue([]);
     shiftCountMock.mockResolvedValue(0);
+    transactionFindManyMock.mockResolvedValue([]);
     shiftCreateMock.mockResolvedValue({
       id: "shift-1",
       cashierId: "cashier-1",
@@ -110,6 +132,49 @@ describe("/api/shifts pause state", () => {
     expect(body.data.pausedDurationSeconds).toBe(60);
   });
 
+  it("uses the shift time range when calculating the open shift in history", async () => {
+    const asOf = new Date("2026-06-22T05:00:00.000Z");
+    const openedAt = new Date("2026-06-22T00:00:00.000Z");
+    const shift = {
+      id: "shift-1",
+      cashierId: "cashier-1",
+      storeId: "store-main",
+      openingBalance: 100000,
+      closingBalance: null,
+      expectedBalance: null,
+      discrepancy: null,
+      status: "OPEN",
+      note: null,
+      openedAt,
+      closedAt: null,
+      pausedAt: null,
+      pausedDurationSeconds: 0,
+      cashier: { name: "Cashier" },
+    };
+    transactionFindManyMock.mockResolvedValueOnce([
+      { ...splitCashPayment, storeId: "store-main", createdAt: new Date("2026-06-22T01:00:00.000Z") },
+      { ...dpCashPayment, storeId: "store-main", createdAt: new Date("2026-06-22T02:00:00.000Z") },
+    ]);
+    shiftCountMock.mockResolvedValueOnce(1);
+    shiftFindManyMock.mockResolvedValueOnce([shift]);
+    vi.useFakeTimers();
+    vi.setSystemTime(asOf);
+
+    try {
+      const response = await GET(new Request("http://localhost/api/shifts"));
+      const body = await response.json();
+
+      expect(body.data[0].expectedBalance).toBe(190000);
+      expect(transactionFindManyMock.mock.calls[0][0].where).toMatchObject({
+        storeId: "store-main",
+        status: { in: ["COMPLETED", "DP"] },
+        createdAt: { gte: openedAt, lte: asOf },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts a new shift paused when shift mode is disabled", async () => {
     getShiftSettingsMock.mockResolvedValue({ enabled: false });
 
@@ -128,6 +193,57 @@ describe("/api/shifts pause state", () => {
   it("opens shifts under serializable isolation to prevent concurrent openings", async () => {
     await POST(makeRequest({ openingBalance: 100000 }));
     expect(transactionMock.mock.calls[0][1]).toMatchObject({ isolationLevel: "Serializable" });
+  });
+
+  it("retries a serialization conflict and returns the winning shift for the same offline request", async () => {
+    transactionMock.mockRejectedValueOnce({ code: "P2034" });
+    shiftFindFirstMock.mockResolvedValueOnce({
+      id: "offline-shift-1",
+      cashierId: "cashier-1",
+      storeId: "store-main",
+      status: "OPEN",
+      openingBalance: 100000,
+    });
+
+    const response = await POST(makeRequest({
+      openingBalance: 100000,
+      clientShiftId: "offline-shift-1",
+      openedAt: "2026-09-01T08:00:00.000Z",
+      originCashierId: "cashier-1",
+      originStoreId: "store-main",
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).id).toBe("offline-shift-1");
+    expect(transactionMock).toHaveBeenCalledTimes(2);
+    expect(shiftCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a conflict after retrying a serialization conflict against another cashier's shift", async () => {
+    transactionMock.mockRejectedValueOnce({ code: "P2034" });
+    shiftFindFirstMock.mockResolvedValueOnce({
+      id: "shift-winner",
+      cashierId: "cashier-2",
+      storeId: "store-main",
+      status: "OPEN",
+      openingBalance: 100000,
+    });
+
+    const response = await POST(makeRequest({ openingBalance: 100000 }));
+
+    expect(response.status).toBe(409);
+    expect(transactionMock).toHaveBeenCalledTimes(2);
+    expect(shiftCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a conflict when the second opening attempt also has a serialization conflict", async () => {
+    transactionMock.mockRejectedValue({ code: "P2034" });
+
+    const response = await POST(makeRequest({ openingBalance: 100000 }));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).message).toMatch(/shift|perbarui/i);
+    expect(transactionMock).toHaveBeenCalledTimes(2);
   });
 
   it("returns the cashier's existing shift when the same opening request is retried", async () => {

@@ -26,12 +26,16 @@ import {
   User,
 } from "lucide-react";
 import { getLogger } from "@/lib/logger";
+import { useRole } from "@/components/providers/RoleProvider";
+import { getWahaMessageKey } from "@/lib/wa-message-identity";
 import {
   useWaContacts,
   useWaMessages,
+  useWaHistoryCheck,
   useSendMessage,
   useAutoReplyStatus,
   useToggleAutoReply,
+  WaReplyError,
 } from "@/hooks/useWaChat";
 
 const log = getLogger("page:main:wa");
@@ -481,14 +485,98 @@ const MessageBubble = memo(function MessageBubble({
   );
 });
 
+type ReplyAttempt = {
+  id: string;
+  chatId: string;
+  content: string;
+  createdAt: string;
+  status: "sending" | "failed" | "unconfirmed";
+  history?: "checking" | "loaded" | "partial";
+  message?: string;
+};
+
+const REPLY_STATUS = {
+  sending: "Mengirim",
+  failed: "Gagal dikirim",
+  unconfirmed: "Belum terkonfirmasi",
+} as const;
+
+function ReplyAttemptBubble({
+  attempt,
+  canSend,
+  onRetry,
+  onCheck,
+}: {
+  attempt: ReplyAttempt;
+  canSend: boolean;
+  onRetry: () => void;
+  onCheck: () => void;
+}) {
+  const mayRetry = attempt.status === "failed" ||
+    (attempt.status === "unconfirmed" && attempt.history === "loaded");
+
+  return (
+    <article
+      aria-label="Status balasan WhatsApp"
+      className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-sm border border-surface-200 bg-white px-4 py-3 text-sm shadow-sm sm:max-w-[72%]"
+    >
+      <p className="whitespace-pre-wrap break-words text-surface-900 [overflow-wrap:anywhere]">{attempt.content}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-100 pt-2">
+        <p
+          role="status"
+          className={`text-xs font-semibold ${attempt.status === "failed" ? "text-red-700" : attempt.status === "unconfirmed" ? "text-amber-800" : "text-surface-600"}`}
+        >
+          {REPLY_STATUS[attempt.status]}
+        </p>
+        <time dateTime={attempt.createdAt} className="text-xs text-surface-500">
+          {new Date(attempt.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+        </time>
+      </div>
+      {attempt.status === "failed" && attempt.message && (
+        <p className="mt-1 text-xs text-surface-700">{attempt.message}</p>
+      )}
+      {attempt.status === "unconfirmed" && (
+        <p className="mt-1 max-w-xs text-xs leading-relaxed text-surface-700">
+          {attempt.history === "checking"
+            ? "Sedang memeriksa riwayat percakapan."
+            : attempt.history === "loaded"
+              ? "Pesan mungkin sudah masuk. Periksa riwayat sebelum mengirim ulang."
+              : "Riwayat belum bisa diperiksa. Pesan mungkin sudah masuk."}
+        </p>
+      )}
+      {(mayRetry || (attempt.status === "unconfirmed" && attempt.history !== "checking")) && (
+        <button
+          type="button"
+          className="mt-2 min-h-10 rounded-lg border border-brand-200 px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50"
+          disabled={!canSend}
+          onClick={mayRetry ? onRetry : onCheck}
+        >
+          {mayRetry
+            ? attempt.status === "failed" ? "Coba lagi" : "Kirim ulang"
+            : "Periksa percakapan"}
+        </button>
+      )}
+    </article>
+  );
+}
+
 export default function WACoexistencePage() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
-  const [inputText, setInputText] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [replyAttempts, setReplyAttempts] = useState<Record<string, ReplyAttempt>>({});
+  const [acceptedReplies, setAcceptedReplies] = useState<Record<string, boolean>>({});
   const [showErrorPopup, setShowErrorPopup] = useState(false);
   const [hasDismissedError, setHasDismissedError] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const sendingChats = useRef(new Set<string>());
+  const nextReplyId = useRef(0);
+  const { canPerform } = useRole();
+  const canReply = canPerform("whatsapp", "create");
+  const inputText = selectedChatId ? drafts[selectedChatId] ?? "" : "";
+  const visibleAttempts = Object.values(replyAttempts).filter((reply) => reply.chatId === selectedChatId);
+  const isSending = visibleAttempts.some((reply) => reply.status === "sending");
 
   const {
     data: contacts = [],
@@ -499,7 +587,8 @@ export default function WACoexistencePage() {
   const { data: messages = [], isLoading: messagesLoading } =
     useWaMessages(selectedChatId);
 
-  const { mutateAsync: sendMessage, isPending: isSending } = useSendMessage();
+  const { mutateAsync: sendMessage } = useSendMessage();
+  const checkHistory = useWaHistoryCheck();
 
   const {
     data: isAutoReplyOn,
@@ -512,10 +601,10 @@ export default function WACoexistencePage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "end",
     });
-  }, [messages.length]);
+  }, [messages.length, visibleAttempts.length, selectedChatId]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -529,20 +618,60 @@ export default function WACoexistencePage() {
     }
   }, [isContactsError, isAutoReplyError, hasDismissedError]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !selectedChatId) return;
+  const saveAttempt = (attempt: ReplyAttempt) => {
+    setReplyAttempts((current) => ({ ...current, [attempt.id]: attempt }));
+  };
 
-    const content = inputText;
-    setInputText("");
+  const checkReplyHistory = async (attempt: ReplyAttempt) => {
+    saveAttempt({ ...attempt, history: "checking" });
+    const loaded = await checkHistory(attempt.chatId).catch(() => false);
+    saveAttempt({ ...attempt, history: loaded ? "loaded" : "partial" });
+  };
+
+  const submitReply = async (attempt: ReplyAttempt) => {
+    if (!canReply || isAutoReplyOn || sendingChats.current.has(attempt.chatId)) return;
+    sendingChats.current.add(attempt.chatId);
+    setAcceptedReplies((current) => ({ ...current, [attempt.chatId]: false }));
+    saveAttempt({ ...attempt, status: "sending", message: undefined, history: undefined });
 
     try {
-      await sendMessage({ chatId: selectedChatId, content });
-      inputRef.current?.focus();
+      const result = await sendMessage({ chatId: attempt.chatId, content: attempt.content });
+      setReplyAttempts((current) => {
+        const next = { ...current };
+        delete next[attempt.id];
+        return next;
+      });
+      setAcceptedReplies((current) => ({ ...current, [attempt.chatId]: true }));
+      if (!result.providerMessageId) void checkHistory(attempt.chatId).catch(() => undefined);
     } catch (error) {
-      alert("Gagal mengirim pesan: " + error);
-      setInputText(content);
+      const replyError = error instanceof WaReplyError ? error : null;
+      const failed: ReplyAttempt = {
+        ...attempt,
+        status: replyError?.outcome ?? "unconfirmed",
+        message: replyError?.message,
+        history: undefined,
+      };
+      if (failed.status === "unconfirmed") void checkReplyHistory(failed);
+      else saveAttempt(failed);
+    } finally {
+      sendingChats.current.delete(attempt.chatId);
     }
+  };
+
+  const handleSend = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedChatId || !inputText.trim() || !canReply || isAutoReplyOn ||
+        sendingChats.current.has(selectedChatId)) return;
+
+    setDrafts((current) => ({ ...current, [selectedChatId]: "" }));
+    void submitReply({
+      id: String(++nextReplyId.current),
+      chatId: selectedChatId,
+      content: inputText,
+      createdAt: new Date().toISOString(),
+      status: "sending",
+    });
+    inputRef.current?.focus();
   };
 
   const selectedContact = useMemo(
@@ -728,14 +857,28 @@ export default function WACoexistencePage() {
                   </div>
                 ) : (
                   visibleMessages.map((msg, idx) => (
-                    <MessageBubble key={msg.id || idx} msg={msg} idx={idx} />
+                    <MessageBubble key={getWahaMessageKey(msg.id)} msg={msg} idx={idx} />
                   ))
                 )}
 
+                {visibleAttempts.map((attempt) => (
+                  <ReplyAttemptBubble
+                    key={attempt.id}
+                    attempt={attempt}
+                    canSend={canReply && !isAutoReplyOn && !isSending}
+                    onRetry={() => void submitReply(attempt)}
+                    onCheck={() => void checkReplyHistory(attempt)}
+                  />
+                ))}
                 <div ref={messagesEndRef} className="h-2" />
               </div>
 
               <div className="relative z-20 border-t border-surface-200 bg-surface-50 px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <p role="status" className="mx-auto max-w-4xl text-xs font-medium text-surface-600">
+                  {selectedChatId && acceptedReplies[selectedChatId] && (
+                    <span className="mb-2 block">Diterima WAHA</span>
+                  )}
+                </p>
                 {isAutoReplyOn && selectedChatId ? (
                   <div className="max-w-4xl mx-auto">
                     <SlideToTakeover
@@ -744,17 +887,22 @@ export default function WACoexistencePage() {
                       }}
                     />
                   </div>
-                ) : (
+                ) : canReply && selectedChatId ? (
                   <form
                     onSubmit={handleSend}
                     className="flex gap-2.5 max-w-4xl mx-auto animate-fadeIn items-end"
                   >
                     <div className="relative flex-1 min-w-0">
+                      <label htmlFor="wa-reply-text" className="sr-only">Balasan WhatsApp</label>
                       <input
+                        id="wa-reply-text"
                         ref={inputRef}
                         type="text"
                         value={inputText}
-                        onChange={(e) => setInputText(e.target.value)}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setDrafts((current) => ({ ...current, [selectedChatId]: value }));
+                        }}
                         placeholder="Ketik balasan untuk pelanggan ini..."
                         className="w-full pl-4 sm:pl-5 pr-4 py-3 rounded-full border border-surface-200 bg-white text-base focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 shadow-sm transition-all"
                       />
@@ -762,13 +910,14 @@ export default function WACoexistencePage() {
 
                     <button
                       type="submit"
+                      aria-label="Kirim balasan"
                       disabled={!inputText.trim() || isSending}
                       className="w-12 h-12 rounded-full bg-brand-600 text-white flex items-center justify-center hover:bg-brand-700 hover:shadow-lg disabled:opacity-50 disabled:hover:shadow-md transition-all flex-shrink-0 shadow-md transform active:scale-95"
                     >
                       <Send className="ml-1 h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
                     </button>
                   </form>
-                )}
+                ) : null}
               </div>
             </>
           )}
