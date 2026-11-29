@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 
@@ -114,6 +114,10 @@ describe("POST /api/ai/chat", () => {
     vi.resetModules();
     process.env.NEBIUS_API_KEY = "test-nebius-key";
     process.env.NEBIUS_MODEL = "test-nebius-model";
+    vi.stubEnv("AI_ASSISTANT_PROVIDER", undefined);
+    vi.stubEnv("NINEROUTER_BASE_URL", undefined);
+    vi.stubEnv("NINEROUTER_API_KEY", undefined);
+    vi.stubEnv("NINEROUTER_MODEL", undefined);
     delete process.env.AI_FAST_PATH_INTENTS;
     enforceRateLimitMock.mockReturnValue(null);
     getFreshGlobalRolePermissionsMock.mockResolvedValue(buildDefaultRolePermissions());
@@ -165,6 +169,8 @@ describe("POST /api/ai/chat", () => {
     });
   });
 
+  afterEach(() => vi.unstubAllEnvs());
+
   it("uses Nebius API key, base URL, and model from env", async () => {
     openAIChatCreateMock
       .mockResolvedValueOnce({ choices: [{ message: { content: "no tool" } }] })
@@ -187,6 +193,43 @@ describe("POST /api/ai/chat", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   }, 15_000);
+
+  it("routes assistant requests and their tools through 9Router when selected", async () => {
+    vi.stubEnv("AI_ASSISTANT_PROVIDER", "9router");
+    vi.stubEnv("NINEROUTER_BASE_URL", "http://127.0.0.1:20128/v1");
+    vi.stubEnv("NINEROUTER_API_KEY", "test-router-key");
+    vi.stubEnv("NINEROUTER_MODEL", "cx/gpt-6.2-sol");
+    openAIChatCreateMock
+      .mockResolvedValueOnce({ choices: [{ message: { content: "no tool" } }] })
+      .mockResolvedValueOnce(finalAnswer("Halo dari asisten."));
+    const { POST } = await import("../route");
+
+    const response = await POST(makeRequest({ messages: [{ role: "user", content: "jelaskan sistem POS" }] }));
+    await readStream(response);
+
+    expect(response.status).toBe(200);
+    expect(openAIConstructorMock).toHaveBeenCalledWith({
+      apiKey: "test-router-key",
+      baseURL: "http://127.0.0.1:20128/v1",
+    });
+    expect(openAIChatCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "cx/gpt-6.2-sol", tools: expect.any(Array) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  }, 15_000);
+
+  it("returns a configuration error when 9Router has no API key", async () => {
+    vi.stubEnv("AI_ASSISTANT_PROVIDER", "9router");
+    vi.stubEnv("NINEROUTER_BASE_URL", "http://127.0.0.1:20128/v1");
+    vi.stubEnv("NINEROUTER_MODEL", "cx/gpt-6.2-sol");
+    const { POST } = await import("../route");
+
+    const response = await POST(makeRequest({ messages: [{ role: "user", content: "jelaskan sistem POS" }] }));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("NINEROUTER_API_KEY") });
+    expect(openAIConstructorMock).not.toHaveBeenCalled();
+  });
 
   it("returns 429 when the chat route rate limit is exceeded", async () => {
     enforceRateLimitMock.mockReturnValueOnce(

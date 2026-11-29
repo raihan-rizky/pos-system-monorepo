@@ -8,6 +8,7 @@ import { getFreshGlobalRolePermissions } from "@/features/rbac/helpers/rbac-serv
 import { getLogger } from "@/lib/logger";
 import { captureException } from "@/lib/error-boundary";
 import { unifiedConfig } from "@/lib/config/unifiedConfig";
+import { getAssistantProviderConfig } from "@/lib/config/assistantProviderConfig";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Force dynamic rendering — SSE streams must never be statically cached or buffered.
@@ -71,20 +72,6 @@ async function timed<T>(operation: () => Promise<T>) {
   const startedAt = Date.now();
   const value = await operation();
   return { value, durationMs: Date.now() - startedAt };
-}
-
-function getNebiusConfig() {
-  const apiKey = unifiedConfig.ai.nebiusApiKey;
-  if (!apiKey) {
-    throw new Error("NEBIUS_API_KEY is not configured. Add it to apps/web/.env.local and restart the dev server.");
-  }
-
-  const model = unifiedConfig.ai.nebiusModel;
-  if (!model) {
-    throw new Error("NEBIUS_MODEL is not configured. Add it to apps/web/.env.local and restart the dev server.");
-  }
-
-  return { apiKey, model };
 }
 
 export async function POST(req: NextRequest) {
@@ -157,15 +144,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { apiKey, model } = getNebiusConfig();
+    const { provider, ...providerConfig } = getAssistantProviderConfig();
     const fastPathIntents = parseFastPathIntentAllowlist(unifiedConfig.ai.fastPathIntents);
     requestLog.info("assistant.http.service.initialized", {
-      model,
+      provider,
+      model: providerConfig.model,
       fastPathIntentCount: fastPathIntents.size,
     });
     const service = new AssistantService({
-      apiKey,
-      model,
+      ...providerConfig,
       fastPathIntents,
     });
 
