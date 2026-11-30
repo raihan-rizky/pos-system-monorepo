@@ -63,6 +63,24 @@ describe("notification inbox API", () => {
     expect(body.data.notifications[0].title).toBe("Permohonan belanja baru");
   });
 
+  it("supports offset pages containing only unread notifications", async () => {
+    const { GET } = await import("../route");
+    const response = await GET(new Request(
+      "http://localhost/api/notifications?limit=50&offset=50&unreadOnly=true",
+    ));
+
+    expect(response.status).toBe(200);
+    expect(notificationFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: "owner-1", readAt: null },
+      skip: 50,
+      take: 50,
+      orderBy: { createdAt: "desc" },
+    }));
+    expect(notificationCountMock).toHaveBeenCalledWith({
+      where: { userId: "owner-1", readAt: null },
+    });
+  });
+
   it("marks all notifications as read for the current user only", async () => {
     const { POST } = await import("../read-all/route");
     const response = await POST();

@@ -167,6 +167,7 @@ describe('HelpContent', () => {
     expect(ownerHtml).toContain('posisi terakhir');
     expect(assistantHtml).toContain('Pak Teladan');
     expect(assistantHtml).toContain('notifikasi belum dibaca');
+    expect(assistantHtml).toContain('gulir daftar vertikal');
   });
 
   it('documents the Goods Purchase inbound receipt submission flow', () => {

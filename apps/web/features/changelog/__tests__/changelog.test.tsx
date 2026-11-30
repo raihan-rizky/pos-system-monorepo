@@ -22,6 +22,25 @@ const entry = (id: string, date: string, revision = 1): ChangeEntry => ({
 const now = new Date("2026-10-18T03:00:00Z");
 
 describe("manual changelog", () => {
+  it("announces the expandable, fully scrollable Pak Teladan notification inbox", () => {
+    const notifications = CHANGELOG.find(
+      (change) => change.id === "assistant-notification-inbox-scroll-2026-11-30",
+    );
+
+    expect(notifications).toMatchObject({
+      date: "2026-11-30",
+      revision: 1,
+      kind: "improvement",
+      impact: "minor",
+      area: "Pak Teladan",
+      href: "/dashboard",
+      visual: "changelog",
+    });
+    expect(notifications?.steps).toHaveLength(3);
+    expect(notifications?.highlight.title.length).toBeLessThanOrEqual(40);
+    expect(notifications?.highlight.summary.length).toBeLessThanOrEqual(85);
+  });
+
   it("illustrates transaction recovery in the release note", () => {
     const change = CHANGELOG.find(item => item.id === "pulihkan-transaksi-void-20261121")!;
     const html = renderToStaticMarkup(<ChangeIllustration visual={change.visual} />);

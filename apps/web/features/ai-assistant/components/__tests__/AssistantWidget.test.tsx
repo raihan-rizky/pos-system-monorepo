@@ -337,5 +337,35 @@ describe("AssistantWidget", () => {
     expect(html).toContain("Permohonan belanja baru");
     expect(html).toContain('aria-label="2 notifikasi belum dibaca"');
   });
+
+  it("keeps every unread notification in a scrollable disclosure that starts collapsed", () => {
+    const notifications = Array.from({ length: 31 }, (_, index) => ({
+      id: `notification-${index + 1}`,
+      eventName: "shopping-request-created",
+      title: `Notifikasi ${index + 1}`,
+      body: `Detail notifikasi ${index + 1}.`,
+      url: "/dashboard",
+      readAt: null,
+      createdAt: "2026-07-22T02:00:00.000Z",
+    }));
+    const html = renderToStaticMarkup(
+      <AssistantWidget
+        defaultOpen
+        notificationSnapshot={{
+          unreadCount: notifications.length,
+          notifications,
+          markAsRead: vi.fn(),
+        }}
+      />,
+    );
+    const disclosure = html.match(/<details\b[^>]*>/)?.[0];
+
+    expect(disclosure).toBeDefined();
+    expect(disclosure).not.toMatch(/\sopen(?:=|>|\s|$)/);
+    expect(html).toContain('aria-label="Daftar notifikasi belum dibaca"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain("max-h-64 overflow-y-auto");
+    expect(html).toContain("Notifikasi 31");
+  });
 });
 
