@@ -33,10 +33,11 @@ import { useNotifications } from "@/features/notifications/components/Notificati
 import type { AppNotification } from "@/features/notifications/types/notification";
 import { buildFinancialReportRange } from "@/features/financial-report/helpers/report-core";
 import { ChartReviewInAssistant } from "@/features/financial-analysis/components/ChartFinancialAnalysis";
-import { WeeklyReviewInAssistant } from "@/features/financial-analysis/components/WeeklyFinancialReview";
+import { MONTHLY_REVIEW_TITLE, MonthlyReviewPanel } from "@/features/financial-analysis/components/MonthlyFinancialReview";
 import type { ChartFinancialReview } from "@/features/financial-analysis/contracts";
 import { fetchSavedChartShortcut } from "@/features/financial-analysis/financial-analysis-client";
-import { useFinancialAnalysisAccess, useWeeklyFinancialAnalysis } from "@/features/financial-analysis/use-financial-analysis";
+import { useFinancialAnalysisAccess } from "@/features/financial-analysis/use-financial-analysis";
+import { useMonthlyFinancialAnalysis } from "@/features/financial-analysis/use-monthly-financial-analysis";
 import {
   getQuickPromptsForRole,
   isGlowingQuickPrompt,
@@ -46,7 +47,7 @@ import launcherStyles from "./assistant-launcher.module.css";
 
 const MAX_HISTORY_MESSAGES = 10;
 const THIRTY_DAY_FINANCIAL_PROMPT = "Analisis performa finansial 30 hari terakhir";
-const FINANCIAL_QUICK_PROMPT = "Ringkasan keuangan mingguan";
+const FINANCIAL_QUICK_PROMPT = MONTHLY_REVIEW_TITLE;
 const QUICK_PROMPT_STYLE = "snap-start shrink-0 whitespace-nowrap rounded-full border bg-surface-800/80 px-3.5 py-1.5 text-[11px] font-medium shadow-sm transition-all duration-200 hover:border-surface-600 hover:bg-surface-700 hover:text-surface-100 focus:outline-none focus:ring-2 focus:ring-brand-400/50 disabled:opacity-50";
 
 type AssistantWidgetProps = {
@@ -126,7 +127,7 @@ export function AssistantWidget({
   const roleContext = useRole();
   const financialAccess = useFinancialAnalysisAccess();
   const financialScope = JSON.stringify(financialAccess.scope);
-  const weekly = useWeeklyFinancialAnalysis();
+  const monthly = useMonthlyFinancialAnalysis();
   const effectiveRole = userRole ?? roleContext.role ?? "ADMIN";
   const effectiveUserId = userId ?? roleContext.userId;
   const effectiveStoreId = storeId ?? roleContext.storeId;
@@ -173,7 +174,7 @@ export function AssistantWidget({
   useEffect(() => {
     if (!open || !financialFocus) return;
     (financialFocus.kind === "weekly" ? weeklyHeading : chartHeading).current?.focus();
-  }, [open, financialFocus, weekly.review, weekly.loading, savedChart]);
+  }, [open, financialFocus, monthly.review, monthly.loading, savedChart]);
 
   const checkScrollLimits = () => {
     const el = scrollContainerRef.current;
@@ -605,7 +606,7 @@ export function AssistantWidget({
       dragMomentum={false}
       style={{ touchAction: "none" }}
     >
-      <AssistantLauncher open={open} chatId={open ? chatId : undefined} generalUnread={notificationInbox.unreadCount} weeklyUnread={weekly.unread}
+      <AssistantLauncher open={open} chatId={open ? chatId : undefined} generalUnread={notificationInbox.unreadCount} weeklyUnread={monthly.unread}
         animateInitialClick={animateInitialClick}
         onShowWeekly={showWeeklyReview} onToggle={() => {
           if (open) { handleClose(); return; }
@@ -769,19 +770,12 @@ export function AssistantWidget({
             ) : null}
 
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-sm scrollbar-thin scrollbar-thumb-surface-600 scrollbar-track-transparent sm:p-5">
-              {weekly.review && <WeeklyReviewInAssistant review={weekly.review} headingRef={weeklyHeading}
-                onRead={weekly.unread ? weekly.markRead : undefined} onNavigate={handleClose} />}
-              {!weekly.review && weekly.allowed && financialFocus?.kind === "weekly" && (
-                <section className="rounded-xl border border-surface-600 bg-surface-900/65 p-3 text-surface-200">
-                  <h3 ref={weeklyHeading} tabIndex={-1} className="font-bold">Ringkasan Keuangan 7 Minggu</h3>
-                  {weekly.loading ? <p role="status">Memuat ringkasan tersimpan…</p>
-                    : weekly.failed ? <p role="alert">Gagal memuat ringkasan. {" "}<button type="button" className="underline" onClick={() => void weekly.retry()}>Coba lagi</button></p>
-                      : <p>Ringkasan mingguan belum tersedia.</p>}
-                </section>
-              )}
+              {(monthly.review || (monthly.allowed && financialFocus?.kind === "weekly")) &&
+                <MonthlyReviewPanel key={financialScope} query={monthly} surface="chat" headingRef={weeklyHeading}
+                  requestedOpen={financialFocus?.kind === "weekly"} openTrigger={financialFocus} onNavigate={handleClose} />}
               {chartLookupPending && <p role="status" className="text-surface-300">Mencari analisis tersimpan untuk 30 hari…</p>}
               {savedChart && <ChartReviewInAssistant analysis={savedChart} headingRef={chartHeading} onNavigate={handleClose} />}
-              {messages.length === 0 && !weekly.review && !savedChart ? (
+              {messages.length === 0 && !monthly.review && financialFocus?.kind !== "weekly" && !savedChart ? (
                 <div className="flex flex-col items-center justify-center h-full text-center text-surface-400 opacity-80 gap-3">
                   <Bot className="w-12 h-12 text-surface-600" />
                   <p>Halo, saya siap membantu sesuai akses role kamu.</p>
@@ -920,8 +914,8 @@ export function AssistantWidget({
                   className="-mx-1 flex flex-1 min-w-0 snap-x snap-mandatory flex-nowrap items-center gap-2 overflow-x-auto px-1 py-1 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:'none'] [scrollbar-width:'none'] [&::-webkit-scrollbar]:hidden"
                   aria-label="Prompt cepat"
                 >
-                  {weekly.allowed && <button type="button" onClick={showWeeklyReview} disabled={isStreaming}
-                    title="Buka ringkasan keuangan tersimpan" className={`border-brand-400/70 text-brand-100 ${QUICK_PROMPT_STYLE}`}>
+                  {monthly.allowed && <button type="button" onClick={showWeeklyReview} disabled={isStreaming}
+                    title="Buka analisis keuangan tersimpan" className={`border-brand-400/70 text-brand-100 ${QUICK_PROMPT_STYLE}`}>
                     {FINANCIAL_QUICK_PROMPT}
                   </button>}
                   {templateQuestions.map((q) => (

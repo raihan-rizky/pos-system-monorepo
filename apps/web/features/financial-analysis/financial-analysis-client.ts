@@ -22,6 +22,7 @@ export type WeeklyReviewResponse = { review: WeeklyFinancialReview | null; unrea
 
 export type FinancialAnalysisLocation =
   | { kind: "weekly"; area?: FinancialArea }
+  | { kind: "monthly" }
   | { kind: "chart"; range: FinancialDateRange };
 
 export function canReadFinancialChart({ canAccess, canPerform }: FinancialAccess) {
@@ -51,6 +52,7 @@ export function isFinancialDateRange({ dateFrom, dateTo }: FinancialDateRange) {
 }
 
 export function financialAnalysisLocation(params: Pick<URLSearchParams, "get">): FinancialAnalysisLocation | null {
+  if (params.get("analysis") === "monthly") return { kind: "monthly" };
   if (params.get("analysis") === "weekly") {
     const area = FINANCIAL_AREAS.find((item) => item === params.get("area"));
     return { kind: "weekly", area };

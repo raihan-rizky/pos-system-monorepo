@@ -1120,11 +1120,11 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
   workflow({
     faqNumber: 59,
     slug: "weekly-financial-review",
-    title: "Bagaimana cara membaca Ringkasan Keuangan 7 Minggu?",
-    aliases: ["ringkasan keuangan 7 minggu", "ringkasan keuangan mingguan", "badge ringkasan keuangan", "analisis grafik mingguan"],
-    route: "/financial-report?analysis=weekly",
+    title: "Bagaimana cara membuka Analisis Keuangan Bulan Ini?",
+    aliases: ["analisis keuangan bulan ini", "analisis ai keseluruhan", "sumber angka analisis", "ringkasan keuangan 7 minggu", "ringkasan keuangan mingguan"],
+    route: "/financial-report?analysis=monthly",
     requiredPages: ["/financial-report"],
-    actionLabel: "Buka Ringkasan Keuangan",
+    actionLabel: "Buka Analisis Keuangan",
     iconKey: "trending-up",
     requiredCapabilities: [
       { resource: "financial-report", action: "read" },
@@ -1136,9 +1136,10 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { resource: "expense.payable", action: "read" },
     ],
     steps: [
-      { title: "Buka ringkasan tersimpan", description: "Buka Laporan Keuangan atau pilih ikon grafik di atas robot Pak Teladan." },
-      { title: "Baca status setiap area", description: "Lihat badge kesimpulan dan badge Profitabilitas, Arus Kas, serta Piutang & Utang." },
-      { title: "Lihat pekan di grafik", description: "Pilih Analisis grafik pada area terkait, lalu pilih pekan untuk melihat nilainya." },
+      { title: "Buka analisis bulan ini", description: "Masuk ke Laporan Keuangan atau pilih Analisis Keuangan Bulan Ini di Pak Teladan. Periode dimulai tanggal satu WIB hingga tanggal yang tertera." },
+      { title: "Baca kesimpulan dan saran", description: "Lihat badge tiap area, grafik tren, dan saran. Klik judul kartu untuk melipat atau membukanya. Aplikasi mengingat pilihan di browser yang sama." },
+      { title: "Periksa sumber angka", description: "Klik angka tebal untuk melihat cara hitung dan kelompok sumber. Klik nomor nota untuk memeriksa itemnya, lalu pilih Kembali ke sumber angka." },
+      { title: "Perbarui analisis jika perlu", description: "Jika diizinkan membuat analisis, klik Analisis AI Keseluruhan untuk menyimpan hasil terbaru. Jika gagal, hasil terakhir masih bisa dibuka." },
     ],
   }),
 ];

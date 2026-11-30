@@ -492,8 +492,9 @@ Di baki pemindahan, pilih **ATK** atau **PERCETAKAN**, lalu subkategori; di pons
 2. Ketik balasan dan pilih **Kirim balasan**. Aplikasi menampilkan **Mengirim** selama menunggu jawaban, lalu **Diterima WAHA** setelah layanan menerima pesan.
 3. Jika pengiriman gagal, gunakan **Coba lagi**. Untuk status **Belum terkonfirmasi**, pilih **Periksa percakapan** bila riwayat belum tersedia. Cek riwayat sebelum memilih **Kirim ulang**.
 
-### Q59: Bagaimana cara membaca Ringkasan Keuangan 7 Minggu?
+### Q59: Bagaimana cara membuka Analisis Keuangan Bulan Ini?
 
-1. Buka **Laporan Keuangan** atau pilih ikon grafik di atas Pak Teladan.
-2. Baca status kesimpulan serta badge **Profitabilitas**, **Arus Kas**, dan **Piutang & Utang**.
-3. Pilih **Analisis grafik** pada area yang ingin diperiksa, lalu pilih pekan untuk melihat nilainya.
+1. Buka **Laporan Keuangan** atau pilih **Analisis Keuangan Bulan Ini** di Pak Teladan.
+2. Baca kesimpulan, status tiap area, dan saran. Klik judul kartu untuk melipat atau membukanya.
+3. Klik angka tebal untuk melihat cara hitung dan sumbernya. Klik nomor nota untuk membuka rincian item.
+4. Jika punya izin membuat analisis, pilih **Analisis AI Keseluruhan** untuk menyimpan hasil terbaru.

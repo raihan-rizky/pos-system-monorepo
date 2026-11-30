@@ -2,8 +2,10 @@ import OpenAI from "openai";
 import type { ZodType } from "zod";
 import { getAssistantProviderConfig } from "@/lib/config/assistantProviderConfig";
 import { getLogger } from "@/lib/logger";
-import { FINANCIAL_ANALYSIS_MODEL, type WeeklyFinancialReview } from "../contracts";
+import { FINANCIAL_ANALYSIS_MODEL, type FinancialDateRange, type FinancialWeekPoint, type WeeklyFinancialReview } from "../contracts";
 import { chartFindingJsonSchema, chartFindingSchema, weeklyFindingsJsonSchema, weeklyFindingsSchema } from "./result-schemas";
+import type { MonthlyMetrics } from "../monthly-contracts";
+import { monthlyFindingsJsonSchema, monthlyFindingsSchema } from "./monthly-result";
 
 const MAX_COMPLETION_TOKENS = 4096;
 const TIMEOUT_MS = 80_000;
@@ -103,6 +105,34 @@ export function generateWeeklyFindings(current: unknown, previous: WeeklyFinanci
     name: "weekly_financial_analysis",
     jsonSchema: weeklyFindingsJsonSchema,
     validate: weeklyFindingsSchema,
+    signal,
+  });
+}
+
+export function generateMonthlyFindings(
+  evidence: {
+    asOf: string; metrics: MonthlyMetrics; partialProfit: boolean;
+    comparison: { current: FinancialDateRange; previous: FinancialDateRange };
+    trend: FinancialWeekPoint[]; previous: unknown;
+  },
+  signal?: AbortSignal,
+) {
+  return generate({
+    prompt: [
+      "Kamu Pak Teladan. Obrolannya santai dan jelas, seperti menjelaskan laporan ke pemilik toko yang hanya punya waktu sebentar.",
+      "Susun satu kesimpulan, temuan ringkas untuk lima area, dan maksimal tiga saran dengan kata kerja konkret. Urutkan saran dari yang paling mendesak dan hindari pengulangan.",
+      "Tulis paling banyak 180 karakter per temuan. Mulai dari apa yang terjadi dan dampaknya untuk toko. Jangan pakai Markdown atau teks pembuka formal.",
+      "Semua angka harus berupa token referensi dari metrics, misalnya {{revenue}}. Jangan tulis digit, nilai uang, persentase, atau bilangan dalam kata. Jangan ubah isi token.",
+      "Referensi wajib untuk kesimpulan, saran, dan temuan dengan status selain limited. Jika data area kurang, jelaskan bagian yang belum bisa dinilai.",
+      "Gunakan kata naik (nilai positif) atau turun (nilai negatif) hanya untuk perubahan omzet jika tersedia {{revenueChange}}. Laba parsial tidak cukup untuk menyimpulkan margin atau arah laba keseluruhan.",
+      "Ambil satu pola yang relevan dari titik tren kumulatif, jika ada. Untuk teks, kaitkan pola dengan referensi metrik periode berjalan. Tanggal dan nilai titik tren hanya konteks. Nilai null berarti belum tersedia.",
+      "Jika partialProfit benar, sebut laba kotor parsial dan data biaya yang belum lengkap. Jangan menganggap piutang sudah jatuh tempo jika tidak ada data tanggal jatuh tempo.",
+      "Pakai previous hanya untuk mengenali hal yang berlanjut. Kaitkan setiap saran dan angka dengan bukti periode saat ini.",
+    ].join(" "),
+    evidence,
+    name: "monthly_financial_analysis",
+    jsonSchema: monthlyFindingsJsonSchema,
+    validate: monthlyFindingsSchema(evidence.metrics),
     signal,
   });
 }

@@ -16,8 +16,8 @@ async function main() {
   try {
     const { db } = await import("@pos/db");
     try {
-      const { runWeeklyFinancialAnalysis } = await import("./services/analysis-service");
-      ({ saved, skipped, failed } = await runWeeklyFinancialAnalysis());
+      const { runMonthlyFinancialAnalysis } = await import("./services/monthly-service");
+      ({ saved, skipped, failed } = await runMonthlyFinancialAnalysis());
     } finally {
       await db.$disconnect();
     }

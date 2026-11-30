@@ -34,7 +34,7 @@ export function AssistantLauncher({ open, chatId, generalUnread, weeklyUnread, l
       }}>
       <span key={feedback} className={`${styles.orbArtwork} ${feedback > 0 ? styles.press : styles.idle}`} aria-hidden="true"
         onAnimationEnd={(event) => { if (event.target === event.currentTarget && feedback > 0) setFeedback(0); }}>
-        <Bot size={78} strokeWidth={1.6} />
+        <Bot size={19} strokeWidth={1.8} />
       </span>
     </button>
   </div>;
