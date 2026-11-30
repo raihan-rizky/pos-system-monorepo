@@ -266,4 +266,11 @@ describe("manual changelog", () => {
     expect(renderToStaticMarkup(<HelpContent targetRole="OWNER" />)).toContain('href="/changelog"');
     expect(FAQ_WORKFLOWS.find(item => item.route === "/changelog")?.steps).toHaveLength(3);
   });
+
+  it("updates the KPI breakdown announcement without duplicating its stable ID", () => {
+    const entries = CHANGELOG.filter(item => item.id === "financial-report-kpi-breakdown-2026-11-30");
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.revision).toBe(2);
+  });
 });
