@@ -65,7 +65,7 @@ const ROLE_DESCRIPTIONS: Record<string, { desc: string; resps: string[] }> = {
     resps: ["Mencatat penerimaan barang dan barang rusak", "Melakukan pengecekan stok fisik harian dan mingguan", "Memantau papan produksi (Kanban) dan jadwal pengiriman"]
   },
   AI_ASSISTANT: {
-    desc: "Kenalan dulu yuk sama Pak Teladan! Asisten AI pintar yang siap sedia bantuin operasional toko biar makin gampang. Mulai dari ngecek stok, menganalisis laporan, mengekspor rekap, sampai membuka modal inti, tinggal tanya lewat tombol robot biru di pojok kanan bawah layar ya. Kalau pertanyaanmu bisa cocok ke beberapa panduan, Pak Teladan akan minta klarifikasi singkat dulu biar langkahnya tepat.",
+    desc: "Kenalan dulu yuk sama Pak Teladan! Asisten AI pintar yang siap sedia bantuin operasional toko biar makin gampang. Mulai dari ngecek stok, menganalisis laporan, mengekspor rekap, sampai membuka modal inti, tinggal tanya lewat tombol robot biru di pojok kanan bawah layar ya. Kalau pertanyaanmu bisa cocok ke beberapa panduan, Pak Teladan akan minta klarifikasi singkat dulu biar langkahnya tepat. Panel chat Pak Teladan tampil lebih ringkas dan menyesuaikan tinggi layar agar percakapan tetap muat.",
     resps: [
       "Ngasih tau cara pakai menu dan fitur sistem secara instan, gak usah bingung lagi!",
       "Ngecek sisa stok barang, info harga produk, sampai daftar produk paling laris manis",
