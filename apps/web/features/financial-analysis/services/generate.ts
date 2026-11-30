@@ -4,7 +4,7 @@ import { getAssistantProviderConfig } from "@/lib/config/assistantProviderConfig
 import { getLogger } from "@/lib/logger";
 import { FINANCIAL_ANALYSIS_MODEL, type FinancialDateRange, type FinancialWeekPoint, type WeeklyFinancialReview } from "../contracts";
 import { chartFindingJsonSchema, chartFindingSchema, weeklyFindingsJsonSchema, weeklyFindingsSchema } from "./result-schemas";
-import type { MonthlyMetrics } from "../monthly-contracts";
+import { MONTHLY_AREAS, type MonthlyMetrics } from "../monthly-contracts";
 import { monthlyFindingsJsonSchema, monthlyFindingsSchema } from "./monthly-result";
 
 const MAX_COMPLETION_TOKENS = 4096;
@@ -109,6 +109,17 @@ export function generateWeeklyFindings(current: unknown, previous: WeeklyFinanci
   });
 }
 
+const monthlyFormat = JSON.stringify({
+  conclusion: { status: "stable", text: "Kas bersih tercatat {{netCash}}." },
+  areas: Object.fromEntries(MONTHLY_AREAS.map(area => [
+    area,
+    area === "sales"
+      ? { status: "improving", text: "Omzet naik {{revenueChange}} dibanding periode sebelumnya." }
+      : { status: "limited", text: "Datanya masih terbatas." },
+  ])),
+  advice: ["Buka rincian {{netCash}}."],
+});
+
 export function generateMonthlyFindings(
   evidence: {
     asOf: string; metrics: MonthlyMetrics; partialProfit: boolean;
@@ -121,6 +132,7 @@ export function generateMonthlyFindings(
     prompt: [
       "Kamu Pak Teladan. Obrolannya santai dan jelas, seperti menjelaskan laporan ke pemilik toko yang hanya punya waktu sebentar.",
       "Susun satu kesimpulan, temuan ringkas untuk lima area, dan maksimal tiga saran dengan kata kerja konkret. Urutkan saran dari yang paling mendesak dan hindari pengulangan.",
+      `Contoh JSON: ${monthlyFormat}. Tulis persis struktur dan nama properti ini. Isi ulang semua teks dan status berdasarkan data. Gunakan advice: [] jika belum ada saran yang didukung.`,
       "Tulis paling banyak 180 karakter per temuan. Mulai dari apa yang terjadi dan dampaknya untuk toko. Jangan pakai Markdown atau teks pembuka formal.",
       "Semua angka harus berupa token referensi dari metrics, misalnya {{revenue}}. Jangan tulis digit, nilai uang, persentase, atau bilangan dalam kata. Jangan ubah isi token.",
       "Referensi wajib untuk kesimpulan, saran, dan temuan dengan status selain limited. Jika data area kurang, jelaskan bagian yang belum bisa dinilai.",
@@ -128,6 +140,7 @@ export function generateMonthlyFindings(
       "Ambil satu pola yang relevan dari titik tren kumulatif, jika ada. Untuk teks, kaitkan pola dengan referensi metrik periode berjalan. Tanggal dan nilai titik tren hanya konteks. Nilai null berarti belum tersedia.",
       "Jika partialProfit benar, sebut laba kotor parsial dan data biaya yang belum lengkap. Jangan menganggap piutang sudah jatuh tempo jika tidak ada data tanggal jatuh tempo.",
       "Pakai previous hanya untuk mengenali hal yang berlanjut. Kaitkan setiap saran dan angka dengan bukti periode saat ini.",
+      "Cek semua text dan advice sebelum menjawab: jangan ketik angka, persen, rupiah atau bilangan dalam huruf. Jika menyebut perubahan omzet, salin persis pola Omzet naik {{revenueChange}} atau Omzet turun {{revenueChange}} sesuai tandanya. Jangan gunakan kata naik atau turun untuk nominal lain atau saran. Setiap teks kesimpulan dan saran harus punya token.",
     ].join(" "),
     evidence,
     name: "monthly_financial_analysis",
