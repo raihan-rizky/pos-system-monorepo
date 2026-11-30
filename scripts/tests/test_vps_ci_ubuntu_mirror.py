@@ -16,6 +16,17 @@ class UbuntuMirrorTests(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
+    def test_ci_installs_playwright_without_apt_package_setup(self):
+        workflow = ROOT / ".github/workflows/ci.yml"
+        content = workflow.read_text(encoding="utf-8")
+        install_step = content.split(
+            "- name: Instal Chromium untuk tes browser", 1
+        )[1].split("\n      - name:", 1)[0]
+
+        self.assertIn("pnpm --filter @pos/web exec playwright install chromium", install_step)
+        self.assertNotIn("--with-deps", install_step)
+        self.assertNotIn("prepare_ubuntu_mirror.py", content)
+
     def test_replaces_only_the_azure_ubuntu_archive(self):
         prepare = self.load_preparation()
         with tempfile.TemporaryDirectory() as directory:

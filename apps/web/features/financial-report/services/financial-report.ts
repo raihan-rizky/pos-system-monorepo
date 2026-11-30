@@ -1,10 +1,7 @@
 import { db } from "@pos/db";
 import { buildReportSummaryCatalog } from "../helpers/report-breakdowns";
-import { recognizedExpenseFilter } from "@/features/keuangan/helpers/recognized-expense-filter";
-import { findInitialCollections } from "./initial-collections";
-import { expenseCategoryLabel } from "@/features/keuangan/helpers/category-meta";
-import { withManualPayableSnapshot } from "./manual-payable-period";
-import { loadManualReceivablePeriod } from "./manual-receivable-period";
+import { loadReportExpenses } from "./report-expenses";
+import { loadIncomePeriod } from "./daily-income";
 import { buildFinancialReport } from "../helpers/report-core";
 import { buildReportPeriodBalances, type ReportPeriodBalance } from "../helpers/report-period-balances";
 import type { ReportEvidenceSink } from "../helpers/report-evidence";
@@ -55,12 +52,9 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
     transactions,
     shifts,
     inventoryLogs,
-    expenseSnapshot,
-    debtPayments,
-    collectionTransactions,
+    expenseSummary,
+    income,
     balanceManualReceivables,
-    manualIncome,
-    manualReceivables,
     balanceTransactions,
   ] = await Promise.all([
     db.transaction.findMany({
@@ -145,45 +139,9 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         createdAt: true,
       },
     }),
-    includeExpenses ? withManualPayableSnapshot(db, storeId, dateFrom, dateTo, tx => tx.expense.findMany({
-      where: {
-        storeId,
-        deletedAt: null,
-        occurredAt: dateBounds,
-        ...recognizedExpenseFilter(),
-      },
-      select: {
-        id: true, occurredAt: true, amount: true, changeAmount: true, category: true, reportCategory: true,
-        customCategory: { select: { name: true } }, hasMissingCostSnapshot: true,
-      },
-    })) : undefined,
-    db.debtPaymentLog.findMany({
-      where: {
-        storeId,
-        createdAt: dateBounds,
-        transaction: { status: { in: ["COMPLETED", "DP"] } },
-      },
-      select: {
-        transactionId: true,
-        paymentMethod: true,
-        amount: true,
-        createdAt: true,
-        transaction: {
-          select: {
-            invoiceDate: true,
-            salesName: true,
-            salesperson: { select: { name: true } },
-          },
-        },
-      },
-    }),
-    findInitialCollections(db, storeId, dateBounds),
+    includeExpenses ? loadReportExpenses(storeId, dateFrom, dateTo, { onEvidence }) : undefined,
+    loadIncomePeriod(storeId, dateFrom, dateTo, { includeReportMetadata: true }),
     manualBalancePromise,
-    db.manualIncome.findMany({
-      where: { storeId, deletedAt: null, occurredAt: dateBounds },
-      select: { id: true, occurredAt: true, category: true, amount: true, payments: { select: { method: true, amount: true } } },
-    }),
-    loadManualReceivablePeriod(db, storeId, dateFrom, dateTo),
     db.transaction.findMany({
       where: {
         storeId,
@@ -199,7 +157,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         id: true, invoiceNumber: true, invoiceDate: true, createdAt: true, status: true, paymentMethod: true,
         total: true, amountPaid: true, change: true, offlineSyncMetadata: true,
         payments: { select: { method: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-        debtPaymentLogs: { select: { paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        debtPaymentLogs: { where: { storeId }, select: { paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       },
     }),
   ]);
@@ -230,30 +188,6 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
     }
   }
 
-  const expenseCategories = new Map<string, { label: string; cents: number; count: number; incompleteCount: number }>();
-  const addExpense = (label: string, cents: number, incomplete = false) => {
-    const category = expenseCategories.get(label) ?? { label, cents: 0, count: 0, incompleteCount: 0 };
-    category.cents += cents;
-    category.count++;
-    if (incomplete) category.incompleteCount++;
-    expenseCategories.set(label, category);
-  };
-  for (const row of expenseSnapshot?.data ?? []) {
-    const label = row.customCategory?.name ?? expenseCategoryLabel(row.reportCategory ? `report:${row.reportCategory}` : row.category);
-    const amountCents = Math.round(toNumber(row.amount) * 100) - Math.round(toNumber(row.changeAmount) * 100);
-    addExpense(label, amountCents, row.hasMissingCostSnapshot);
-    onEvidence?.("expense", {
-      id: row.id, label, date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(row.occurredAt), amount: amountCents / 100,
-    });
-  }
-  for (const row of expenseSnapshot?.payables.payments ?? []) {
-    const label = row.category ? expenseCategoryLabel(`report:${row.category}`) : "Belum ditentukan";
-    const group = `Pembayaran utang pemasok · ${label}`;
-    addExpense(group, row.amountCents);
-    onEvidence?.("expense", { id: row.id, label: group, date: row.date, amount: row.amountCents / 100 });
-  }
-  const expenseGroups = [...expenseCategories.values()];
-
   const summaryCatalog = includeSummaryCatalog
     ? buildReportSummaryCatalog(await db.productSubcategory.findMany({
         select: { group: true, name: true, legacyCategory: { select: { name: true } } },
@@ -264,12 +198,11 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
     ...buildFinancialReport({
       dateFrom,
       dateTo,
-      collectionTransactions,
+      collectionTransactions: [],
+      receiptContributions: income.contributions,
       balanceTransactions,
       balanceManualReceivables,
       onEvidence,
-      manualIncome,
-      manualReceivables,
       transactions: transactions.map((transaction) => ({
         ...transaction,
         createdAt: transaction.invoiceDate,
@@ -310,18 +243,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
             : toNumber(logRow.unitCost),
         createdAt: logRow.createdAt,
       })),
-      expenseSummary: expenseSnapshot && {
-        amount: expenseGroups.reduce((sum, row) => sum + row.cents, 0) / 100,
-        changeAmount: 0,
-        entryCount: expenseGroups.reduce((sum, row) => sum + row.count, 0),
-        incompleteCount: expenseGroups.reduce((sum, row) => sum + row.incompleteCount, 0),
-        categories: expenseGroups.map(({ cents, ...row }) => ({ ...row, amount: cents / 100 }))
-          .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "id")),
-      },
-      debtPayments: debtPayments.map((payment) => ({
-        ...payment,
-        amount: toNumber(payment.amount),
-      })),
+      expenseSummary,
     }),
     ...(summaryCatalog ? { summaryCatalog } : {}),
   };

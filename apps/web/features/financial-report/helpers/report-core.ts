@@ -1,6 +1,6 @@
 import { netInitialPayments } from "@/features/customer-debt/helpers/net-initial-payments";
 import { allocateIncomeItems, incomeClassification, incomeItemClassification, type IncomeItem } from "./income-categories";
-import { buildIncomePeriod } from "./income-period";
+import { buildIncomePeriod, type ReceiptContribution } from "./income-period";
 import type { DailyManualIncome } from "./daily-income";
 import { buildReportPeriodBalances, type ReportBalanceManualReceivable, type ReportBalanceTransaction } from "./report-period-balances";
 import type { ReportEvidenceRow, ReportEvidenceSink } from "./report-evidence";
@@ -107,6 +107,7 @@ export type FinancialReportExpenseSummary = {
   changeAmount: NullableNumber;
   entryCount: number;
   incompleteCount: number;
+  recognitionIncomplete?: boolean;
   categories?: Array<{ label: string; amount: number; count: number; incompleteCount: number }>;
 };
 
@@ -320,6 +321,7 @@ export function buildFinancialReport({
   expenseSummary,
   debtPayments = [],
   collectionTransactions,
+  receiptContributions,
   receivableBalance,
   manualIncome = [],
   manualReceivables = [],
@@ -336,6 +338,7 @@ export function buildFinancialReport({
   expenseSummary?: FinancialReportExpenseSummary;
   debtPayments?: FinancialReportDebtPayment[];
   collectionTransactions?: FinancialReportCollection[];
+  receiptContributions?: ReceiptContribution[];
   receivableBalance?: number;
   manualIncome?: DailyManualIncome[];
   manualReceivables?: import("./income-period").IncomePeriodInput["manualReceivables"];
@@ -415,7 +418,7 @@ export function buildFinancialReport({
   let salesWithoutCostCents = 0;
   let missingItemDetailsCount = 0;
   let missingStockCostCount = 0;
-  const receiptCents = { periodInvoices: 0, earlierInvoices: 0, laterInvoices: 0, manualIncome: 0, manualReceivables: 0, unknownInvoiceDate: 0 };
+  const receiptCents = { periodInvoices: 0, earlierInvoices: 0, laterInvoices: 0, manualIncome: 0, manualReceivables: 0, unknownInvoiceDate: 0, supplierRefunds: 0 };
   const trackInvoiceReceipt = (amount: number, invoiceDate?: Date) => {
     const issued = invoiceDate ? dateKey(invoiceDate) : undefined;
     const key = !issued ? "unknownInvoiceDate" : issued < dateFrom ? "earlierInvoices" : issued > dateTo ? "laterInvoices" : "periodInvoices";
@@ -618,7 +621,26 @@ export function buildFinancialReport({
   }
 
   // Manual income has no recorded cost; include its receipts without inventing profit.
-  const manualContributions = buildIncomePeriod({ fromDate: dateFrom, toDate: dateTo, transactions: [], manualIncome }).contributions;
+  for (const entry of receiptContributions ?? []) {
+    if (entry.source === "manual") continue;
+    if (entry.source === "transaction") {
+      trackInvoiceReceipt(entry.amount, entry.invoiceDate);
+      if (entry.salespersonName) {
+        const name = entry.salespersonName;
+        const salesperson = salespersonMap.get(name) ?? { name, transactionCount: 0, revenue: 0, collected: 0, grossProfit: 0 };
+        salesperson.collected += entry.amount;
+        salespersonMap.set(name, salesperson);
+      }
+    } else if (entry.source === "supplier-refund") {
+      receiptCents.supplierRefunds += Math.round(entry.amount * 100);
+    } else {
+      receiptCents.manualReceivables += Math.round(entry.amount * 100);
+    }
+    addPayment(entry.method, entry.transactionId ?? entry.id, entry.amount);
+  }
+  const manualContributions = receiptContributions
+    ? receiptContributions.filter(entry => entry.source === "manual")
+    : buildIncomePeriod({ fromDate: dateFrom, toDate: dateTo, transactions: [], manualIncome }).contributions;
   const manualIncomeIds = new Set<string>();
   for (const entry of manualContributions) {
     const entryId = `manual:${entry.manualIncomeId}`;
@@ -726,10 +748,7 @@ export function buildFinancialReport({
   const balances = balanceTransactions ? buildReportPeriodBalances(dateFrom, dateTo, balanceTransactions, balanceManualReceivables) : undefined;
   const closingReceivables = balances?.receivables?.closing ?? receivableBalance;
   const expenseTotal = expenseSummary
-    ? Math.max(
-        0,
-        toNumber(expenseSummary.amount) - toNumber(expenseSummary.changeAmount),
-      )
+    ? toNumber(expenseSummary.amount) - toNumber(expenseSummary.changeAmount)
     : expenses.reduce(
         (sum, expense) =>
           sum +
@@ -753,6 +772,7 @@ export function buildFinancialReport({
         manualIncome: receiptCents.manualIncome / 100,
         manualReceivables: receiptCents.manualReceivables / 100,
         unknownInvoiceDate: receiptCents.unknownInvoiceDate / 100,
+        ...(receiptCents.supplierRefunds ? { supplierRefunds: receiptCents.supplierRefunds / 100 } : {}),
       },
       profit: { salesWithCost: salesWithCostCents / 100, recordedCost: recordedCostCents / 100, salesWithoutCost: salesWithoutCostCents / 100, missingItemDetailsCount, missingStockCostCount },
       expenseCategories: expenseSummary?.categories ?? [],
@@ -779,6 +799,7 @@ export function buildFinancialReport({
       expenseTotal,
       expenseEntryCount,
       incompleteExpenseCount,
+      ...(expenseSummary?.recognitionIncomplete ? { expenseRecognitionIncomplete: true } : {}),
       estimatedNetProfit: grossProfitNet - expenseTotal,
     },
     paymentMethods: [...paymentMap.values()]

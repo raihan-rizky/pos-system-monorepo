@@ -40,11 +40,11 @@ describe('HelpContent', () => {
     expect(ownerText).toContain('Lihat piutang (customer.receivable:read)');
     expect(ownerText).toContain('filter Jenis transaksi');
     expect(ownerText).toContain('klik baris nota untuk membuka popup nota');
-    expect(salesText).toContain('Piutang merangkum sisa transaksi Tempo, Piutang Nota, dan Piutang Manual');
+    expect(salesText).toContain('Piutang merangkum sisa nota Tempo dan Piutang Manual');
     expect(salesText).toContain('tanggal pilihan');
     expect(salesText).toContain('Lihat piutang (customer.receivable:read)');
     expect(ownerText).toContain('Outstanding DP tampil terpisah dari Piutang');
-    expect(salesText).toContain('Sisa transaksi berstatus DP. Tidak termasuk Tempo, Piutang Nota, atau Piutang Manual.');
+    expect(salesText).toContain('Outstanding DP menunjukkan sisa pembayaran nota DP non-Tempo hingga tanggal pilihan.');
   });
   it('explains editable draft numbers and prefilled WIB dates', () => {
     const text = JSON.stringify(HELP_ROLE_CONTENT);

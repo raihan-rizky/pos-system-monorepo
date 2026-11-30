@@ -47,8 +47,8 @@ describe("tampilan pemasukan Dashboard", () => {
     state.financePage = true;
     state.cashFlowError = false;
     state.data = {
-      todayRevenue: 80_000, todaySalesRevenue: 100_000, todayProfit: 40_000,
-      monthlyRevenue: 120_000, monthlySalesRevenue: 200_000, monthlyProfit: 40_000,
+      todayRevenue: 80_000, todaySalesRevenue: 100_000, todayProfit: 40_000, todayGrossMargin: 0.375,
+      monthlyRevenue: 120_000, monthlySalesRevenue: 200_000, monthlyProfit: 40_000, monthlyGrossMargin: 0.1875,
       paymentMixToday: [], revenueChart: [], totalOutstandingDP: 0, dpTransactions: [],
       receivableBalance: 125_000,
       topSalespersons: [], topCustomers: [], topProducts: [], lowStockProducts: [], productionStatusCounts: [], totalProducts: 0,
@@ -185,10 +185,11 @@ describe("tampilan pemasukan Dashboard", () => {
     expect(html).not.toContain("135.499,75");
   });
 
-  it("mempertahankan margin berbasis penjualan ketika pemasukan kas berbeda", () => {
+  it("menampilkan margin dari laporan tanpa menghitung ulang dari penerimaan kas", () => {
     const html = renderToStaticMarkup(<DashboardPage />);
-    expect(html).toContain("margin 40.0%");
-    expect(html).toContain("margin 20.0%");
+    expect(html).toContain("margin 37.5%");
+    expect(html).toContain("margin 18.8%");
+    expect(html).not.toContain("margin 40.0%");
     expect(html).not.toContain("margin 50.0%");
   });
 
@@ -204,7 +205,7 @@ describe("tampilan pemasukan Dashboard", () => {
 
     expect(html).toContain("Piutang");
     expect(html).toContain("125.000");
-    expect(html).toContain("Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual.");
+    expect(html).toContain("Sisa pembayaran nota DP non-Tempo hingga hari ini.");
   });
 
   it("tidak menampilkan kartu Piutang sebelum data izin Dashboard dimuat", () => {

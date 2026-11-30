@@ -20,8 +20,8 @@ describe("metrik piutang pada pemasukan harian", () => {
 
   it("menampilkan total, saldo nota, saldo manual, dan tautan rincian metode", () => {
     const html = renderToStaticMarkup(createElement(DailyIncomeReport));
-    expect(html).toContain("Saldo terkini");
-    expect(html).toContain("berdasarkan pembayaran terbaru");
+    expect(html).toContain("Saldo per tanggal pilihan");
+    expect(html).toContain("Sisa nota Tempo dan Piutang Manual hingga tanggal pilihan.");
     expect(html).toContain("Piutang Nota");
     expect(html).toContain("Piutang Manual");
     expect(html).toMatch(/Rp\s*350\.000/);

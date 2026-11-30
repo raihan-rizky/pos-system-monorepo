@@ -239,7 +239,7 @@ test("sales role sees daily income without full financial reports", async ({
   const outstanding = page.locator("section").filter({ has: page.getByRole("heading", { name: "Outstanding DP", exact: true }) });
   await expect(outstanding.getByText("Rp 25.000", { exact: true })).toBeVisible();
   await expect(outstanding).toContainText(
-    "Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual.",
+    "Sisa pembayaran nota DP non-Tempo hingga tanggal pilihan.",
   );
   await expect(page.getByRole("heading", { name: "Pemasukan per Kategori" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pemasukan per Subkategori" })).toBeVisible();

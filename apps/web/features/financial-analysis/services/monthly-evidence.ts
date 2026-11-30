@@ -200,12 +200,17 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
 
   const expenseCategories = details.expenseCategories ?? [];
   const expenseGroups = expenseCategories.map(category => group(category.label, rows.expense.filter(row => row.label === category.label).map(row => sourceRow(row))));
-  const expenseNotes = summary.incompleteExpenseCount ? ["Sebagian pengeluaran belum punya biaya lengkap."] : [];
-  if (rows.expense.length) {
-    add("expenses", "Pengeluaran tercatat", summary.expenseTotal, expenseGroups,
+  const expenseNotes = [
+    ...(summary.incompleteExpenseCount ? ["Sebagian pengeluaran belum punya biaya lengkap."] : []),
+    ...(summary.expenseRecognitionIncomplete ? ["Riwayat pengeluaran belum lengkap. Rincian hanya memuat pengeluaran yang tersedia."] : []),
+  ];
+  if (rows.expense.length || summary.expenseRecognitionIncomplete) {
+    add("expenses", "Pengeluaran tercatat", summary.expenseRecognitionIncomplete ? null : summary.expenseTotal, expenseGroups,
       expenseCategories.map(category => ({ label: category.label, value: category.amount })), expenseNotes);
     const largest = expenseCategories[0];
-    if (largest && largest.amount > 0) add("largestExpense", "Pos terbesar · " + largest.label, largest.amount, [expenseGroups[0]], [], expenseNotes);
+    if (!summary.expenseRecognitionIncomplete && largest && largest.amount > 0) {
+      add("largestExpense", "Pos terbesar · " + largest.label, largest.amount, [expenseGroups[0]], [], expenseNotes);
+    }
   }
   if (stockRows.length) add("stockLoss", "Loss stok tercatat", stockRows.some(row => row.value !== null) ? summary.lossStokNet : null,
     [group("Penyesuaian stok", stockRows)], [], details.profit.missingStockCostCount ? ["Penyesuaian tanpa HPP belum bisa dinilai."] : []);

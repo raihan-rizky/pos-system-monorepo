@@ -7,25 +7,30 @@ const transactionFindManyMock = vi.hoisted(() => vi.fn());
 const debtPaymentLogFindManyMock = vi.hoisted(() => vi.fn());
 const cashierShiftFindManyMock = vi.hoisted(() => vi.fn());
 const inventoryLogFindManyMock = vi.hoisted(() => vi.fn());
-const expenseAggregateMock = vi.hoisted(() => vi.fn());
-const expenseCountMock = vi.hoisted(() => vi.fn());
+const loadReportExpensesMock = vi.hoisted(() => vi.fn());
 const getPriceRoundingSettingsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/product-price-rounding/server/rounding-settings", () => ({
   getPriceRoundingSettings: getPriceRoundingSettingsMock,
 }));
 
-vi.mock("@pos/db", () => ({
-  db: {
+vi.mock("@/features/financial-report/services/report-expenses", () => ({ loadReportExpenses: loadReportExpensesMock }));
+
+vi.mock("@pos/db", () => {
+  const db = {
     product: { findMany: productFindManyMock, findFirst: productFindFirstMock },
     customer: { findMany: customerFindManyMock },
     transaction: { findMany: transactionFindManyMock },
     debtPaymentLog: { findMany: debtPaymentLogFindManyMock },
     cashierShift: { findMany: cashierShiftFindManyMock },
     inventoryLog: { findMany: inventoryLogFindManyMock },
-    expense: { aggregate: expenseAggregateMock, count: expenseCountMock },
-  },
-}));
+    $queryRaw: async () => [],
+    manualIncome: { findMany: async () => [] },
+    customerReceivable: { findMany: async () => [] },
+  };
+
+  return { db: { ...db, $transaction: (read: (tx: typeof db) => Promise<unknown>) => read(db) } };
+});
 
 import {
   getCustomerDebtSummary,
@@ -270,21 +275,22 @@ describe("assistant tools repository", () => {
       createdAt: new Date("2026-06-20T02:00:00.000Z"),
       status: "COMPLETED",
       paymentMethod: "CASH",
-      total: { toNumber: () => 100_000 },
-      amountPaid: { toNumber: () => 100_000 },
-      discount: { toNumber: () => 5_000 },
+      total: 100_000,
+      amountPaid: 100_000,
+      discount: 5_000,
       salesName: "Ari",
       salesperson: null,
+      payments: [],
       items: [{
         productId: "p1",
         productName: "Kertas",
         quantity: 2,
-        subtotal: { toNumber: () => 100_000 },
-        unitCost: { toNumber: () => 30_000 },
+        subtotal: 100_000,
+        unitCost: 30_000,
         product: { category: { name: "ATK" }, catalogSubcategory: { group: "PERCETAKAN", name: "PRINT" } },
       }],
     }]);
-    transactionFindManyMock.mockResolvedValueOnce([{ id: "tx-1", status: "COMPLETED", paymentMethod: "CASH", total: 100000, amountPaid: 100000, change: 0, createdAt: new Date("2026-06-20T02:00:00Z"), salesName: "Ari", payments: [{ method: "CASH", amount: 100000, createdAt: new Date("2026-06-20T02:00:00Z") }], debtPaymentLogs: [] }]);
+    transactionFindManyMock.mockResolvedValueOnce([{ id: "tx-1", status: "COMPLETED", paymentMethod: "CASH", total: 100000, amountPaid: 100000, change: 0, createdAt: new Date("2026-06-20T02:00:00Z"), items: [], salesName: "Ari", payments: [{ method: "CASH", amount: 100000, createdAt: new Date("2026-06-20T02:00:00Z") }], debtPaymentLogs: [] }]);
     cashierShiftFindManyMock.mockResolvedValueOnce([{
       id: "shift-1",
       cashier: { name: "Rina" },
@@ -303,11 +309,9 @@ describe("assistant tools repository", () => {
       unitCost: 10_000,
       createdAt: new Date("2026-06-20T03:00:00.000Z"),
     }]);
-    expenseAggregateMock.mockResolvedValueOnce({
-      _sum: { amount: 45_000, changeAmount: 5_000 },
-      _count: { _all: 2 },
+    loadReportExpensesMock.mockResolvedValueOnce({
+      amount: 40_000, changeAmount: 0, entryCount: 2, incompleteCount: 1,
     });
-    expenseCountMock.mockResolvedValueOnce(1);
 
     const result = await getFinancialReportAnalysis({
       storeId: "store-1",
@@ -318,21 +322,9 @@ describe("assistant tools repository", () => {
     expect(transactionFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ storeId: "store-1", invoiceDate: expect.any(Object) }),
     }));
-    expect(transactionFindManyMock).toHaveBeenCalledTimes(2);
+    expect(transactionFindManyMock).toHaveBeenCalledTimes(3);
     expect(transactionFindManyMock.mock.calls[0][0].select.items.select.product.select.catalogSubcategory).toEqual({ select: { group: true, name: true } });
-    expect(expenseAggregateMock).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        storeId: "store-1",
-        deletedAt: null,
-        occurredAt: expect.any(Object),
-      }),
-    }));
-    expect(expenseCountMock).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        storeId: "store-1",
-        hasMissingCostSnapshot: true,
-      }),
-    }));
+    expect(loadReportExpensesMock).toHaveBeenCalledWith("store-1", "2026-06-01", "2026-06-30", { onEvidence: undefined });
     expect(result.summary).toMatchObject({
       revenue: 100_000,
       collected: 100_000,

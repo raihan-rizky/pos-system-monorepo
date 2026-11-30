@@ -16,6 +16,8 @@ export function hasDailyReceivableAccess(canRead: (target: string) => boolean): 
 }
 type Payment = { id: string; method: string; amount: unknown; createdAt: Date };
 export type DailyIncomeTransaction = IncomeClassificationInput & {
+  salesName?: string | null;
+  salesperson?: { name?: string | null } | null;
   id: string; createdAt: Date; invoiceDate?: Date; status: string; paymentMethod: string; total: unknown; amountPaid: unknown; change?: unknown;
   offlineSyncMetadata?: unknown;
   payments: Payment[];
@@ -26,6 +28,7 @@ export type DailyReceivablePayment = { id: string; receivableId: string; created
 export type DailyIncomeReport = {
   date: string; total: number;
   outstandingDp: number;
+  outstandingDpIncomplete?: boolean;
   categories: Array<{ category: IncomeCategory; amount: number }>;
   subcategories: IncomeSubcategoryRow[];
   paymentMethods: Array<{ method: string; amount: number }>;
@@ -33,6 +36,7 @@ export type DailyIncomeReport = {
 export type DailyIncomeResponse = Pick<DailyIncomeReport, "date"> & Partial<Omit<DailyIncomeReport, "date">> & {
   viewMode?: "full";
   receivableBalance?: number;
+  receivableBalanceIncomplete?: boolean;
   receivableNotaBalance?: number;
   receivableManualBalance?: number;
   exportAccess?: boolean;

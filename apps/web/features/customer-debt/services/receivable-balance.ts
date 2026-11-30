@@ -1,5 +1,5 @@
 import { db } from "@pos/db";
-import { calculateReceivableBalance } from "../helpers/receivable-balance";
+import { buildReportPeriodBalances } from "@/features/financial-report/helpers/report-period-balances";
 
 const jakartaDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Jakarta",
@@ -24,28 +24,38 @@ function getAsOfBounds(asOfDate: string) {
   };
 }
 
-export async function loadReceivableBreakdown(storeId: string, asOfDate: string): Promise<{ nota: number; manual: number; total: number }> {
+export async function loadReceivableBreakdown(storeId: string, asOfDate: string): Promise<{ nota: number; manual: number; total: number; incompleteCount: number }> {
   const { invoiceDateEndExclusive, debtDateInclusive } = getAsOfBounds(asOfDate);
   const [transactions, manualReceivables] = await Promise.all([
     db.transaction.findMany({
       where: {
         storeId,
-        status: "COMPLETED",
+        status: { in: ["COMPLETED", "DP"] },
         paymentMethod: "TEMPO",
         invoiceDate: { lt: invoiceDateEndExclusive },
       },
-      select: { status: true, paymentMethod: true, total: true, amountPaid: true },
+      select: {
+        status: true, paymentMethod: true, invoiceDate: true, createdAt: true, total: true,
+        amountPaid: true, change: true, offlineSyncMetadata: true,
+        payments: { select: { method: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        debtPaymentLogs: { where: { storeId }, select: { paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+      },
     }),
     db.customerReceivable.findMany({
       where: { storeId, debtDate: { lte: debtDateInclusive } },
-      select: { amount: true, amountPaid: true },
+      select: { debtDate: true, amount: true, amountPaid: true,
+        payments: { select: { method: true, amount: true, createdAt: true, paidAt: true } },
+      },
     }),
   ]);
 
+  const nota = buildReportPeriodBalances(asOfDate, asOfDate, transactions, []).receivables!;
+  const manual = buildReportPeriodBalances(asOfDate, asOfDate, [], manualReceivables).receivables!;
   return {
-    nota: calculateReceivableBalance({ transactions, manualReceivables: [] }),
-    manual: calculateReceivableBalance({ transactions: [], manualReceivables }),
-    total: calculateReceivableBalance({ transactions, manualReceivables }),
+    nota: nota.closing,
+    manual: manual.closing,
+    total: (Math.round(nota.closing * 100) + Math.round(manual.closing * 100)) / 100,
+    incompleteCount: nota.incompleteCount + manual.incompleteCount,
   };
 }
 

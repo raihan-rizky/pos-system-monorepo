@@ -70,6 +70,36 @@ function asRupiah(balance: ReportPeriodBalance): ReportPeriodBalance {
   };
 }
 
+export function projectReportTransactionBalance(transaction: ReportBalanceTransaction) {
+  const logs = transaction.debtPaymentLogs ?? [];
+  const principal = cents(transaction.total);
+  const retained = Math.min(principal, Math.max(0, cents(transaction.amountPaid) - cents(transaction.change)));
+  const settlements = logs.flatMap(log => log.createdAt && log.paymentMethod && log.paymentMethod !== "TEMPO"
+    ? [{ method: log.paymentMethod, amount: cents(log.amount) / 100, createdAt: log.createdAt }]
+    : []);
+  const settlementTotal = settlements.reduce((sum, row) => sum + cents(row.amount), 0);
+  const settlementLimit = Math.min(retained, settlementTotal);
+  const initialLimit = (retained - settlementLimit) / 100;
+  const initial = (transaction.payments ?? []).map(payment => transaction.offlineSyncMetadata
+    ? { ...payment, createdAt: transaction.createdAt }
+    : payment);
+  const inferredInitial = initial.length === 0 && transaction.paymentMethod !== "TEMPO" && initialLimit > 0;
+  const initialLedger = inferredInitial
+    ? [{ method: transaction.paymentMethod, amount: initialLimit, createdAt: transaction.createdAt }]
+    : initial;
+  const events = [
+    ...netInitialPayments(initialLedger, { total: initialLimit, amountPaid: initialLimit }),
+    ...netInitialPayments(settlements, { total: settlementLimit / 100, amountPaid: settlementLimit / 100 }),
+  ];
+  return {
+    issuedAt: transaction.invoiceDate ?? transaction.createdAt,
+    principal, retained,
+    events: events.map(row => ({ date: wib.format(row.createdAt), amount: cents(row.amount) })),
+    incomplete: inferredInitial || logs.some(row => !row.createdAt || row.amount == null || !row.paymentMethod)
+      || events.reduce((sum, row) => sum + cents(row.amount), 0) !== retained,
+  };
+}
+
 export function buildReportPeriodBalances(
   dateFrom: string,
   dateTo: string,
@@ -85,25 +115,9 @@ export function buildReportPeriodBalances(
     const isTempo = transaction.paymentMethod === "TEMPO";
     const logs = transaction.debtPaymentLogs ?? [];
     if (isTempo ? !manualReceivables : transaction.status !== "DP" && logs.length === 0) continue;
-    const principal = cents(transaction.total);
-    const retained = Math.min(principal, Math.max(0, cents(transaction.amountPaid) - cents(transaction.change)));
-    const settlements = logs.flatMap(log => log.createdAt && log.paymentMethod && log.paymentMethod !== "TEMPO"
-      ? [{ method: log.paymentMethod, amount: cents(log.amount) / 100, createdAt: log.createdAt }]
-      : []);
-    const settlementTotal = settlements.reduce((sum, row) => sum + cents(row.amount), 0);
-    const settlementLimit = Math.min(retained, settlementTotal);
-    const initialLimit = (retained - settlementLimit) / 100;
-    const initial = (transaction.payments ?? []).map(payment => transaction.offlineSyncMetadata
-      ? { ...payment, createdAt: transaction.createdAt }
-      : payment);
-    const events = [
-      ...netInitialPayments(initial, { total: initialLimit, amountPaid: initialLimit }),
-      ...netInitialPayments(settlements, { total: settlementLimit / 100, amountPaid: settlementLimit / 100 }),
-    ];
-    addBalance(isTempo ? tempo : outstandingDp, dateFrom, dateTo,
-      wib.format(transaction.invoiceDate ?? transaction.createdAt), principal, retained,
-      events.map(row => ({ date: wib.format(row.createdAt), amount: cents(row.amount) })),
-      logs.some(row => !row.createdAt || row.amount == null || !row.paymentMethod));
+    const ledger = projectReportTransactionBalance(transaction);
+    addBalance(isTempo ? tempo : outstandingDp, dateFrom, dateTo, wib.format(ledger.issuedAt),
+      ledger.principal, ledger.retained, ledger.events, ledger.incomplete);
   }
 
   for (const receivable of manualReceivables ?? []) {

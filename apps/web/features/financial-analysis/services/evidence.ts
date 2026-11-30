@@ -148,7 +148,7 @@ export async function loadWeeklyEvidence(storeId: string, weeks: FinancialDateRa
     const chart = projectChart(report);
     const limitations: Limitation[] = [];
     if (chart.profitIncomplete) limitations.push("profit");
-    const expenseIncomplete = report.summary.incompleteExpenseCount > 0;
+    const expenseIncomplete = report.summary.expenseRecognitionIncomplete === true || report.summary.incompleteExpenseCount > 0;
     if (expenseIncomplete) limitations.push("netProfit");
     const hasProfitActivity = chart.hasData || report.summary.expenseEntryCount > 0;
     const profitability = {

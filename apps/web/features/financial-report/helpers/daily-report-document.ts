@@ -27,7 +27,9 @@ export function buildDailyReportDocument(
     return undefined;
   }
 
-  const totalPengeluaran = canReadExpenses ? -financial.summary.expenseTotal : 0;
+  const expenseIncomplete = canReadExpenses && financial.summary.expenseRecognitionIncomplete;
+  const showExpenseTotals = canReadExpenses && !expenseIncomplete;
+  const totalPengeluaran = showExpenseTotals ? -financial.summary.expenseTotal : 0;
   return {
     dateLabel: new Intl.DateTimeFormat("id-ID", {
       dateStyle: "full",
@@ -44,8 +46,10 @@ export function buildDailyReportDocument(
         grandTotal: income.total + totalPengeluaran,
       },
       details: {
-        showExpenseTotals: canReadExpenses,
-        note: "Total pemasukan memakai uang yang diterima pada tanggal pilihan.",
+        showExpenseTotals,
+        note: expenseIncomplete
+          ? "Riwayat pengeluaran belum lengkap. Total pengeluaran belum tersedia."
+          : "Pembayaran awal mengikuti tanggal nota. Pelunasan mengikuti tanggal bayar.",
         tables: [
           {
             title: "Ringkasan Penjualan",

@@ -1,3 +1,4 @@
+import { buildIncomePeriod } from "../helpers/income-period";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 
@@ -7,12 +8,12 @@ vi.mock("@/features/rbac/helpers/rbac-server", () => ({ getGlobalRolePermissions
 vi.mock("@/features/keuangan/repositories/expense-correction-cash-repository", () => ({ loadExpenseCorrectionCash: mocks.correctionCash }));
 vi.mock("@/features/customer-debt/services/receivable-balance", () => ({
   loadReceivableBalance: async () => 0,
-  loadReceivableBreakdown: async () => ({ nota: 0, manual: 0, total: 0 }),
+  loadReceivableBreakdown: async () => ({ nota: 0, manual: 0, total: 0, incompleteCount: 0 }),
 }));
 vi.mock("@pos/db", () => {
   const db = {
   transaction: { findMany: mocks.transactions, groupBy: async () => [], aggregate: async () => ({ _sum: { total: 0, amountPaid: 0 } }) },
-  manualIncome: { findMany: mocks.manual }, customerReceivablePayment: { findMany: mocks.receivablePayments }, customerReceivable: { findMany: mocks.manualReceivables }, transactionItem: { groupBy: async () => [] },
+  manualIncome: { findMany: mocks.manual }, customerReceivablePayment: { findMany: mocks.receivablePayments }, customerReceivable: { findMany: mocks.manualReceivables }, inventoryLog: { findMany: async () => [] }, transactionItem: { groupBy: async () => [] },
   product: { count: async () => 0, findMany: async () => [] }, $queryRaw: async () => [],
 };
   return { db: { ...db, $transaction: (read: (tx: typeof db) => unknown) => read(db) } };
@@ -104,4 +105,21 @@ describe("Rekonsiliasi pemasukan lintas halaman", () => {
     expect(monthly.cashDaily.find((row: { date: string }) => row.date === "2026-11-11")).toMatchObject({ total: daily.total, manualReceivable: 30.15, supplierRefund: 10.25 });
     expect(refundHistory).toMatchObject({ receiptTotal: 10.25, supplierRefundEntries: [{ date: "2026-11-11", amount: 10.25 }] });
   });
+});
+
+
+it("keeps an invoice in historical outstanding DP until its dated settlement", () => {
+  const first = new Date("2026-11-14T03:00:00Z");
+  const later = new Date("2026-11-16T03:00:00Z");
+  const report = buildIncomePeriod({
+    fromDate: "2026-11-15", toDate: "2026-11-15", manualIncome: [],
+    transactions: [{
+      id: "later-settled", status: "COMPLETED", paymentMethod: "CASH", invoiceDate: first, createdAt: first,
+      total: 1000, amountPaid: 1000, change: 0, items: [],
+      payments: [{ id: "first", method: "CASH", amount: 300, createdAt: first }],
+      debtPaymentLogs: [{ id: "later", paymentMethod: "TRANSFER", amount: 700, createdAt: later }],
+    }],
+  });
+  expect(report.outstandingDp).toEqual([{ transactionId: "later-settled", createdAt: first, remaining: 700 }]);
+  expect(report.days[0].outstandingDp).toBe(700);
 });

@@ -24,7 +24,7 @@ describe("daily financial report UI", () => {
   it("shows all daily sections and a single date picker without invoking full-report fetching", () => {
     const html = renderToStaticMarkup(createElement(FinancialReportPage));
     for (const label of ["Pemasukan Harian", "Total Pemasukan", "Outstanding DP", "Piutang", "Pemasukan per Kategori", "Pemasukan per Subkategori", "Pemasukan per Metode Pembayaran", "Alat Tulis"]) expect(html).toContain(label);
-    expect(html).toContain("Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual.");
+    expect(html).toContain("Sisa pembayaran nota DP non-Tempo hingga tanggal pilihan.");
     expect(html).toContain('type="date"');
     expect(html).toContain('max="2026-11-05"');
     for (const forbidden of ["Laba", "HPP", "Pengeluaran", "Sales Teratas", "Produk Terlaris", "Ekspor", "Bulan ini"]) expect(html).not.toContain(forbidden);

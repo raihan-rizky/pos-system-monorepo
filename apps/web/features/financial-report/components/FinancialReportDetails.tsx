@@ -362,15 +362,16 @@ export function FinancialReportDetails({ report, rangeLabel, focusRequest }: {
             { label: "Pajak nota di luar omzet", value: sales.tax },
           ]} note="Penjualan mengikuti tanggal nota. Pemasukan manual mengikuti tanggal pencatatan pemasukan." />
 
-          <DetailGroup title="Terkumpul" detailKey="collected" active={activeDetailKey === "collected"} tone="success" basis="Tanggal penerimaan" rows={[
+          <DetailGroup title="Terkumpul" detailKey="collected" active={activeDetailKey === "collected"} tone="success" basis="Tanggal nota dan pembayaran" rows={[
             { label: "Pembayaran nota periode ini", value: collections.periodInvoices },
             { label: "Pembayaran nota sebelum periode", value: collections.earlierInvoices },
             ...(collections.laterInvoices ? [{ label: "Pembayaran di muka untuk nota setelah periode", value: collections.laterInvoices }] : []),
             { label: "Pemasukan manual", value: collections.manualIncome },
             { label: "Pembayaran piutang manual", value: collections.manualReceivables },
+            ...(collections.supplierRefunds ? [{ label: "Pengembalian dana pemasok", value: collections.supplierRefunds }] : []),
             ...(collections.unknownInvoiceDate ? [{ label: "Pembayaran tanpa tanggal nota", value: collections.unknownInvoiceDate }] : []),
             { label: "Total terkumpul", value: summary.collected, kind: "total" as const },
-          ]} note="Pembayaran mengikuti tanggal uang diterima, setelah kembalian yang tercatat." />
+          ]} note="Pembayaran awal mengikuti tanggal nota. Pelunasan dan pengembalian dana pemasok mengikuti tanggal pencatatan." />
 
           <DetailGroup title="Laba Kotor" detailKey="grossProfit" active={activeDetailKey === "grossProfit"} tone="success" basis="Tanggal nota & mutasi stok" rows={[
             { label: "Penjualan dengan HPP tercatat", value: profit.salesWithCost },
@@ -381,15 +382,16 @@ export function FinancialReportDetails({ report, rangeLabel, focusRequest }: {
               note: `${summary.missingCostLineCount} baris tanpa HPP · ${profit.missingItemDetailsCount} nota tanpa rincian` },
           ]} note="Laba dihitung dari penjualan dengan HPP tercatat dikurangi Loss Stok pada tanggal mutasinya. Pemasukan manual dicatat terpisah." />
 
-          <DetailGroup title="Pengeluaran" detailKey="expenses" active={activeDetailKey === "expenses"} tone="danger" basis="Tanggal pengeluaran & pembayaran pemasok" rows={[
+          <DetailGroup title="Pengeluaran" detailKey="expenses" active={activeDetailKey === "expenses"} tone="danger" basis="Tanggal pencatatan Keuangan" rows={[
             ...details.expenseCategories.map(row => ({
               label: row.label,
               value: row.amount,
               note: `${row.count} entri${row.incompleteCount ? ` · ${row.incompleteCount} dengan harga modal belum lengkap` : ""}`,
             })),
-            { label: "Total pengeluaran", value: summary.expenseTotal, kind: "total" },
+            { label: summary.expenseRecognitionIncomplete ? "Subtotal tercatat · riwayat belum lengkap" : "Total pengeluaran",
+              value: summary.expenseTotal, kind: "total" },
           ]} emptyMessage={details.expenseCategories.length === 0 ? "Tidak ada rincian kategori pengeluaran pada periode ini." : undefined}
-          note="Mengikuti tanggal pengeluaran dan pembayaran utang pemasok yang diakui laporan." />
+          note="Belanja transfer mengikuti tanggal bayar dan giro mengikuti tanggal jatuh tempo." />
 
           <DetailGroup title="Loss Stok" detailKey="lossStock" active={activeDetailKey === "lossStock"} tone="accent" basis="Tanggal mutasi stok" rows={[
             ...report.lossStok.map(row => ({

@@ -16,8 +16,8 @@ async function loadSupplierRefunds(tx: Pick<Prisma.TransactionClient, "$queryRaw
 }
 
 export async function loadIncomePeriod(storeId: string, fromDate: string, toDate: string, {
-  initialPaymentDate = "invoice", includeSupplierRefunds = true, now = new Date(), client,
-}: { initialPaymentDate?: "invoice" | "received"; includeSupplierRefunds?: boolean; now?: Date; client?: Prisma.TransactionClient } = {}): Promise<IncomePeriod> {
+  initialPaymentDate = "invoice", includeSupplierRefunds = true, includeReportMetadata = false, now = new Date(), client,
+}: { initialPaymentDate?: "invoice" | "received"; includeSupplierRefunds?: boolean; includeReportMetadata?: boolean; now?: Date; client?: Prisma.TransactionClient } = {}): Promise<IncomePeriod> {
   const from = buildDailyIncomeRange(fromDate, new Date(`${fromDate}T12:00:00+07:00`));
   const to = buildDailyIncomeRange(toDate, new Date(`${toDate}T12:00:00+07:00`));
   if (to.start.getTime() < from.start.getTime()) throw new RangeError("Rentang tanggal tidak valid.");
@@ -29,11 +29,9 @@ export async function loadIncomePeriod(storeId: string, fromDate: string, toDate
   const bounds = { gte: start, lt: end };
   const initialPaymentFilter = initialPaymentDate === "invoice" ? [
     { invoiceDate: bounds },
-    { status: "DP" as const, paymentMethod: { not: "TEMPO" as const }, invoiceDate: { lt: end } },
   ] : [
     { payments: { some: { createdAt: bounds } } },
     { createdAt: bounds, paymentMethod: { not: "TEMPO" as const }, payments: { none: {} } },
-    { status: "DP" as const, paymentMethod: { not: "TEMPO" as const }, createdAt: { lt: end } },
   ];
   const read = (tx: Prisma.TransactionClient) => Promise.all([
     tx.transaction.findMany({
@@ -41,12 +39,16 @@ export async function loadIncomePeriod(storeId: string, fromDate: string, toDate
         storeId, status: { in: ["COMPLETED", "DP"] },
         OR: [
           ...initialPaymentFilter,
+          { invoiceDate: { lt: end }, paymentMethod: { not: "TEMPO" }, OR: [
+            { status: "DP" }, { debtPaymentLogs: { some: { storeId } } },
+          ] },
           { debtPaymentLogs: { some: { storeId, createdAt: bounds } } },
           { createdAt: bounds, offlineClientMutationId: { not: null } },
         ],
       },
       select: {
         id: true, createdAt: true, invoiceDate: true, offlineSyncMetadata: true, status: true, total: true, amountPaid: true, change: true, paymentMethod: true,
+        ...(includeReportMetadata ? { salesName: true, salesperson: { select: { name: true } } } : {}),
         transactionCategory: true, printingSubcategory: true, printingReceipt: { select: { subcategory: true } },
         items: { select: { subtotal: true, printingServiceId: true, product: { select: { category: { select: { name: true } }, catalogSubcategory: { select: { group: true, name: true } } } } } },
         // Complete ledgers are needed to allocate refunds before filtering by day.
@@ -70,5 +72,6 @@ export async function loadIncomePeriod(storeId: string, fromDate: string, toDate
 export async function loadDailyIncome(storeId: string, date: string) {
   buildDailyIncomeRange(date);
   const result = await loadIncomePeriod(storeId, date, date);
-  return result.days[0];
+  const report = result.days[0];
+  return report && result.outstandingDpIncomplete ? { ...report, outstandingDpIncomplete: true } : report;
 }

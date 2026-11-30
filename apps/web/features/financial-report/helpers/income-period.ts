@@ -1,3 +1,4 @@
+import { projectReportTransactionBalance } from "./report-period-balances";
 import { netInitialPayments } from "@/features/customer-debt/helpers/net-initial-payments";
 import { isManualReceiptReportCategory } from "@/features/keuangan/helpers/manual-report-categories";
 import type { DailyIncomeReport, DailyIncomeTransaction, DailyManualIncome, DailyReceivablePayment } from "./daily-income";
@@ -8,6 +9,8 @@ export type ReceiptContribution = {
   date: string;
   source: "transaction" | "manual" | "manual-receivable" | "supplier-refund";
   transactionId: string | null;
+  invoiceDate?: Date;
+  salespersonName?: string;
   manualIncomeId: string | null;
   receivablePaymentId?: string;
   receivableId?: string;
@@ -19,7 +22,7 @@ export type ReceiptContribution = {
 };
 
 export type OutstandingDpEntry = { transactionId: string; createdAt: Date; remaining: number };
-export type IncomePeriod = { days: DailyIncomeReport[]; contributions: ReceiptContribution[]; outstandingDp: OutstandingDpEntry[] };
+export type IncomePeriod = { days: DailyIncomeReport[]; contributions: ReceiptContribution[]; outstandingDp: OutstandingDpEntry[]; outstandingDpIncomplete?: boolean };
 export type IncomePeriodInput = { fromDate: string; toDate: string; transactions: DailyIncomeTransaction[]; manualIncome: DailyManualIncome[];
   initialPaymentDate?: "invoice" | "received";
   supplierRefunds?: Array<{ date: string; total: number }>;
@@ -50,15 +53,16 @@ export function buildIncomePeriod(input: IncomePeriodInput): IncomePeriod {
   if (end <= start) throw new RangeError("Rentang tanggal tidak valid.");
 
   const contributions: ReceiptContribution[] = [];
-  const outstandingDp: OutstandingDpEntry[] = [];
+  const dpLedgers: Array<{ transactionId: string; ledger: ReturnType<typeof projectReportTransactionBalance> }> = [];
+  const dpAt = (date: string, cutoff: number) => dpLedgers.flatMap(({ transactionId, ledger }) => {
+    if (ledger.issuedAt.getTime() >= cutoff) return [];
+    const paid = ledger.events.reduce((sum, event) => sum + (event.date <= date ? event.amount : 0), 0);
+    const remaining = (ledger.principal - paid) / 100;
+    return remaining > 0 ? [{ transactionId, createdAt: ledger.issuedAt, remaining }] : [];
+  });
   for (const tx of unique(input.transactions)) {
     if (tx.status !== "COMPLETED" && tx.status !== "DP") continue;
-    const invoiceDate = input.initialPaymentDate === "received" ? tx.createdAt : tx.invoiceDate ?? tx.createdAt;
-    if (tx.status === "DP" && tx.paymentMethod !== "TEMPO" && invoiceDate.getTime() < end) {
-      const totalCents = Math.round(money(tx.total) * 100);
-      const paidCents = Math.min(totalCents, Math.round(money(tx.amountPaid) * 100));
-      outstandingDp.push({ transactionId: tx.id, createdAt: invoiceDate, remaining: Math.max(0, totalCents - paidCents) / 100 });
-    }
+    const invoiceDate = tx.invoiceDate ?? tx.createdAt;
 
     const retained = Math.min(money(tx.total), Math.max(0, money(tx.amountPaid) - money(tx.change)));
     const debts = unique(tx.debtPaymentLogs).map(row => ({ ...row, method: row.paymentMethod }));
@@ -72,12 +76,17 @@ export function buildIncomePeriod(input: IncomePeriodInput): IncomePeriod {
       ...netInitialPayments(ledger, { total: initialLimit, amountPaid: initialLimit }).map(row => ({ ...row, kind: "payment" })),
       ...netInitialPayments(debts, { total: Math.min(debtTotal, retained), amountPaid: Math.min(debtTotal, retained) }).map(row => ({ ...row, kind: "debt" })),
     ];
+    if (tx.paymentMethod !== "TEMPO" && (tx.status === "DP" || debts.length) && invoiceDate.getTime() < end) {
+      dpLedgers.push({ transactionId: tx.id, ledger: projectReportTransactionBalance(tx) });
+    }
     for (const row of allocateIncomePaymentItems(rows, tx)) {
       const receivedAt = row.kind === "payment" && input.initialPaymentDate !== "received" ? tx.invoiceDate ?? row.createdAt : row.createdAt;
       if (receivedAt.getTime() < start || receivedAt.getTime() >= end) continue;
       contributions.push({
         id: `${tx.id}:${row.kind}:${row.id}`, date: dateKey(receivedAt), source: "transaction",
-        transactionId: tx.id, manualIncomeId: null, method: row.method, amount: row.amount,
+        transactionId: tx.id, invoiceDate: tx.invoiceDate ?? undefined,
+        salespersonName: tx.salesName || tx.salesperson?.name || "Tanpa sales",
+        manualIncomeId: null, method: row.method, amount: row.amount,
         isReceivableNota: tx.paymentMethod === "TEMPO" && row.kind === "debt",
         allocations: groupIncomeAllocations(row.allocations),
       });
@@ -167,11 +176,14 @@ export function buildIncomePeriod(input: IncomePeriodInput): IncomePeriod {
     days.push({
       date,
       total: totalCents / 100,
-      outstandingDp: outstandingDp.filter(row => row.createdAt.getTime() < at + dayMs).reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100,
+      outstandingDp: dpAt(date, at + dayMs).reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100,
       categories: [...categories].map(([category, cents]) => ({ category, amount: cents / 100 })).sort((a, b) => a.category.localeCompare(b.category)),
       subcategories: [...subcategories.values()].sort((a, b) => a.category.localeCompare(b.category) || a.subcategory.localeCompare(b.subcategory)),
       paymentMethods: [...methods].map(([method, cents]) => ({ method, amount: cents / 100 })).sort((a, b) => a.method.localeCompare(b.method)),
     });
   }
-  return { days, contributions, outstandingDp };
+  return {
+    days, contributions, outstandingDp: dpAt(input.toDate, end),
+    ...(dpLedgers.some(({ ledger }) => ledger.incomplete) ? { outstandingDpIncomplete: true } : {}),
+  };
 }

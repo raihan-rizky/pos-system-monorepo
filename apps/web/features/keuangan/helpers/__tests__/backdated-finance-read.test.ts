@@ -121,11 +121,11 @@ describe("pembacaan keuangan belanja terdahulu", () => {
     expect(summary.monthlyTotal).toBe(expected);
     // Journal expenses are represented as negative amounts.
     expect(journal.footer.totalPengeluaran).toBe(-journalExpense);
-    expect(report.summary.expenseTotal).toBe(journalExpense);
+    expect(report.summary.expenseTotal).toBe(expected);
     expect(monthly.expenses).toEqual([]);
     expect(monthly.purchaseExpenses).toEqual([expect.objectContaining({ amount: 10000000, date: "2026-11-10", purchase: expect.objectContaining({ reference: "GIRO-123", method: "GIRO" }) })]);
     expect(monthly.giroPayments).toEqual([expect.objectContaining({ amount: 2000000, date: "2026-11-02" })]);
     expect(monthly.supplierDebtBalance).toBe(4000000);
-    expect(assistant.summary.expenseTotal).toBe(journalExpense);
+    expect(assistant.summary.expenseTotal).toBe(expected);
   });
 });

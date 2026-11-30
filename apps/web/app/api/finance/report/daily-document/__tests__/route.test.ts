@@ -80,6 +80,19 @@ describe("GET /api/finance/report/daily-document", () => {
     expect(JSON.stringify(journal)).not.toMatch(/BIAYA-CONTOH|Laba Kotor/);
   });
 
+  it("shows a note instead of an expense total when recognition history is incomplete", async () => {
+    mocks.user.mockResolvedValue({ role: "OWNER", storeId: "store-example" });
+    mocks.financial.mockResolvedValueOnce({
+      dateFrom: date, dateTo: date, summary: { expenseTotal: 10000, expenseRecognitionIncomplete: true, grossProfit: 15000, revenue: 25000 },
+      categories: [], subcategories: [],
+    });
+    const response = await GET(reportRequest());
+    expect(response.status).toBe(200);
+    const { journal } = await response.json();
+    expect(journal.details.showExpenseTotals).toBe(false);
+    expect(journal.details.note).toContain("Riwayat pengeluaran belum lengkap");
+  });
+
   it("includes the full zero-valued catalog in the single-page document without loading invoice rows", async () => {
     mocks.user.mockResolvedValue({ role: "CASHIER", storeId: "store-example" });
     const response = await GET(reportRequest("date=" + date + "&layout=single"));
