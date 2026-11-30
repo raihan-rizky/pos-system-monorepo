@@ -158,14 +158,24 @@ function ReceivablePaymentForm({ entry, onSaved, onClose }: { entry: CustomerRec
   const remaining = Math.max(0, Number(entry.amount) - Number(entry.amountPaid));
   const [amount, setAmount] = useState(String(remaining));
   const [method, setMethod] = useState<ReceivablePaymentMethod>("CASH");
+  const [paidAt, setPaidAt] = useState(todayWib);
+  const debtDate = entry.debtDate.slice(0, 10);
+  const [dateError, setDateError] = useState(false);
+  const dateInput = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [amountError, setAmountError] = useState(false);
   const amountInput = useRef<HTMLInputElement>(null);
   async function submit(event: React.FormEvent) {
-    event.preventDefault(); setError(""); setAmountError(false);
+    event.preventDefault(); setError(""); setAmountError(false); setDateError(false);
     if (!isValidAmount(amount) || Number(amount) > remaining) { setAmountError(true); setError("Nominal pembayaran harus lebih dari 0, paling banyak 2 angka desimal, dan tidak melebihi sisa piutang."); amountInput.current?.focus(); return; }
-    try { await mutation.mutateAsync({ amount: Number(amount), method, ...(note.trim() ? { note: note.trim() } : {}) }); onSaved(); }
+    if (!validDate(paidAt) || paidAt < debtDate || paidAt > todayWib()) {
+      setDateError(true);
+      setError("Pilih tanggal pembayaran antara tanggal utang dan hari ini.");
+      dateInput.current?.focus();
+      return;
+    }
+    try { await mutation.mutateAsync({ amount: Number(amount), method, paidAt, ...(note.trim() ? { note: note.trim() } : {}) }); onSaved(); }
     catch (err) { setError(err instanceof Error ? err.message : "Pembayaran belum berhasil dicatat."); }
   }
   return <form onSubmit={submit} noValidate
@@ -199,6 +209,23 @@ function ReceivablePaymentForm({ entry, onSaved, onClose }: { entry: CustomerRec
           onChange={e => { setMethod(e.target.value as ReceivablePaymentMethod); setError(""); }}
           className={inputClass}>{methods.map(option => <option key={option.value}
             value={option.value}>{option.label}</option>)}</select>
+      </div>
+      <div>
+        <label htmlFor={`${id}-payment-date`} className="mb-1 block text-sm font-semibold text-slate-700">
+          Tanggal pembayaran
+        </label>
+        <input
+          ref={dateInput}
+          id={`${id}-payment-date`}
+          type="date"
+          value={paidAt}
+          min={debtDate}
+          max={todayWib()}
+          onChange={e => { setPaidAt(e.target.value); setDateError(false); setError(""); }}
+          className={inputClass}
+          aria-invalid={dateError}
+          aria-describedby={dateError ? `${id}-error` : undefined}
+        />
       </div>
       <div
         className="sm:col-span-2">

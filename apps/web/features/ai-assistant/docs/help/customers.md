@@ -42,7 +42,7 @@ Pelanggan yang memiliki riwayat piutang manual tidak dapat dihapus, termasuk yan
 1. Buka detail pelanggan yang sudah terdaftar, lalu klik **Tambah Piutang** di bagian **Piutang Manual**. Pelanggan mengikuti profil yang dibuka.
 2. Isi **Nominal piutang** lebih dari nol, **Tanggal utang** paling lambat hari ini dalam WIB, dan **Tanggal jatuh tempo** sama dengan atau setelah tanggal utang. **Catatan** bersifat opsional.
 3. Klik **Simpan Piutang**. Catatan muncul di detail pelanggan dan bagian **Piutang Manual** pada tab **Piutang**.
-4. Klik **Bayar Piutang Manual** pada catatan yang dituju. Isi **Nominal pembayaran** lebih dari nol hingga maksimal sisa piutang dan pilih satu metode: **Tunai**, **Debit**, **Kartu Kredit**, **QRIS**, atau **Transfer**. Tambahkan catatan bila perlu, lalu klik **Simpan Pembayaran**.
+4. Klik **Bayar Piutang Manual** pada catatan yang dituju. Isi **Nominal pembayaran** lebih dari nol hingga maksimal sisa piutang dan pilih satu metode: **Tunai**, **Debit**, **Kartu Kredit**, **QRIS**, atau **Transfer**. Pilih **Tanggal pembayaran** antara tanggal utang dan hari ini (WIB). Tambahkan catatan bila perlu, lalu klik **Simpan Pembayaran**. Keuangan dan Laporan Keuangan memakai tanggal pembayaran yang dipilih.
 5. Buka **Riwayat pembayaran** untuk memeriksa pembayaran sebagian maupun pelunasan. Filter **Belum lunas** menampilkan tagihan terbuka; pilih **Semua piutang** untuk melihat juga catatan yang sudah lunas.
 
 Tombol tambah, edit, hapus, import, dan bayar piutang dapat tidak muncul jika role tidak memiliki permission yang sesuai. Akses halaman dan aksi ditentukan oleh RBAC backend.

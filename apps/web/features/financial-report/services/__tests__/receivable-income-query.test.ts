@@ -31,4 +31,17 @@ describe("pemuatan pembayaran piutang manual", () => {
       { paidAt: null, createdAt: { gte: new Date("2026-11-09T17:00:00Z"), lt: new Date("2026-11-11T17:00:00Z") } },
     ] } } });
   });
+
+  it("uses the chosen month for a payment posted after midnight WIB the following month", async () => {
+    mocks.receivables.mockResolvedValue([{
+      id: "r1", amount: 25, reportCategory: "ATK", payments: [{
+        id: "p1", method: "CASH", amount: 25,
+        paidAt: new Date("2026-11-30"), createdAt: new Date("2026-11-30T17:15:00Z"),
+      }],
+    }]);
+    const november = await loadIncomePeriod("store-1", "2026-11-30", "2026-11-30");
+    const december = await loadIncomePeriod("store-1", "2026-12-01", "2026-12-01");
+    expect(november.contributions).toEqual([expect.objectContaining({ date: "2026-11-30", amount: 25, receivablePaymentId: "p1" })]);
+    expect(december.contributions).toEqual([]);
+  });
 });
