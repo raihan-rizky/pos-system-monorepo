@@ -30,6 +30,9 @@ describe('HelpContent', () => {
 
     expect(ownerText).toContain('Piutang Tempo dan Piutang Manual');
     expect(ownerText).toContain('Dashboard memakai saldo sampai hari ini');
+    expect(ownerText).toContain('Setiap KPI menampilkan komponen, total, dan dasar tanggalnya');
+    expect(ownerText).toContain('Setiap kartu KPI punya tombol Lihat rincian angka untuk membuka rincian metrik terkait');
+    expect(ownerText).toContain('mutasi stok, atau saldo sampai tanggal akhir');
     expect(ownerText).toContain('saldo awal, tagihan baru, pembayaran yang tercatat, dan saldo akhir');
     expect(ownerText).toContain('Pembayaran setelah tanggal akhir belum mengurangi saldo periode itu');
     expect(ownerText).toContain('Lihat piutang (customer.receivable:read)');

@@ -26,7 +26,11 @@ import {
 } from "@/features/financial-report/helpers/report-core";
 import { useFinancialReport } from "@/features/financial-report/hooks/useFinancialReport";
 import { KpiCard } from "@/features/financial-report/components/KpiCard";
-import { FinancialReportDetails } from "@/features/financial-report/components/FinancialReportDetails";
+import {
+  FinancialReportDetails,
+  type FinancialReportDetailFocus,
+  type FinancialReportDetailKey,
+} from "@/features/financial-report/components/FinancialReportDetails";
 import { PaymentBreakdownCard } from "@/features/financial-report/components/PaymentBreakdownCard";
 import { RankedListCard } from "@/features/financial-report/components/RankedListCard";
 import { ShiftReconciliationCard } from "@/features/financial-report/components/ShiftReconciliationCard";
@@ -137,6 +141,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   const [preset, setPreset] = React.useState<FinancialReportPreset | "custom">(
     "month",
   );
+  const [detailFocus, setDetailFocus] = React.useState<FinancialReportDetailFocus | null>(null);
+  const detailFocusSequence = React.useRef(0);
   const [dateFrom, setDateFrom] = React.useState(initialRange.dateFrom);
   const [dateTo, setDateTo] = React.useState(initialRange.dateTo);
   const linkedChartRange = analysisLocation?.kind === "chart" ? analysisLocation.range : null;
@@ -159,6 +165,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
 
   const selectPreset = React.useCallback((nextPreset: FinancialReportPreset) => {
     const range = buildFinancialReportRange(nextPreset);
+    setDetailFocus(null);
     setPreset(nextPreset);
     setDateFrom(range.dateFrom);
     setDateTo(range.dateTo);
@@ -166,6 +173,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
 
   const handleDateFromChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      setDetailFocus(null);
       setPreset("custom");
       setDateFrom(event.target.value);
     },
@@ -174,6 +182,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
 
   const handleDateToChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      setDetailFocus(null);
       setPreset("custom");
       setDateTo(event.target.value);
     },
@@ -181,6 +190,10 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   );
 
   const summary = report?.summary;
+  const showDetail = React.useCallback((key: FinancialReportDetailKey) => {
+    detailFocusSequence.current += 1;
+    setDetailFocus({ key, request: detailFocusSequence.current });
+  }, []);
   const transactionCount = summary?.transactionCount ?? 0;
   const lossStokNet = summary?.lossStokNet ?? 0;
   const lossStokUnclassifiedCount = summary?.lossStokUnclassifiedCount ?? 0;
@@ -410,6 +423,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone="brand"
             loading={isLoading}
             icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
+            detailKey="revenue"
+            onShowDetails={showDetail}
             infoText={{
               title: "Omzet",
               description:
@@ -424,6 +439,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone="success"
             loading={isLoading}
             icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+            detailKey="collected"
+            onShowDetails={showDetail}
             infoText={{
               title: "Uang Terkumpul",
               description:
@@ -438,6 +455,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone={profitIncomplete ? "warning" : "success"}
             loading={isLoading}
             icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
+            detailKey="grossProfit"
+            onShowDetails={showDetail}
             infoText={{
               title: "Laba Kotor",
               description:
@@ -452,6 +471,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone="danger"
             loading={isLoading}
             icon={<ReceiptText className="h-4 w-4" aria-hidden="true" />}
+            detailKey="expenses"
+            onShowDetails={showDetail}
             infoText={{
               title: "Pengeluaran",
               description:
@@ -466,6 +487,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone="warning"
             loading={isLoading}
             icon={<Hourglass className="h-4 w-4" aria-hidden="true" />}
+            detailKey="outstandingDp"
+            onShowDetails={showDetail}
             infoText={{
               title: "Sisa DP Belum Lunas",
               description:
@@ -481,6 +504,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
               tone="warning"
               loading={isLoading}
               icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
+              detailKey="receivables"
+              onShowDetails={showDetail}
               infoText={{
                 title: "Piutang Tempo dan Manual",
                 description:
@@ -504,6 +529,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             tone={lossTone}
             loading={isLoading}
             icon={<PackageX className="h-4 w-4" aria-hidden="true" />}
+            detailKey="lossStock"
+            onShowDetails={showDetail}
             infoText={{
               title: "Loss Stok (Net)",
               description:
@@ -514,7 +541,11 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
         </section>}
 
         {report && report.dateFrom === dateFrom && report.dateTo === dateTo && report.details && (
-          <FinancialReportDetails report={report} rangeLabel={formatRange(report.dateFrom, report.dateTo)} />
+          <FinancialReportDetails
+            report={report}
+            rangeLabel={formatRange(report.dateFrom, report.dateTo)}
+            focusRequest={detailFocus}
+          />
         )}
 
         <TrendChart trend={report?.trend} loading={isLoading} range={{ dateFrom, dateTo }}

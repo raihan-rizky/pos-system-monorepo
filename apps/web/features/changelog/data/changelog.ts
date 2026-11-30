@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "financial-report-kpi-breakdown-2026-11-30",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Rincian angka tiap KPI",
+      summary: "Tombol di kartu membuka rincian komponen, total, dan dasar tanggal.",
+    },
+    title: "Buka rincian langsung dari setiap KPI",
+    summary: "Setiap kartu membuka komponen, total, dan dasar tanggal metrik tersebut.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Buka Laporan Keuangan", detail: "Masuk ke Laporan Keuangan lalu buka Laporan Lengkap." },
+      { title: "Pilih rentang tanggal", detail: "Atur tanggal Dari dan Sampai yang ingin diperiksa dalam WIB." },
+      { title: "Pilih KPI", detail: "Tekan Lihat rincian angka pada kartu untuk membuka dan menyorot perhitungannya." },
+    ],
+  },
+  {
     id: "weekly-financial-ai-review",
     date: "2026-11-30",
     revision: 1,
