@@ -4,7 +4,7 @@ import { createReceivableSchema, receivablePaymentSchema, createReceivable, payR
 const input = { customerId: "customer-1", amount: 125000, debtDate: "2026-09-01", dueDate: "2026-10-01", clientMutationId: "9e70ff2c-9401-4edb-91a6-d0637ed226ad", reportCategory: "ATK" as const };
 const user = { id: "user-1", storeId: "store-1" };
 function fixture() {
-  const entry = { id: "debt-1", ...input, storeId: "store-1", amountPaid: 25000, note: null };
+  const entry = { id: "debt-1", ...input, debtDate: new Date(input.debtDate), storeId: "store-1", amountPaid: 25000, note: null };
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([{ id: "customer-1" }]),
     customer: { findFirst: vi.fn().mockResolvedValue({ id: "customer-1" }), update: vi.fn().mockResolvedValue({}), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
@@ -65,6 +65,48 @@ describe("manual customer receivables", () => {
     expect(tx.customer.updateMany).toHaveBeenCalledWith({ where: { id: "customer-1", storeId: "store-1", totalDebt: { gte: 50000 } }, data: { totalDebt: { decrement: 50000 } } });
     expect(tx.transaction.create).not.toHaveBeenCalled();
   });
+  it("records a chosen WIB payment date separately from the posting time", async () => {
+    const { tx } = fixture();
+    const payment = receivablePaymentSchema.parse({
+      amount: 50000, method: "TRANSFER", clientMutationId: input.clientMutationId, paidAt: "2026-10-01",
+    });
+    await payReceivable(tx as unknown as Tx, "debt-1", payment, user);
+    expect(tx.customerReceivablePayment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ paidAt: new Date("2026-10-01T00:00:00Z") }),
+    });
+    expect(tx.customerReceivablePayment.create.mock.calls[0][0].data).not.toHaveProperty("createdAt");
+  });
+
+  it("rejects a chosen payment date before the receivable without changing balances", async () => {
+    const { tx } = fixture();
+    const payment = receivablePaymentSchema.parse({
+      amount: 50000, method: "TRANSFER", clientMutationId: input.clientMutationId, paidAt: "2026-08-31",
+    });
+    await expect(payReceivable(tx as unknown as Tx, "debt-1", payment, user)).rejects.toMatchObject({ status: 422 });
+    expect(tx.customerReceivable.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("validates the chosen payment date against today's WIB boundary", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-30T17:00:00Z"));
+    const payment = { amount: 50000, method: "CASH", clientMutationId: input.clientMutationId };
+    expect(receivablePaymentSchema.safeParse({ ...payment, paidAt: "2026-10-01" }).success).toBe(true);
+    expect(receivablePaymentSchema.safeParse({ ...payment, paidAt: "2026-10-02" }).success).toBe(false);
+  });
+
+  it("rejects a replay of a payment with a different selected date", async () => {
+    const { tx } = fixture();
+    tx.customerReceivablePayment.findUnique.mockResolvedValueOnce({
+      receivableId: "debt-1", amount: 50000, method: "CASH", note: null,
+      paidAt: new Date("2026-10-01"), createdAt: new Date("2026-10-20T04:00:00Z"),
+    });
+    const payment = receivablePaymentSchema.parse({
+      amount: 50000, method: "CASH", clientMutationId: input.clientMutationId, paidAt: "2026-10-02",
+    });
+    await expect(payReceivable(tx as unknown as Tx, "debt-1", payment, user)).rejects.toMatchObject({ status: 409 });
+    expect(tx.customerReceivablePayment.create).not.toHaveBeenCalled();
+  });
+
   it("allows exact settlement and rejects overpayment", async () => {
     const { tx } = fixture();
     await payReceivable(tx as unknown as Tx, "debt-1", receivablePaymentSchema.parse({ amount: 100000, method: "CASH", clientMutationId: input.clientMutationId }), user);

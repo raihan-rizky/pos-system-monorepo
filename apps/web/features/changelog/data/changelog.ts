@@ -3,6 +3,31 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "manual-receivable-edit-and-payment-date",
+    date: "2026-12-01",
+    revision: 1,
+    highlight: {
+      title: "Pilih tanggal bayar piutang",
+      summary: "Catat pembayaran piutang manual pada tanggal uang diterima.",
+    },
+    title: "Pilih tanggal saat mencatat pembayaran piutang manual",
+    summary: "Saat mencatat cicilan atau pelunasan, pilih tanggal uang diterima. Keuangan dan Laporan Keuangan memasukkan penerimaan ke periode WIB yang dipilih.",
+    kind: "improvement",
+    impact: "major",
+    area: "Pelanggan",
+    href: "/customers",
+    visual: "financial",
+    screenshot: {
+      src: "/images/changelog/piutang-manual-tanggal-bayar-2026-12-01.png",
+      alt: "Form pembayaran piutang manual dengan kolom nominal, metode, tanggal pembayaran, dan catatan.",
+    },
+    steps: [
+      { title: "Buka Piutang Manual", detail: "Buka tab Piutang atau detail pelanggan." },
+      { title: "Pilih tanggal bayar", detail: "Klik Bayar Piutang Manual dan isi tanggal, nominal, serta metode pembayaran." },
+      { title: "Periksa penerimaan", detail: "Simpan pembayaran, lalu buka Keuangan atau Laporan Keuangan pada periode yang dipilih." },
+    ],
+  },
+  {
     id: "assistant-chat-autofit-2026-11-30",
     date: "2026-11-30",
     revision: 1,

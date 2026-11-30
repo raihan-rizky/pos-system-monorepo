@@ -6,7 +6,7 @@ import type { PaginatedCustomers } from "@/hooks/useCustomers";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useRole } from "@/components/providers/RoleProvider";
 import { MANUAL_RECEIPT_REPORT_CATEGORIES, MANUAL_RECEIPT_REPORT_LABELS } from "@/features/keuangan/helpers/manual-report-categories";
-import type { CustomerReceivable, ReceivablePaymentMethod } from "../hooks/useCustomerReceivables";
+import { refreshCustomerReceivableQueries, type CustomerReceivable, type ReceivablePaymentMethod } from "../hooks/useCustomerReceivables";
 
 const control = "mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500";
 const button = "min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50";
@@ -61,7 +61,7 @@ export function ReceivableCorrectionForm({ entry, payment, onClose, onSaved }: {
       const response = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json().catch(() => null) as { message?: string } | null;
       if (!response.ok) throw new Error(result?.message || "Perubahan belum dapat disimpan.");
-      await Promise.all(["customers", "customer-recap", "customer-receivables", "finance"].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await refreshCustomerReceivableQueries(client);
       onSaved();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Perubahan belum dapat disimpan."); }
     finally { setBusy(false); }

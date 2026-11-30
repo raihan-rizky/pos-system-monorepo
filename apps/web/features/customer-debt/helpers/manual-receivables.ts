@@ -6,8 +6,8 @@ const money = z.number().finite().positive("Nominal harus lebih dari 0.").max(99
 const date = z.iso.date("Tanggal tidak valid.");
 const note = z.string().trim().max(500, "Catatan maksimal 500 karakter.").optional();
 
-export function todayInJakarta(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export function todayInJakarta(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
 export const createReceivableSchema = z.object({
@@ -19,7 +19,10 @@ export const createReceivableSchema = z.object({
 
 export const receivablePaymentSchema = z.object({
   amount: money, method: z.enum(["CASH", "DEBIT", "CREDIT", "QRIS", "TRANSFER"]), note,
+  paidAt: date.optional(),
   clientMutationId: z.uuid("Permintaan tidak valid. Silakan muat ulang formulir."),
+}).refine(value => !value.paidAt || value.paidAt <= todayInJakarta(), {
+  path: ["paidAt"], message: "Tanggal pembayaran tidak boleh melewati hari ini.",
 });
 
 export class ReceivableError extends Error {
@@ -65,10 +68,18 @@ export async function payReceivable(tx: Tx, id: string, input: z.infer<typeof re
   const receivable = await tx.customerReceivable.findFirst({ where: { id, storeId: actor.storeId }, include: receivableInclude });
   if (!receivable) throw new ReceivableError("Piutang tidak ditemukan.", 404);
   if (receivable.customerId !== identity.customerId) throw new ReceivableError("Pelanggan piutang berubah. Muat ulang dan coba lagi.", 409);
+  const { paidAt, ...payment } = input;
   const previous = await tx.customerReceivablePayment.findUnique({ where: { clientMutationId: input.clientMutationId } });
   if (previous) {
-    if (previous.receivableId !== id || Number(previous.amount) !== input.amount || previous.method !== input.method || (previous.note ?? "") !== (input.note ?? "")) throw new ReceivableError("Permintaan sudah digunakan untuk pembayaran lain. Muat ulang formulir.", 409);
+    const dateChanged = paidAt !== undefined
+      && paidAt !== (previous.paidAt?.toISOString().slice(0, 10) ?? todayInJakarta(previous.createdAt));
+    if (previous.receivableId !== id || Number(previous.amount) !== input.amount || previous.method !== input.method || (previous.note ?? "") !== (input.note ?? "") || dateChanged) {
+      throw new ReceivableError("Permintaan sudah digunakan untuk pembayaran lain. Muat ulang formulir.", 409);
+    }
     return receivable;
+  }
+  if (paidAt && paidAt < receivable.debtDate.toISOString().slice(0, 10)) {
+    throw new ReceivableError("Tanggal pembayaran tidak boleh sebelum tanggal utang.", 422);
   }
   const remainingCents = Math.round(Number(receivable.amount) * 100) - Math.round(Number(receivable.amountPaid) * 100);
   if (Math.round(input.amount * 100) > remainingCents) throw new ReceivableError("Pembayaran melebihi sisa piutang. Muat ulang untuk melihat saldo terbaru.", 409);
@@ -79,6 +90,14 @@ export async function payReceivable(tx: Tx, id: string, input: z.infer<typeof re
   if (updated.count !== 1) throw new ReceivableError("Saldo piutang berubah. Silakan muat ulang dan coba lagi.", 409);
   const customerUpdated = await tx.customer.updateMany({ where: { id: receivable.customerId, storeId: actor.storeId, totalDebt: { gte: input.amount } }, data: { totalDebt: { decrement: input.amount } } });
   if (customerUpdated.count !== 1) throw new ReceivableError("Saldo pelanggan berubah. Silakan muat ulang dan coba lagi.", 409);
-  await tx.customerReceivablePayment.create({ data: { ...input, note: input.note || null, receivableId: id, createdById: actor.id } });
+  await tx.customerReceivablePayment.create({
+    data: {
+      ...payment,
+      ...(paidAt ? { paidAt: new Date(paidAt) } : {}),
+      note: input.note || null,
+      receivableId: id,
+      createdById: actor.id,
+    },
+  });
   return tx.customerReceivable.findFirst({ where: { id, storeId: actor.storeId }, include: receivableInclude });
 }

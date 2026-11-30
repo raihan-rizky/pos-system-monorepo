@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { notifyPermissionDenied } from "@/features/rbac/helpers/permission-denied";
 import type { ManualReceiptReportCategory } from "@/features/keuangan/helpers/manual-report-categories";
 
@@ -51,6 +51,13 @@ export function useCustomerReceivables(params: ReceivableListParams) {
   });
 }
 
+export async function refreshCustomerReceivableQueries(client: QueryClient) {
+  await Promise.all([
+    "customers", "customer-recap", "customer-receivables", "finance", "financial-report",
+    "daily-financial-report", "receipt-history", "dashboard",
+  ].map(key => client.invalidateQueries({ queryKey: [key] })));
+}
+
 function useReceivableMutation<T extends object>(getPath: (payload: T) => string) {
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
@@ -65,7 +72,7 @@ function useReceivableMutation<T extends object>(getPath: (payload: T) => string
     },
     onSuccess: async () => {
       attempt.current = null;
-      await Promise.all(["customers", "customer-recap", "customer-receivables"].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+      await refreshCustomerReceivableQueries(queryClient);
     },
   });
 }
@@ -75,5 +82,5 @@ export function useCreateCustomerReceivable() {
 }
 
 export function usePayCustomerReceivable(id: string) {
-  return useReceivableMutation<{ amount: number; method: ReceivablePaymentMethod; note?: string }>(() => `/api/customer-receivables/${id}/payments`);
+  return useReceivableMutation<{ amount: number; method: ReceivablePaymentMethod; paidAt: string; note?: string }>(() => `/api/customer-receivables/${id}/payments`);
 }

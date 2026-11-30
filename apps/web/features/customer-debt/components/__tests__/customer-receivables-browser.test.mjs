@@ -20,7 +20,12 @@ const bundle = await build({ stdin: { contents: `
   const root=createRoot(document.getElementById('root'));
   window.renderSection=(props={customerId:'customer-1',customerName:'Pelanggan Contoh',canAdd:true,canPay:true,canEdit:true,canEditPayment:true})=>root.render(
     <QueryClientProvider client={client}><CustomerReceivablesSection key={JSON.stringify(props)} {...props}/></QueryClientProvider>);
-  window.renderSection();`, resolveDir:web, loader:'tsx' }, bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',alias:{'@':web},define:{'process.env.NODE_ENV':'"production"'} });
+  window.renderSection();`, resolveDir:web, loader:'tsx' }, bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',alias:{'@':web},define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'customer-reader-fixture',setup(builder){
+  builder.onResolve({filter:/^@\/components\/providers\/RoleProvider$/},()=>({path:'role',namespace:'receivable-fixture'}));
+  builder.onLoad({filter:/.*/,namespace:'receivable-fixture'},()=>({loader:'js',contents:
+    'export function useRole(){return {userId:"user-1",storeId:"store-1",authorizationFingerprint:"fixture",canPerform:(resource,action)=>resource==="customer"&&action==="read"}}',
+  }));
+}}] });
 const modalBundle = await build({ stdin: { contents: `
   import React from 'react'; import {createRoot} from 'react-dom/client';
   import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
@@ -57,7 +62,7 @@ try {
     }
     if(failSave)return route.fulfill({status:500,json:{message:'Koneksi terputus. Coba lagi.'}});
     if(failPayment && url.pathname.endsWith('/payments'))return route.fulfill({status:409,json:{message:'Sisa piutang berubah. Periksa nominal pembayaran lalu coba lagi.'}});
-    if(url.pathname.endsWith('/payments')){entries=entries.map(e=>({...e,amountPaid:String(Number(e.amountPaid)+payload.amount),payments:[...e.payments,{id:`p${requests.length}`,...payload,createdAt:'2026-10-20T01:00:00Z'}]}));if(entries.every(e=>Number(e.amountPaid)>=Number(e.amount)))totalPages=1;return route.fulfill({json:entries[0]});}
+    if(url.pathname.endsWith('/payments')){entries=entries.map(e=>({...e,amountPaid:String(Number(e.amountPaid)+payload.amount),payments:[...e.payments,{id:`p${requests.length}`,...payload,paidAt:payload.paidAt??null,createdAt:'2026-10-20T01:00:00Z'}]}));if(entries.every(e=>Number(e.amountPaid)>=Number(e.amount)))totalPages=1;return route.fulfill({json:entries[0]});}
     entries=[{id:'manual-1',customerId:'customer-1',customer:{id:'customer-1',name:'Pelanggan Contoh'},amount:String(payload.amount),amountPaid:'0',debtDate:payload.debtDate,dueDate:payload.dueDate,reportCategory:payload.reportCategory,note:payload.note,payments:[],createdAt:'2026-10-20T00:00:00Z',updatedAt:'2026-10-20T00:00:00.000Z'}];return route.fulfill({status:201,json:entries[0]});
   });
   await page.goto('http://localhost:3004/__receivables');await page.addStyleTag({content:css.css});await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -157,9 +162,15 @@ try {
   await page.getByRole('button',{name:'Bayar Piutang Manual',exact:true}).focus();await page.keyboard.press('Enter');
   assert.equal(await page.getByLabel('Nominal pembayaran').evaluate(el=>el===document.activeElement),true,'keyboard payment opening focuses amount');
   await page.getByLabel('Nominal pembayaran').fill('150000');await page.getByRole('button',{name:'Simpan Pembayaran',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(requests.length,3,'overpayment rejected before sending');
+  const paymentDate=page.getByLabel('Tanggal pembayaran',{exact:true});
+  assert.equal(await paymentDate.inputValue(),today);
+  assert.equal(await paymentDate.getAttribute('min'),'2026-10-01');
+  assert.equal(await paymentDate.getAttribute('max'),today);
+  await paymentDate.fill('2026-10-18');
   const paymentNote=page.getByLabel('Catatan pembayaran (opsional)');
   assert.equal(await paymentNote.getAttribute('maxlength'),'500');await paymentNote.fill('Cicilan dari pelanggan');
   await page.getByLabel('Nominal pembayaran').fill('25000');await page.getByLabel('Metode pembayaran').selectOption('TRANSFER');
+  await page.locator('article form').screenshot({path:path.join(artifacts,'piutang-manual-tanggal-bayar.png')});
   const submitPayment=page.getByRole('button',{name:'Simpan Pembayaran',exact:true});
   const paymentError=page.getByText('Sisa piutang berubah. Periksa nominal pembayaran lalu coba lagi.',{exact:true});
   failPayment=true;await submitPayment.click();await paymentError.waitFor();
@@ -174,10 +185,15 @@ try {
   const successfulPaymentKey=requests.at(-1).payload.clientMutationId;
   failPayment=false;await submitPayment.click();
   await page.getByText(/Pembayaran berhasil dicatat/).waitFor();assert.equal(requests.at(-1).url,'/api/customer-receivables/manual-1/payments');assert.equal(requests.at(-1).payload.amount,25000);assert.equal(requests.at(-1).payload.method,'TRANSFER');
+  assert.equal(requests.at(-1).payload.paidAt,'2026-10-18');
+  for (const key of ['finance','financial-report','daily-financial-report','receipt-history']) {
+    assert.ok((await page.evaluate(()=>window.invalidated)).some(q=>q[0]===key),key+' is invalidated');
+  }
   assert.equal(requests.at(-1).payload.clientMutationId,successfulPaymentKey,'successful retry uses UUID of the most recent matching failed attempt');
   assert.equal(requests.at(-1).payload.note,'Cicilan dari pelanggan');
   console.log('PASS payment409 error preserves fields, repeated retry UUID, edited payload UUID, retry success, payment note limit and keyboard focus.');
-  await page.getByText('Riwayat pembayaran').click();await page.getByText(/Transfer/).waitFor();
+  await page.getByText('Riwayat pembayaran').click();await page.getByText('Transfer \u00b7 18 Okt 2026',{exact:true}).waitFor();
+  await page.evaluate(()=>{window.invalidated.length=0;});
   await page.getByRole('button',{name:'Ubah piutang',exact:true}).click();
   entries[0].updatedAt='2026-10-20T00:00:01.000Z';
   await page.evaluate(()=>window.refetchReceivables());
@@ -186,6 +202,7 @@ try {
   await page.getByLabel('Nominal piutang',{exact:true}).fill('125000.25');
   await page.getByRole('button',{name:'Simpan perubahan piutang'}).click();
   await page.getByText('Piutang berhasil diubah.').waitFor();
+  assert.ok((await page.evaluate(()=>window.invalidated)).some(q=>q[0]==='daily-financial-report'));
   assert.equal(requests.at(-1).payload.reportCategory,'ATK');
   assert.equal(requests.at(-1).payload.customerId,'customer-2');
   assert.equal(requests.at(-1).payload.expectedUpdatedAt,'2026-10-20T00:00:00.000Z','a refreshed record must not change the draft version');
