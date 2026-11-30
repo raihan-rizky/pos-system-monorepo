@@ -4,7 +4,7 @@ import { loadReportExpenses } from "./report-expenses";
 import { loadIncomePeriod } from "./daily-income";
 import { buildFinancialReport } from "../helpers/report-core";
 import { buildReportPeriodBalances, type ReportPeriodBalance } from "../helpers/report-period-balances";
-import type { ReportEvidenceSink } from "../helpers/report-evidence";
+import { financialReportReceiptType, type ReportEvidenceSink } from "../helpers/report-evidence";
 
 function addOneJakartaDay(dateKey: string) {
   const date = new Date(`${dateKey}T00:00:00+07:00`);
@@ -68,6 +68,8 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
       select: {
         id: true,
         invoiceNumber: true,
+        customerId: true,
+        salespersonId: true,
         transactionCategory: true,
         printingSubcategory: true,
         printingReceipt: { select: { subcategory: true } },
@@ -156,6 +158,8 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
       },
       select: {
         id: true, invoiceNumber: true, invoiceDate: true, createdAt: true, status: true, paymentMethod: true,
+        transactionCategory: true, printingSubcategory: true,
+        printingReceipt: { select: { subcategory: true } },
         total: true, amountPaid: true, change: true, offlineSyncMetadata: true,
         payments: { select: { method: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
         debtPaymentLogs: { where: { storeId }, select: { paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
@@ -174,6 +178,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         if (balance?.closing) onEvidence("receivable", {
           id: invoice.id, invoiceId: invoice.id, label: invoice.invoiceNumber || "Nota tempo",
           date: jakartaDate.format(invoice.invoiceDate), amount: balance.closing,
+          receiptType: financialReportReceiptType(invoice),
         });
       }
       for (const receivable of balanceManualReceivables ?? []) {

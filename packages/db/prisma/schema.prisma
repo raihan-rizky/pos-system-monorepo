@@ -1994,10 +1994,22 @@ model FinancialAiAnalysis {
   claimUntil  DateTime?
   store       Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   reads       FinancialAiAnalysisRead[]
+  revisions   FinancialAiAnalysisRevision[]
 
   @@unique([storeId, kind, dateFrom, dateTo], map: "financial_ai_analysis_scope_key")
   @@index([storeId, kind, dateTo], map: "financial_ai_analysis_recent_idx")
   @@map("pos_financial_ai_analyses")
+}
+
+model FinancialAiAnalysisRevision {
+  id          String              @id
+  analysisId  String
+  generatedAt DateTime
+  result      Json
+  analysis    FinancialAiAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, generatedAt], map: "financial_ai_revision_time_key")
+  @@map("pos_financial_ai_analysis_revisions")
 }
 
 model FinancialAiAnalysisRead {

@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "financial-monthly-customer-sales-snapshots",
+    date: "2026-12-01",
+    revision: 1,
+    highlight: {
+      title: "Analisis Pelanggan dan Sales",
+      summary: "Lihat temuan Pelanggan dan Sales, serta cek perubahan sumber angka.",
+    },
+    title: "Analisis Bulanan Pelanggan dan Sales",
+    summary: "Baca dua temuan di setiap area, termasuk Pelanggan dan Sales. Buka struk dari sumber angka dan bandingkan data terkini dengan analisis tersimpan.",
+    kind: "improvement",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report?analysis=monthly",
+    visual: "financial",
+    steps: [
+      { title: "Buka analisis", detail: "Pilih Analisis Keuangan Bulan Ini di Laporan Keuangan." },
+      { title: "Telusuri temuan", detail: "Klik angka untuk melihat sumber, lalu klik nomor nota untuk membuka struk." },
+      { title: "Bandingkan sumber", detail: "Saat Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan angka." },
+    ],
+  },
+  {
     id: "manual-receivable-edit-and-payment-date",
     date: "2026-12-01",
     revision: 1,

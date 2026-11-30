@@ -7,7 +7,7 @@ import type { ReportPeriodBalance } from "../helpers/report-period-balances";
 export const FINANCIAL_REPORT_DETAIL_IDS = {
   revenue: "financial-report-detail-revenue",
   collected: "financial-report-detail-collected",
-  grossProfit: "financial-report-detail-gross-profit",
+  customers: "financial-report-detail-customers",
   expenses: "financial-report-detail-expenses",
   lossStock: "financial-report-detail-loss-stock",
   outstandingDp: "financial-report-detail-outstanding-dp",
@@ -21,7 +21,10 @@ export type FinancialReportDetailFocus = {
 };
 
 type DetailTone = "brand" | "success" | "warning" | "danger" | "accent" | "neutral";
-type DetailRow = { label: string; value: number; note?: string; kind?: "total" };
+type DetailRow = { label: string; value?: number; displayValue?: string; note?: string; kind?: "total" };
+
+const COUNT_FORMATTER = new Intl.NumberFormat("id-ID");
+const PERCENT_FORMATTER = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
 
 const stockReasons = {
   WASTE: "Barang rusak atau terbuang",
@@ -170,7 +173,7 @@ function DetailGroup({
                   {row.note && <span className="mt-0.5 block text-xs font-normal leading-relaxed text-surface-500">{row.note}</span>}
                 </dt>
                 <dd className={`shrink-0 text-right tabular-nums ${row.kind === "total" ? `font-bold ${style.totalValue}` : "font-semibold text-surface-900"}`}>
-                  {formatRupiahPrecise(row.value)}
+                  {row.displayValue ?? formatRupiahPrecise(row.value ?? 0)}
                 </dd>
               </div>
             ))}
@@ -236,10 +239,10 @@ const dateFlowSteps = [
     targets: [{ key: "collected", label: "Terkumpul" }],
   },
   {
-    title: "Tanggal nota & mutasi stok",
-    description: "Laba Kotor ATK memakai HPP tercatat pada nota penjualan ATK.",
-    tone: "success" as const,
-    targets: [{ key: "grossProfit", label: "Laba Kotor ATK" }],
+    title: "Tanggal nota",
+    description: "Pelanggan dihitung dari ID pelanggan pada nota selesai atau DP.",
+    tone: "brand" as const,
+    targets: [{ key: "customers", label: "Pelanggan Bertransaksi" }],
   },
   {
     title: "Tanggal pengeluaran & pembayaran pemasok",
@@ -373,13 +376,12 @@ export function FinancialReportDetails({ report, rangeLabel, focusRequest }: {
             { label: "Total terkumpul", value: summary.collected, kind: "total" as const },
           ]} note="Pembayaran awal mengikuti tanggal nota. Pelunasan dan pengembalian dana pemasok mengikuti tanggal pencatatan." />
 
-          <DetailGroup title="Laba Kotor ATK" detailKey="grossProfit" active={activeDetailKey === "grossProfit"} tone="success" basis="Tanggal nota" rows={[
-            { label: "Penjualan ATK dengan HPP tercatat", value: profit.salesWithCost },
-            { label: "Dikurangi HPP ATK", value: profit.recordedCost },
-            { label: "Laba dari data yang tersedia", value: summary.grossProfit, kind: "total" },
-            { label: "Penjualan ATK tanpa HPP atau rincian item", value: profit.salesWithoutCost,
-              note: `${summary.missingCostLineCount} baris tanpa HPP · ${profit.missingItemDetailsCount} nota tanpa rincian` },
-          ]} note="Omzet mencakup semua kategori dan pemasukan manual. Loss Stok bisa diperiksa di bagian terpisah." />
+          <DetailGroup title="Pelanggan Bertransaksi" detailKey="customers" active={activeDetailKey === "customers"} tone="brand" basis="Tanggal nota" rows={[
+            { label: "Pelanggan unik", displayValue: COUNT_FORMATTER.format(summary.transactingCustomerCount) },
+            { label: "Pelanggan dengan pembelian berulang", displayValue: COUNT_FORMATTER.format(summary.repeatCustomerCount) },
+            { label: "Porsi pelanggan berulang", displayValue: summary.repeatCustomerRate == null ? "Belum tersedia" : PERCENT_FORMATTER.format(summary.repeatCustomerRate) },
+            { label: "Nota dengan pelanggan terdaftar", displayValue: summary.customerCoverageRate == null ? "Belum tersedia" : PERCENT_FORMATTER.format(summary.customerCoverageRate) },
+          ]} note="Nota tanpa identitas pelanggan tetap masuk total transaksi. Nota void tidak dihitung." />
 
           <DetailGroup title="Pengeluaran" detailKey="expenses" active={activeDetailKey === "expenses"} tone="danger" basis="Tanggal pencatatan Keuangan" rows={[
             ...details.expenseCategories.map(row => ({

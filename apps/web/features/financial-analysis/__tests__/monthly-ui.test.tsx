@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MonthlyReviewPanel } from "../components/MonthlyFinancialReview";
-import { MONTHLY_AREAS, type MonthlyReview } from "../monthly-contracts";
+import { CURRENT_MONTHLY_AREAS, MONTHLY_AREAS, type CurrentMonthlyFindings, type MonthlyFindings, type MonthlyReview } from "../monthly-contracts";
 import type { useMonthlyFinancialAnalysis } from "../use-monthly-financial-analysis";
 
 const review: MonthlyReview = {
@@ -15,12 +15,13 @@ const review: MonthlyReview = {
   partialProfit: true,
   findings: {
     conclusion: { status: "attention", text: "Cek HPP dari laba kotor parsial {{grossProfit}}." },
-    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "limited", points: ["Temuan pertama.", "Temuan kedua."] }])) as MonthlyReview["findings"]["areas"],
+    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "limited", points: ["Temuan pertama.", "Temuan kedua."] }])) as MonthlyFindings["areas"],
     advice: ["Cek data HPP untuk {{grossProfit}}."],
   },
 };
 const query: ReturnType<typeof useMonthlyFinancialAnalysis> = {
   scope: ["store", "owner", "OWNER", "rbac"],
+  changes: undefined,
   allowed: true, canGenerate: true, review, unread: false, loading: false, failed: false, generating: false,
   generationFailed: false, generationStatus: null, retry: vi.fn(), generate: vi.fn(), markRead: vi.fn(),
 };
@@ -48,5 +49,29 @@ describe("monthly financial analysis presentation", () => {
     const html = renderToStaticMarkup(<MonthlyReviewPanel query={{ ...query, canGenerate: false, generationFailed: true }} />);
     expect(html).toContain("Hasil terakhir tetap bisa dibuka");
     expect(html).not.toContain("Analisis AI Keseluruhan");
+  });
+
+  it("renders two findings and both badges in each of the six current areas", () => {
+    const current: MonthlyReview = {
+      id: review.id, revisionId: "revision", dateFrom: review.dateFrom, dateTo: review.dateTo, generatedAt: review.generatedAt,
+      version: 2, points: review.points,
+      metrics: { netCash: { label: "Arus kas bersih", value: -2_000_000, unit: "IDR" } },
+      findings: {
+        conclusion: { status: "attention", text: "Arus kas bulan ini {{netCash}}." },
+        areas: Object.fromEntries(CURRENT_MONTHLY_AREAS.map(area => [area, { status: "limited", points: ["Temuan pertama.", "Temuan kedua."] }])) as CurrentMonthlyFindings["areas"],
+        advice: [{ action: "Perketat pengeluaran", metric: "netCash", purpose: "menjaga saldo kas", icon: "wallet", priority: "high" }],
+      },
+    };
+    const html = renderToStaticMarkup(<MonthlyReviewPanel query={{ ...query, review: current }} />);
+    for (const area of CURRENT_MONTHLY_AREAS) expect(html).toContain(`data-area="${area}"`);
+    expect(html).not.toContain('data-area="profitability"');
+    expect(html.match(/<li>Temuan pertama/g)).toHaveLength(6);
+    expect(html.match(/<li>Temuan kedua/g)).toHaveLength(6);
+    expect(html.match(/Data terbatas/gi)).toHaveLength(6);
+    expect(html).toContain("Nota dengan Pelanggan Terdaftar");
+    expect(html).toContain("Nota Penjualan &amp; Sales Tercatat");
+    expect(html).toContain("<strong>Perketat pengeluaran</strong>");
+    expect(html).toContain('data-priority="high"');
+    expect(html).toContain('data-money-tone="negative"');
   });
 });

@@ -2,13 +2,13 @@ import { db } from "@pos/db";
 import { loadFinancialReport } from "@/features/financial-report/services/financial-report";
 import { loadIncomePeriod } from "@/features/financial-report/services/daily-income";
 import { getMonthlyFinancialReport } from "@/features/financial-report/services/monthly-report";
-import type { ReportEvidenceKind, ReportEvidenceRow } from "@/features/financial-report/helpers/report-evidence";
+import { financialReportReceiptType, type ReportEvidenceKind, type ReportEvidenceRow } from "@/features/financial-report/helpers/report-evidence";
 import type { ReportPeriodBalance } from "@/features/financial-report/helpers/report-period-balances";
 import { loadRecognizedExpenses } from "@/features/keuangan/services/recognized-finance";
 import type { FinancialDateRange, FinancialWeekPoint } from "../contracts";
 import {
-  getMonthlyAnalysisRanges, type MonthlyMetricKey, type MonthlyMetrics,
-  type MonthlySource, type MonthlySourceGroup, type MonthlySourceRow, type MonthlySources, type MonthlyUnit,
+  getMonthlyAnalysisRanges, CURRENT_MONTHLY_AREAS, CURRENT_MONTHLY_AREA_METRICS, type MonthlyMetricKey, type MonthlyMetrics,
+  type MonthlySource, type MonthlySourceGroup, type MonthlySourceKind, type MonthlySourceRow, type MonthlySources, type MonthlyUnit,
 } from "../monthly-contracts";
 
 type Ranges = ReturnType<typeof getMonthlyAnalysisRanges>;
@@ -29,11 +29,11 @@ function checkpoints(range: FinancialDateRange) {
   }));
 }
 
-function sourceRow(row: ReportEvidenceRow, value = row.amount, invoice = false): MonthlySourceRow {
+function sourceRow(row: ReportEvidenceRow, value = row.amount, invoice = false, manualKind: MonthlySourceKind = "MANUAL"): MonthlySourceRow {
   return {
     id: row.id, date: row.date, label: row.label, value,
     ...(invoice || row.invoiceId ? { invoiceId: row.invoiceId ?? row.id } : {}),
-    ...(row.lines ? { lines: row.lines } : {}),
+    kind: row.receiptType ?? (invoice || row.invoiceId ? "UNKNOWN" : manualKind),
   };
 }
 
@@ -56,7 +56,7 @@ async function reportWithSources(storeId: string, range: FinancialDateRange, bal
 
 function salesGroups(rows: AuditRows, range: FinancialDateRange, label?: string) {
   const invoices = rows.invoice.map(row => sourceRow(row, row.amount, true));
-  const manual = rows.manualIncome.map(row => sourceRow(row));
+  const manual = rows.manualIncome.map(row => sourceRow(row, row.amount, false, "MANUAL_INCOME"));
   return label
     ? [group(label, [...invoices, ...manual], range)]
     : [group("Nota penjualan", invoices, range), group("Pemasukan manual", manual, range)];
@@ -81,15 +81,15 @@ function largestMovement(
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.category.localeCompare(b.category, "id"))[0];
 }
 
-function knownProfit(row: ReportEvidenceRow) {
-  const costed = row.profitLines?.filter(line => line.cost !== null) ?? [];
-  return costed.length ? total(costed.map(line => round(line.revenue - (line.cost ?? 0)))) : null;
-}
-
-function uncostedSales(row: ReportEvidenceRow) {
-  if (row.missingDetails) return row.amount;
-  const lines = row.profitLines?.filter(line => line.cost === null) ?? [];
-  return lines.length ? total(lines.map(line => line.revenue)) : null;
+function countCustomers(invoices: ReportEvidenceRow[]) {
+  const byCustomer = new Map<string, Set<string>>();
+  for (const row of invoices) {
+    if (!row.customerId) continue;
+    const ids = byCustomer.get(row.customerId) ?? new Set<string>();
+    ids.add(row.id);
+    byCustomer.set(row.customerId, ids);
+  }
+  return byCustomer;
 }
 
 async function cashSources(storeId: string, range: FinancialDateRange, now: Date) {
@@ -106,19 +106,30 @@ async function cashSources(storeId: string, range: FinancialDateRange, now: Date
     if (pending) pending.value = round(pending.value + row.amount);
     else received.set(id, {
       id, label, date: row.date, value: row.amount,
+      kind: row.transactionId ? "UNKNOWN" : row.source === "manual" ? "MANUAL_INCOME" : "MANUAL_RECEIVABLE",
       ...(row.transactionId && { invoiceId: row.transactionId }),
     });
   }
 
-  const paidRows = actualCash?.sources ?? [];
-  const invoiceIds = [...new Set([...received.values(), ...paidRows].flatMap(row => row.invoiceId ? [row.invoiceId] : []))];
-  if (invoiceIds.length) {
+  const paidRows: Array<MonthlySourceRow & { value: number }> = (actualCash?.sources ?? []).map(row => {
+    if (row.label !== "Transfer pembelian manual") return { ...row };
+    const { invoiceId: _invoiceId, ...transfer } = row;
+    return { ...transfer, kind: "MANUAL_TRANSFER" };
+  });
+  const linkedRows = [...received.values(), ...paidRows].filter(row => row.invoiceId);
+  const invoiceIds = [...new Set(linkedRows.map(row => row.invoiceId!))];
+  const byId = new Map<string, { number: string | null; kind: MonthlySourceKind }>();
+  for (let offset = 0; offset < invoiceIds.length; offset += 500) {
     const invoices = await db.transaction.findMany({
-      where: { storeId, id: { in: invoiceIds } }, select: { id: true, invoiceNumber: true },
+      where: { storeId, id: { in: invoiceIds.slice(offset, offset + 500) } },
+      select: { id: true, invoiceNumber: true, transactionCategory: true, printingSubcategory: true, printingReceipt: { select: { subcategory: true } } },
     });
-    const byId = new Map(invoices.map(row => [row.id, row.invoiceNumber]));
-    for (const row of received.values()) if (row.invoiceId) row.label = byId.get(row.invoiceId) ?? "Nota tanpa nomor";
-    for (const row of paidRows) if (row.invoiceId) row.label = byId.get(row.invoiceId) ?? row.label;
+    for (const invoice of invoices) byId.set(invoice.id, { number: invoice.invoiceNumber, kind: financialReportReceiptType(invoice) });
+  }
+  for (const row of linkedRows) {
+    const invoice = byId.get(row.invoiceId!);
+    row.label = invoice?.number ?? row.label;
+    row.kind = invoice?.kind ?? "UNKNOWN";
   }
   const refunds = (actualCash?.refunds ?? []).map(({ date, total: value }) => ({
     id: `refund:${date}`, date, value, label: "Pengembalian dana pemasok",
@@ -157,34 +168,71 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
     sources[key] = { groups, breakdown, notes };
   }
 
-  const knownRows = rows.invoice.flatMap(row => {
-    const value = knownProfit(row);
-    return value === null ? [] : [sourceRow({ ...row, lines: row.profitLines?.filter(line => line.cost !== null) }, value, true)];
-  });
-  const missingRows = rows.invoice.flatMap(row => {
-    const value = uncostedSales(row);
-    return value === null ? [] : [sourceRow({ ...row, lines: row.profitLines?.filter(line => line.cost === null) }, value, true)];
-  }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   if (total([...rows.invoice, ...rows.manualIncome].map(row => row.amount ?? 0)) !== summary.revenue
-    || rowTotal(knownRows) !== summary.grossProfit
-    || rowTotal(missingRows) !== details.profit.salesWithoutCost
     || total(rows.expense.map(row => row.amount ?? 0)) !== summary.expenseTotal) {
     throw new Error("Sumber angka belum cocok dengan ringkasan laporan.");
   }
-  const profitPartial = Boolean(summary.missingCostLineCount || details.profit.missingItemDetailsCount);
-  const profitNotes: string[] = [];
-  if (summary.missingCostLineCount || details.profit.missingItemDetailsCount) profitNotes.push("Penjualan ATK tanpa HPP atau rincian item belum masuk hitungan laba.");
-  profitNotes.push("Laba Kotor ATK memakai penjualan ATK dengan HPP tercatat.");
-  const profitLabel = profitPartial ? "Laba Kotor ATK (parsial)" : "Laba Kotor ATK";
-  add("grossProfit", profitLabel, knownRows.length ? summary.grossProfit : null,
-    [group("Nota ATK dengan HPP", knownRows), group("Penjualan ATK tanpa HPP", missingRows)],
-    [
-      { label: "Penjualan ATK dengan HPP", value: details.profit.salesWithCost },
-      { label: "Dikurangi HPP tercatat", value: details.profit.recordedCost },
-      { label: "Penjualan ATK tanpa HPP", value: details.profit.salesWithoutCost },
-      { label: profitLabel, value: summary.grossProfit },
-    ], profitNotes);
-  if (knownRows.length || missingRows.length) add("missingCostSales", "Penjualan ATK tanpa HPP", details.profit.salesWithoutCost, [group("Nota yang perlu diperiksa", missingRows)]);
+
+  const customerInvoices = rows.invoice.filter(row => row.customerId);
+  const customers = countCustomers(customerInvoices);
+  const repeats = new Set([...customers].filter(([, ids]) => ids.size > 1).map(([id]) => id));
+  const customerGroups = [group("Nota terkait pelanggan", customerInvoices.map(row => sourceRow(row, row.amount, true)))];
+  if (rows.invoice.length) add("customerCount", "Pelanggan bertransaksi", customers.size, customerGroups, [
+    { label: "Pelanggan unik", value: customers.size, unit: "count" },
+    { label: "Nota dengan pelanggan terdaftar", value: customerInvoices.length, unit: "count" },
+    { label: "Nota tanpa pelanggan terdaftar", value: rows.invoice.length - customerInvoices.length, unit: "count" },
+  ], ["Satu pelanggan dihitung sekali meskipun punya beberapa nota."], "count");
+  if (customers.size) add("repeatCustomerRate", "Pelanggan belanja berulang", round(repeats.size / customers.size * 100),
+    [group("Nota pelanggan yang belanja kembali", customerInvoices.filter(row => repeats.has(row.customerId!)).map(row => sourceRow(row, row.amount, true)))], [
+      { label: "Pelanggan dengan beberapa nota", value: repeats.size, unit: "count" },
+      { label: "Semua pelanggan bertransaksi", value: customers.size, unit: "count" },
+    ], ["Pelanggan berulang memiliki minimal dua nota berbeda dalam periode yang sama."], "percent");
+  const previousCustomers = countCustomers(previousSales.rows.invoice);
+  if (previousCustomers.size) {
+    const currentComparable = through(customerInvoices, comparison.current.dateTo);
+    const count = countCustomers(currentComparable).size;
+    add("customerChange", "Perubahan jumlah pelanggan", round((count - previousCustomers.size) / previousCustomers.size * 100), [
+      group("Periode bulan ini", currentComparable.map(row => sourceRow(row, row.amount, true)), comparison.current),
+      group("Periode setara bulan lalu", previousSales.rows.invoice.filter(row => row.customerId).map(row => sourceRow(row, row.amount, true)), comparison.previous),
+    ], [
+      { label: "Pelanggan periode berjalan", value: count, unit: "count" },
+      { label: "Pelanggan periode pembanding", value: previousCustomers.size, unit: "count" },
+    ], [], "percent");
+  }
+
+  const assignments = new Map<string, ReportEvidenceRow[]>();
+  const unassigned: ReportEvidenceRow[] = [];
+  for (const row of rows.invoice) {
+    const key = row.salespersonId || row.salespersonName?.trim().toLocaleLowerCase("id");
+    if (!key) {
+      unassigned.push(row);
+      continue;
+    }
+    const list = assignments.get(key) ?? [];
+    list.push(row);
+    assignments.set(key, list);
+  }
+  const assigned = [...assignments.values()].flat();
+  if (rows.invoice.length) add("salesAssignedRate", "Nota dengan Sales", round(assigned.length / rows.invoice.length * 100), [
+    group("Nota dengan Sales", assigned.map(row => sourceRow(row, row.amount, true))),
+    group("Nota tanpa Sales", unassigned.map(row => sourceRow(row, row.amount, true))),
+  ], [
+    { label: "Nota dengan Sales", value: assigned.length, unit: "count" },
+    { label: "Semua nota penjualan", value: rows.invoice.length, unit: "count" },
+  ], [], "percent");
+  const topSales = [...assignments].map(([key, invoices]) => ({
+    key, invoices, revenue: total(invoices.map(row => row.amount ?? 0)),
+  })).sort((a, b) => b.revenue - a.revenue || a.key.localeCompare(b.key))[0];
+  if (topSales && details.sales.invoiceNet > 0 && topSales.revenue > 0) {
+    const groups = [group("Nota Sales teratas", topSales.invoices.map(row => sourceRow(row, row.amount, true)))];
+    const breakdown = [
+      { label: "Omzet Sales teratas", value: topSales.revenue, unit: "IDR" as const },
+      { label: "Omzet semua nota", value: details.sales.invoiceNet, unit: "IDR" as const },
+    ];
+    add("topSalesRevenue", "Omzet Sales teratas", topSales.revenue, groups, breakdown);
+    add("topSalesShare", "Kontribusi Sales teratas", round(topSales.revenue / details.sales.invoiceNet * 100), groups, breakdown, [], "percent");
+  }
+
   if (rows.invoice.length || rows.manualIncome.length) {
     const allSales = salesGroups(rows, current);
     add("revenue", "Omzet bulan ini", summary.revenue, allSales, [
@@ -193,7 +241,7 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
       { label: "Omzet", value: summary.revenue },
     ]);
     add("transactionCount", "Jumlah nota", summary.transactionCount,
-      [group("Nota penjualan", rows.invoice.map(row => ({ id: row.id, invoiceId: row.id, date: row.date, label: row.label, value: 1 })))], [], [], "count");
+      [group("Nota penjualan", rows.invoice.map(row => sourceRow(row, 1, true)))], [], [], "count");
     add("manualIncome", "Pemasukan manual", details.sales.manual, [allSales[1]]);
   }
 
@@ -214,11 +262,14 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
     ], ["Perbandingan menggunakan jumlah hari kalender yang sama."], "percent");
   }
 
+  const buildCategoryRows = (sales: AuditRows, category: string) => sales.invoice.flatMap(row => {
+    const allocations = row.salesAllocations?.filter(item => item.category === category) ?? [];
+    return allocations.length ? [sourceRow({ ...row, lines: undefined }, total(allocations.map(item => item.amount)), true)] : [];
+  });
+  const topCategory = largestMovement(rows.invoice.flatMap(row => row.salesAllocations ?? []), []);
+  if (topCategory) add("topCategoryRevenue", "Omzet nota · " + topCategory.category, topCategory.current,
+    [group("Nota kategori terbesar", buildCategoryRows(rows, topCategory.category), current)]);
   if (earlier > 0) {
-    const buildCategoryRows = (sales: AuditRows, category: string) => sales.invoice.flatMap(row => {
-      const allocations = row.salesAllocations?.filter(item => item.category === category) ?? [];
-      return allocations.length ? [sourceRow({ ...row, lines: undefined }, total(allocations.map(item => item.amount)), true)] : [];
-    });
     const movement = largestMovement(
       comparedRows.invoice.flatMap(row => row.salesAllocations ?? []),
       previousSales.rows.invoice.flatMap(row => row.salesAllocations ?? []),
@@ -276,8 +327,8 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
   const cashIn = total(cash.incoming.map(row => row.value));
   const cashOut = total(cash.outgoing.map(row => row.value));
   const incompleteCash = cash.incomplete || cash.unconfirmedDates.length > 0;
-  const cashInGroup = group("Penerimaan dan pengembalian dana", cash.incoming);
-  const cashOutGroup = group("Pembayaran kas terkonfirmasi", cash.outgoing);
+  const cashInGroup: MonthlySourceGroup = { ...group("Penerimaan dan pengembalian dana", cash.incoming), moneyTone: "positive" };
+  const cashOutGroup: MonthlySourceGroup = { ...group("Pembayaran kas terkonfirmasi", cash.outgoing), moneyTone: "negative" };
   if (cash.incoming.length || cash.outgoing.length) {
     add("cashIn", "Kas masuk", cashIn, [cashInGroup]);
     add("cashOut", "Kas keluar", incompleteCash ? null : cashOut, [cashOutGroup]);
@@ -289,7 +340,7 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
 
   const receivables = details.receivables;
   if (receivables?.incompleteCount === 0 && (receivables.closing || receivables.originated || receivables.paid)) {
-    const closingRows = rows.receivable.map(row => sourceRow(row));
+    const closingRows = rows.receivable.map(row => sourceRow(row, row.amount, false, "MANUAL_RECEIVABLE"));
     if (rowTotal(closingRows) !== receivables.closing) throw new Error("Sumber piutang belum cocok dengan saldo laporan.");
     add("receivables", "Saldo piutang", receivables.closing, [group("Saldo terbuka per nota dan piutang manual", closingRows)], [
       { label: "Saldo awal", value: receivables.opening }, { label: "Piutang baru", value: receivables.originated },
@@ -306,19 +357,22 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
 
   const points: FinancialWeekPoint[] = dates.map((point, index) => {
     const to = point.dateTo;
-    const profitRows = through(knownRows, to);
     const paidIn = through(cash.incoming, to);
     const paidOut = through(cash.outgoing, to);
     const receivable = balances.get(to);
     const debt = supplierSnapshots[index];
     return {
       ...point,
-      grossProfit: profitRows.length ? rowTotal(profitRows) : null,
+      grossProfit: null,
       netCash: cash.incomplete || cash.unconfirmedDates.some(date => date <= to) || !(paidIn.length || paidOut.length)
         ? null : round(total(paidIn.map(row => row.value)) - total(paidOut.map(row => row.value))),
       receivables: receivable?.incompleteCount === 0 && metrics.receivables ? receivable.closing : null,
       payables: debt.supplierDebtIncomplete || !metrics.payables ? null : debt.supplierDebtBalance,
     };
   });
-  return { metrics, sources, points, partialProfit: profitPartial, dateTo: current.dateTo };
+  const limitedAreas = CURRENT_MONTHLY_AREAS.filter(area =>
+    CURRENT_MONTHLY_AREA_METRICS[area].filter(key => metrics[key] !== undefined).length < 2
+    || (area === "expenses" && (summary.incompleteExpenseCount > 0 || summary.expenseRecognitionIncomplete))
+    || (area === "cashFlow" && incompleteCash));
+  return { metrics, sources, points, limitedAreas, dateTo: current.dateTo };
 }

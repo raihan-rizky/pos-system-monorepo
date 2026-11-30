@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MonthlySourceDialog } from "../components/MonthlySourceDialog";
 import { FinancialAnalysisRequestError } from "../financial-analysis-client";
-import { MONTHLY_AREAS, type MonthlyReview } from "../monthly-contracts";
+import { MONTHLY_AREAS, type MonthlyFindings, type MonthlyReview } from "../monthly-contracts";
 
 const mocks = vi.hoisted(() => ({ useQuery: vi.fn(), invalidate: vi.fn(), fetchSource: vi.fn() }));
 vi.mock("@tanstack/react-query", () => ({
@@ -15,13 +15,13 @@ vi.mock("../use-monthly-financial-analysis", () => ({
 }));
 
 const scope = ["store", "owner", "OWNER", "rbac"];
-const limited = { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum tersedia."] };
+const limited: MonthlyFindings["areas"]["sales"] = { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum tersedia."] };
 const review: MonthlyReview = {
   id: "review", dateFrom: "2026-11-01", dateTo: "2026-11-30", generatedAt: "2026-11-30T05:00:00.000Z",
   metrics: { revenue: { value: 50000, label: "Omzet", unit: "IDR" } }, points: [], partialProfit: false,
   findings: {
     conclusion: { status: "limited", text: "Data belum cukup." },
-    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, limited])) as MonthlyReview["findings"]["areas"],
+    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, limited])) as MonthlyFindings["areas"],
     advice: [],
   },
 };

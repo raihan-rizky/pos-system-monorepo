@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "./fixtures/app";
 import { authenticate, mockApis } from "./fixtures/app";
 
-test("financial report page renders summary metrics from API", async ({
+test("financial report page renders customer KPIs and omzet trends from API", async ({
   appPage: page,
 }) => {
   await page.goto("/financial-report");
@@ -13,7 +13,12 @@ test("financial report page renders summary metrics from API", async ({
   await expect(page.getByText("Rp 4.500.000")).toBeVisible(); // omzet
   await expect(page.getByText("Rp 4.200.000")).toBeVisible(); // collected
   const summary = page.getByRole("region", { name: "Ringkasan KPI" });
-  await expect(summary.getByText("Laba Kotor ATK", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Pelanggan Bertransaksi", { exact: true })).toBeVisible();
+  await expect(summary.getByText("3", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Laba Kotor ATK", { exact: true })).toHaveCount(0);
+  const trend = page.getByRole("region", { name: "Tren Omzet dan Pelanggan" });
+  await expect(trend).toBeVisible();
+  await expect(trend.getByText("Pelanggan", { exact: true })).toBeVisible();
   for (const label of ["Laba Bersih (Estimasi)", "Margin"]) {
     await expect(summary.getByText(label, { exact: true })).toHaveCount(0);
   }

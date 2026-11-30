@@ -20,7 +20,7 @@ export function buildDailyReportDocument(
   financial: FinancialReportResponse | undefined,
   journal: ExportInput | undefined,
   pageMode: ReportPdfPageMode,
-  { canReadExpenses, canReadProfit }: { canReadExpenses: boolean; canReadProfit: boolean },
+  { canReadExpenses }: { canReadExpenses: boolean; canReadProfit: boolean },
 ): DailyReportDocument | undefined {
   if (income?.date !== date || income.total === undefined || financial?.dateFrom !== date || financial.dateTo !== date
     || journal?.from !== date || journal.to !== date || (pageMode === "single" && !financial.summaryCatalog)) {
@@ -56,7 +56,7 @@ export function buildDailyReportDocument(
             headers: ["Rincian", "Nominal"],
             rows: [
               amountRow("Omzet", financial.summary.revenue),
-              ...(canReadProfit ? [amountRow("Laba Kotor ATK", financial.summary.grossProfit)] : []),
+              ["Pelanggan Bertransaksi", `${new Intl.NumberFormat("id-ID").format(financial.summary.transactingCustomerCount)} pelanggan`],
             ],
           },
           ...buildReportBreakdownTables(financial, income.paymentMethods ?? [], pageMode === "single" ? financial.summaryCatalog : undefined),

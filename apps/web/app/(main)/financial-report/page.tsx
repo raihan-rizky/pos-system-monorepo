@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Wallet,
   CheckCircle2,
-  TrendingUp,
+  Users,
   Hourglass,
   AlertTriangle,
   CalendarRange,
@@ -86,6 +86,9 @@ function formatRange(dateFrom: string, dateTo: string): string {
   if (dateFrom === dateTo) return fmt(dateFrom);
   return `${fmt(dateFrom)} – ${fmt(dateTo)}`;
 }
+
+const COUNT_FORMATTER = new Intl.NumberFormat("id-ID");
+const PERCENT_FORMATTER = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
 
 function FinancialAnalysisRoute({ onNavigate }: { onNavigate: (location: FinancialAnalysisLocation | null) => void }) {
   const search = useSearchParams()?.toString() ?? "";
@@ -201,8 +204,6 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   const incompleteExpenseCount = summary?.incompleteExpenseCount ?? 0;
   const lossTone = lossStokNet > 0 ? "warning" : lossStokNet < 0 ? "success" : "neutral";
 
-  const profitIncomplete = Boolean(summary?.missingCostLineCount || report?.details?.profit.missingItemDetailsCount);
-
   const productRows = React.useMemo(
     () =>
       (report?.topProducts ?? []).map((row) => ({
@@ -252,7 +253,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
                 Laporan Keuangan
               </h1>
               <p className="mt-0.5 text-xs text-surface-500">
-                Revenue, gross profit, pembayaran, piutang, dan selisih shift.
+                Omzet, pelanggan bertransaksi, pembayaran, piutang, dan selisih shift.
               </p>
             </div>
 
@@ -346,24 +347,9 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             </div>
           </div>
 
-          {!isLoading && summary && summary.missingCostLineCount > 0 && (
-            <div
-              role="note"
-              className="flex items-start gap-2 border-t border-amber-100 bg-amber-50/70 px-4 py-2.5 text-[12px] text-amber-800 md:px-5"
-            >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <p>
-                {summary.missingCostLineCount} baris ATK belum punya HPP. Laba Kotor ATK memakai baris dengan HPP tercatat.
-              </p>
-            </div>
-          )}
-
           {!isLoading && (summary?.manualIncomeCount ?? 0) > 0 && (
             <p role="note" className="border-t border-surface-200 px-4 py-2.5 text-xs text-surface-600 md:px-5">
-              Pemasukan manual masuk omzet dan terkumpul. Laba Kotor ATK memakai baris nota ATK dengan HPP tercatat.
+              Pemasukan manual masuk omzet dan terkumpul. Jumlah pelanggan dan nota dihitung dari transaksi penjualan.
             </p>
           )}
 
@@ -451,19 +437,21 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             }}
           />
           <KpiCard
-            label="Laba Kotor ATK"
-            value={formatRupiahPrecise(summary?.grossProfit ?? 0)}
-            hint={profitIncomplete ? "Belum lengkap" : "ATK dengan HPP tercatat"}
-            tone={profitIncomplete ? "warning" : "success"}
+            label="Pelanggan Bertransaksi"
+            value={COUNT_FORMATTER.format(summary?.transactingCustomerCount ?? 0)}
+            hint={summary?.repeatCustomerRate == null
+              ? "Belum ada pelanggan terdaftar"
+              : `${COUNT_FORMATTER.format(summary.repeatCustomerCount)} berulang · ${PERCENT_FORMATTER.format(summary.repeatCustomerRate)}`}
+            tone="brand"
             loading={isLoading}
-            icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
-            detailKey="grossProfit"
+            icon={<Users className="h-4 w-4" aria-hidden="true" />}
+            detailKey="customers"
             onShowDetails={showDetail}
             infoText={{
-              title: "Laba Kotor ATK",
+              title: "Pelanggan Bertransaksi",
               description:
-                "Penjualan ATK setelah diskon dan sebelum pajak, dikurangi HPP yang tercatat pada baris yang sama.",
-              formula: "penjualan ATK dengan HPP − HPP ATK",
+                "Jumlah pelanggan unik yang memiliki nota selesai atau DP. Nota tanpa identitas pelanggan tetap masuk total transaksi.",
+              formula: "ID pelanggan unik pada nota selesai dan DP",
             }}
           />
           <KpiCard

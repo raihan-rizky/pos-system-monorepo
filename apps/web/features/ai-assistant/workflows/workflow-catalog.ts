@@ -457,7 +457,7 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Gunakan perintah AI", description: "Ekspor dari chat tetap berupa jurnal transaksi. Jika periode dan format tidak disebutkan, sistem memakai 30 hari terakhir dan PDF. Untuk template bulanan delapan sheet, gunakan dialog Ekspor di halaman Laporan Keuangan." },
       { title: "Unduh file dan baca saran", description: "File muncul sebagai kartu di chat tanpa auto-download. Klik Download PDF/Excel saat siap; setelah berhasil tombol berubah menjadi Download ulang dan saran Pak Teladan dibuat dari angka laporan yang sama." },
       { title: "Minta analisis menyeluruh", description: "Untuk analisis keuangan, Pak Teladan memeriksa seluruh metrik laporan dalam satu periode—ringkasan, metode pembayaran, produk, kategori, sales, shift, kehilangan stok, dan tren—lalu memberi saran." },
-      { title: "Periksa rincian angka", description: "Di Laporan Lengkap, pilih tanggal Dari dan Sampai (WIB), lalu buka Lihat rincian angka. Omzet mengikuti tanggal nota sebelum pajak plus pemasukan manual. Pembayaran awal pada Terkumpul mengikuti tanggal nota. Pelunasan, pembayaran piutang manual, dan pengembalian dana pemasok mengikuti tanggal pencatatan. Laba Kotor ATK memakai penjualan ATK dengan HPP tercatat dan menandai data HPP ATK yang belum lengkap. Pengeluaran memakai kategori dan tanggal pencatatan Keuangan. Belanja transfer mengikuti tanggal bayar dan giro mengikuti tanggal jatuh tempo. Piutang dan Outstanding DP menampilkan saldo awal, tagihan baru, pembayaran tercatat, dan saldo akhir sesuai izin." },
+      { title: "Periksa rincian angka", description: "Di Laporan Lengkap, pilih tanggal Dari dan Sampai (WIB), lalu buka Lihat rincian angka. Omzet mengikuti tanggal nota sebelum pajak plus pemasukan manual. Pembayaran awal pada Terkumpul mengikuti tanggal nota. Pelunasan, pembayaran piutang manual, dan pengembalian dana pemasok mengikuti tanggal pencatatan. Pelanggan Bertransaksi menghitung pelanggan terdaftar dengan nota sah pada periode yang dipilih. Pengeluaran memakai kategori dan tanggal pencatatan Keuangan. Belanja transfer mengikuti tanggal bayar dan giro mengikuti tanggal jatuh tempo. Piutang dan Outstanding DP menampilkan saldo awal, tagihan baru, pembayaran tercatat, dan saldo akhir sesuai izin." },
     ],
   }),
   workflow({
@@ -1137,9 +1137,9 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
     ],
     steps: [
       { title: "Buka analisis bulan ini", description: "Masuk ke Laporan Keuangan atau pilih Analisis Keuangan Bulan Ini di Pak Teladan. Periode dimulai tanggal satu WIB hingga tanggal yang tertera." },
-      { title: "Baca kesimpulan dan saran", description: "Baca badge cakupan dan dua temuan di tiap area. Profitabilitas memakai baris ATK dengan HPP tercatat. Area lain menyebut sumber data yang digunakan. Klik judul kartu untuk melipat atau membukanya. Aplikasi mengingat pilihan di browser yang sama." },
-      { title: "Periksa sumber angka", description: "Klik angka tebal untuk melihat cara hitung dan kelompok sumber. Klik nomor nota untuk memeriksa itemnya, lalu pilih Kembali ke sumber angka." },
-      { title: "Perbarui analisis jika perlu", description: "Jika diizinkan membuat analisis, klik Analisis AI Keseluruhan untuk menyimpan hasil terbaru. Jika gagal, hasil terakhir masih bisa dibuka." },
+      { title: "Baca kesimpulan dan saran", description: "Baca dua temuan, badge status, dan badge cakupan di tiap area. Kartu Pelanggan merangkum pelanggan terdaftar dan pembelian ulang. Kartu Sales merangkum cakupan penetapan Sales dan kontribusi omzet Sales teratas. Saran diurutkan menurut prioritas. Klik judul kartu untuk melipat atau membukanya." },
+      { title: "Periksa sumber angka", description: "Klik angka tebal untuk melihat cara hitung dan kelompok sumber. Klik nomor nota untuk membuka pratinjau struk, atau buka rincian untuk transfer dan catatan manual. Pilih Kembali ke sumber angka setelah memeriksa struk." },
+      { title: "Bandingkan perubahan jika tersedia", description: "Analisis tersimpan bisa langsung dibuka kembali. Jika Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan data tersimpan dan terkini. Pemegang izin dapat membuat versi baru lewat Analisis AI Keseluruhan bila diperlukan." },
     ],
   }),
 ];

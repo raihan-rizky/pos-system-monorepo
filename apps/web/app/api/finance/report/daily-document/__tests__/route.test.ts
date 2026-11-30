@@ -29,7 +29,7 @@ describe("GET /api/finance/report/daily-document", () => {
     mocks.permissions.mockResolvedValue(buildDefaultRolePermissions());
     mocks.income.mockResolvedValue({ date, total: 25000, paymentMethods: [{ method: "CASH", amount: 25000 }] });
     mocks.financial.mockResolvedValue({
-      dateFrom: date, dateTo: date, summary: { expenseTotal: 10000, grossProfit: 15000, revenue: 25000 },
+      dateFrom: date, dateTo: date, summary: { expenseTotal: 10000, grossProfit: 15000, transactingCustomerCount: 2, revenue: 25000 },
       categories: [{ categoryName: "ATK", revenue: 25000 }],
       subcategories: [{ categoryName: "ATK", subcategoryName: "Buku", revenue: 25000 }],
       summaryCatalog: { categories: ["ATK", "Percetakan"], subcategories: [{ categoryName: "ATK", subcategoryName: "Buku" }, { categoryName: "ATK", subcategoryName: "Amplop" }] },
@@ -44,7 +44,8 @@ describe("GET /api/finance/report/daily-document", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     const { journal } = await response.json();
     expect(journal).toMatchObject({ period: "daily", from: date, to: date, rows, footer: { totalPemasukan: 25000, totalPengeluaran: -10000 } });
-    expect(JSON.stringify(journal.details).includes("Laba Kotor")).toBe(role !== "CASHIER");
+    expect(JSON.stringify(journal.details)).toContain("Pelanggan Bertransaksi");
+    expect(JSON.stringify(journal.details)).not.toContain("Laba Kotor");
     expect(mocks.income).toHaveBeenCalledOnce();
     expect(mocks.income).toHaveBeenCalledWith("store-example", date);
   });
@@ -83,7 +84,7 @@ describe("GET /api/finance/report/daily-document", () => {
   it("shows a note instead of an expense total when recognition history is incomplete", async () => {
     mocks.user.mockResolvedValue({ role: "OWNER", storeId: "store-example" });
     mocks.financial.mockResolvedValueOnce({
-      dateFrom: date, dateTo: date, summary: { expenseTotal: 10000, expenseRecognitionIncomplete: true, grossProfit: 15000, revenue: 25000 },
+      dateFrom: date, dateTo: date, summary: { expenseTotal: 10000, expenseRecognitionIncomplete: true, grossProfit: 15000, transactingCustomerCount: 2, revenue: 25000 },
       categories: [], subcategories: [],
     });
     const response = await GET(reportRequest());

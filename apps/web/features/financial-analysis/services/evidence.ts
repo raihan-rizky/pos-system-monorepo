@@ -35,55 +35,52 @@ function difference(current: number | null, previous: number | null) {
   return current === null || previous === null ? null : round(current - previous);
 }
 
-function projectChart(report: Report, atkOnly = false) {
+function projectChart(report: Report) {
   const { summary, details } = report;
   const hasData = summary.transactionCount > 0 || summary.manualIncomeCount > 0 || report.lossStok.length > 0;
   const profitIncomplete = summary.missingCostLineCount > 0 || details.profit.missingItemDetailsCount > 0
-    || (!atkOnly && (details.profit.missingStockCostCount > 0 || details.sales.manual > 0));
-  const profitRevenue = atkOnly ? details.profit.salesWithCost : summary.revenue;
-  const canCalculateProfit = (atkOnly ? profitRevenue > 0 || details.profit.recordedCost !== 0 : hasData) && !profitIncomplete;
+    || details.profit.missingStockCostCount > 0 || details.sales.manual > 0;
+  const profitRevenue = summary.revenue;
+  const canCalculateProfit = hasData && !profitIncomplete;
   const revenue = hasData ? summary.revenue : null;
   const grossProfit = canCalculateProfit ? summary.grossProfit : null;
   return {
     hasData, profitIncomplete, revenue, grossProfit,
-    costOfGoods: canCalculateProfit ? round(details.profit.recordedCost + (atkOnly ? 0 : summary.lossStokNet)) : null,
+    costOfGoods: canCalculateProfit ? round(details.profit.recordedCost + summary.lossStokNet) : null,
     grossMarginPercent: grossProfit !== null && profitRevenue > 0 ? round(grossProfit / profitRevenue * 100) : null,
   };
 }
 
-function findLossDay(report: Report) {
-  if (report.trend.granularity !== "daily" || !report.trend.points.some(point => point.labaKotor > 0)) return null;
-  const lowest = report.trend.points.reduce<(typeof report.trend.points)[number] | undefined>((candidate, point) =>
-    point.labaKotor < 0 && (!candidate || point.labaKotor < candidate.labaKotor) ? point : candidate, undefined);
-  return lowest
-    ? { date: lowest.bucketKey, revenueAllCategories: lowest.omzet, costOfGoodsATK: lowest.cost, grossProfitATK: lowest.labaKotor }
-    : null;
+function chartPeriod(report: Report) {
+  const { summary } = report;
+  const hasData = summary.transactionCount > 0 || summary.manualIncomeCount > 0;
+  return {
+    hasData,
+    revenue: hasData ? summary.revenue : null,
+    customerCount: hasData ? summary.transactingCustomerCount : null,
+  };
 }
 
 export async function loadChartEvidence(storeId: string, range: FinancialDateRange): Promise<{ hasData: boolean; data: unknown }> {
   const report = await loadFinancialReport(storeId, range.dateFrom, range.dateTo, { includeExpenses: false, profitScope: "ATK" });
-  const current = projectChart(report, true);
+  const current = chartPeriod(report);
   if (!current.hasData) return { hasData: false, data: null };
 
   const previousRange = getPreviousFinancialRange(range);
-  const previous = previousRange ? projectChart(await loadFinancialReport(
+  const previous = previousRange ? chartPeriod(await loadFinancialReport(
     storeId, previousRange.dateFrom, previousRange.dateTo, { includeExpenses: false, profitScope: "ATK" },
-  ), true) : null;
+  )) : null;
   return {
     hasData: true,
     data: {
       unit: "IDR",
-      profitScope: "ATK",
       current: { ...range, ...current },
       previous: previous ? { ...previousRange, ...previous } : null,
       change: {
         revenue: compare(current.revenue, previous?.revenue ?? null),
-        costOfGoods: compare(current.costOfGoods, previous?.costOfGoods ?? null),
-        grossProfit: compare(current.grossProfit, previous?.grossProfit ?? null),
-        grossMarginPercentagePoints: difference(current.grossMarginPercent, previous?.grossMarginPercent ?? null),
+        customerCount: compare(current.customerCount, previous?.customerCount ?? null),
       },
-      lossDay: current.profitIncomplete ? null : findLossDay(report),
-      ...(current.profitIncomplete || previous?.profitIncomplete ? { limitationNotes: { profit: "Sebagian penjualan ATK belum punya HPP atau rincian item." } } : {}),
+      points: report.trend.points.map(point => ({ date: point.bucketKey, revenue: point.omzet, customerCount: point.customerCount })),
     },
   };
 }
