@@ -22,6 +22,7 @@ describe("KPI pengeluaran pada Laporan Keuangan", () => {
     expect(content).toContain('label="Piutang"');
     expect(content).toContain("report?.summary.receivableBalance !== undefined");
     expect(content).toContain("Sisa pembayaran nota DP sampai akhir periode");
+    expect(content).toContain("Waste, pemakaian, opname & penyesuaian");
   });
 
   it("requests the Owner's Sales preview with the effective Sales view", () => {

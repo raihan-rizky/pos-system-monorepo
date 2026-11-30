@@ -91,6 +91,27 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
+    id: "financial-report-kpi-breakdown-2026-11-30",
+    date: "2026-11-30",
+    revision: 2,
+    highlight: {
+      title: "Peta rincian KPI per tanggal",
+      summary: "Tautan basis tanggal membuka rincian angka KPI secara langsung.",
+    },
+    title: "Telusuri rincian lewat Peta Arus Keuangan",
+    summary: "Pilih jalur tanggal sumber untuk membuka rincian angka KPI yang tepat.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Buka Laporan Keuangan", detail: "Masuk ke Laporan Keuangan lalu buka Laporan Lengkap." },
+      { title: "Pilih rentang tanggal", detail: "Atur tanggal Dari dan Sampai yang ingin diperiksa dalam WIB." },
+      { title: "Pilih jalur tanggal", detail: "Buka Peta Arus Keuangan, lalu pilih tautan KPI pada basis tanggalnya." },
+    ],
+  },
+  {
     id: "financial-report-selected-period-transparency",
     date: "2026-11-29",
     revision: 1,

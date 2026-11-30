@@ -32,6 +32,8 @@ describe('HelpContent', () => {
     expect(ownerText).toContain('Dashboard memakai saldo sampai hari ini');
     expect(ownerText).toContain('Setiap KPI menampilkan komponen, total, dan dasar tanggalnya');
     expect(ownerText).toContain('Setiap kartu KPI punya tombol Lihat rincian angka untuk membuka rincian metrik terkait');
+    expect(ownerText).toContain('Peta Arus Keuangan menghubungkan basis tanggal ke rincian KPI');
+    expect(ownerText).toContain('pilih tautan KPI pada tanggal sumber');
     expect(ownerText).toContain('mutasi stok, atau saldo sampai tanggal akhir');
     expect(ownerText).toContain('saldo awal, tagihan baru, pembayaran yang tercatat, dan saldo akhir');
     expect(ownerText).toContain('Pembayaran setelah tanggal akhir belum mengurangi saldo periode itu');
