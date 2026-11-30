@@ -19,12 +19,12 @@ type Preference = { expanded: boolean; areas: Partial<Record<MonthlyArea, boolea
 const defaults: Preference = { expanded: true, areas: {} };
 const preferenceEvent = "pos:finance:monthly-preferences-changed";
 const AREAS = {
-  profitability: { label: "Profitabilitas", Icon: TrendingUp, metrics: ["grossProfit", "missingCostSales"], trend: ["grossProfit"] },
-  sales: { label: "Penjualan & Pemasukan", Icon: ShoppingBag, metrics: ["revenue", "revenueChange", "transactionCount", "manualIncome"] },
-  cashFlow: { label: "Arus Kas", Icon: Wallet, metrics: ["netCash", "cashIn", "cashOut"], trend: ["netCash"] },
-  balances: { label: "Piutang & Utang", Icon: ReceiptText, metrics: ["receivables", "payables"], trend: ["receivables", "payables"] },
-  expenses: { label: "Pengeluaran & Stok", Icon: PackageOpen, metrics: ["expenses", "stockLoss", "largestExpense"] },
-} satisfies Record<MonthlyArea, { label: string; Icon: typeof Wallet; metrics: MonthlyMetricKey[]; trend?: WeeklyMetric[] }>;
+  profitability: { label: "Profitabilitas", scope: "ATK dengan HPP", Icon: TrendingUp, metrics: ["grossProfit", "missingCostSales"], trend: ["grossProfit"] },
+  sales: { label: "Penjualan & Pemasukan", scope: "Semua Kategori + Pemasukan Manual", Icon: ShoppingBag, metrics: ["revenue", "revenueChange", "transactionCount", "manualIncome"] },
+  cashFlow: { label: "Arus Kas", scope: "Kas Masuk & Kas Keluar", Icon: Wallet, metrics: ["netCash", "cashIn", "cashOut"], trend: ["netCash"] },
+  balances: { label: "Piutang & Utang", scope: "Piutang Pelanggan & Utang Pemasok", Icon: ReceiptText, metrics: ["receivables", "payables"], trend: ["receivables", "payables"] },
+  expenses: { label: "Pengeluaran", scope: "Pengeluaran Tercatat", Icon: PackageOpen, metrics: ["expenses", "largestExpense"] },
+} satisfies Record<MonthlyArea, { label: string; scope: string; Icon: typeof Wallet; metrics: MonthlyMetricKey[]; trend?: WeeklyMetric[] }>;
 const areaOrder: MonthlyArea[] = ["profitability", "sales", "cashFlow", "balances", "expenses"];
 
 function useReviewPreference(storageKey: string) {
@@ -93,14 +93,14 @@ function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId }:
 }) {
   const id = useId();
   const definition = AREAS[area];
-  const { Icon, label, metrics } = definition;
+  const { Icon, label, scope, metrics } = definition;
   const trend = "trend" in definition ? definition.trend : undefined;
   const finding = review.findings.areas[area];
   const figures = metrics.filter(key => review.metrics[key]);
   return <article className={styles.area} data-area={area}>
     <h4><button type="button" className={styles.areaToggle} aria-expanded={expanded} aria-controls={id} onClick={toggle}>
       <span className={styles.areaTitle}><ChevronDown size={15} aria-hidden="true" /><Icon size={17} aria-hidden="true" />{label}</span>
-      <FinancialStatusBadge status={finding.status} />
+      <span className={styles.areaBadges}><span className={styles.scopeBadge}>{scope}</span><FinancialStatusBadge status={finding.status} /></span>
     </button></h4>
     <div id={id} className={styles.areaBody} hidden={!expanded}>
       {figures.length > 0 && <dl className={styles.figures}>{figures.map(key => <div key={key}>
@@ -110,8 +110,10 @@ function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId }:
         <WeeklyTrendPlot weeks={review.points} metrics={trend} selected={review.points.length - 1} markers={false} />
         {trend.length > 1 && <figcaption className={styles.legend}><span>Saldo piutang</span><span>Saldo utang</span></figcaption>}
       </figure>}
-      {area === "profitability" && review.partialProfit && <p className={styles.partial}>HPP atau biaya belum lengkap. Margin total belum bisa dinilai.</p>}
-      <p><FindingText text={finding.text} review={review} dialogId={dialogId} onSelect={onSelect} /></p>
+      {area === "profitability" && review.partialProfit && <p className={styles.partial}>Sebagian penjualan ATK belum punya HPP atau rincian item.</p>}
+      <ol className={styles.areaFindings} role="list">{finding.points.map(point => (
+        <li key={point}><FindingText text={point} review={review} dialogId={dialogId} onSelect={onSelect} /></li>
+      ))}</ol>
     </div>
   </article>;
 }

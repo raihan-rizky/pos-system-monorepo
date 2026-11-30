@@ -6,6 +6,8 @@ export type ReportEvidenceRow = {
   date: string;
   amount: number | null;
   lines?: Array<{ label: string; revenue: number; cost: number | null }>;
+  profitLines?: ReportEvidenceRow["lines"];
+  salesAllocations?: Array<{ category: string; amount: number }>;
   invoiceId?: string;
   missingDetails?: true;
 };

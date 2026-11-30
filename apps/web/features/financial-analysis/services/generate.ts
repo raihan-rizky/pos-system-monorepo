@@ -4,7 +4,7 @@ import { getAssistantProviderConfig } from "@/lib/config/assistantProviderConfig
 import { getLogger } from "@/lib/logger";
 import { FINANCIAL_ANALYSIS_MODEL, type FinancialDateRange, type FinancialWeekPoint, type WeeklyFinancialReview } from "../contracts";
 import { chartFindingJsonSchema, chartFindingSchema, weeklyFindingsJsonSchema, weeklyFindingsSchema } from "./result-schemas";
-import { MONTHLY_AREAS, type MonthlyMetrics } from "../monthly-contracts";
+import { MONTHLY_AREAS, MONTHLY_AREA_METRICS, type MonthlyMetrics } from "../monthly-contracts";
 import { monthlyFindingsJsonSchema, monthlyFindingsSchema } from "./monthly-result";
 
 const MAX_COMPLETION_TOKENS = 4096;
@@ -76,7 +76,7 @@ async function generate<T>(options: {
 
 export function generateChartFinding(current: unknown, signal?: AbortSignal) {
   return generate({
-    prompt: `Bandingkan omzet, HPP dan laba kotor untuk periode grafik. Tulis 1–3 butir. Ikuti kunci JSON persis dengan bentuk ${chartFormat}. Pilih status sesuai bukti.`,
+    prompt: `Bandingkan omzet semua kategori, HPP ATK dan Laba Kotor ATK untuk periode grafik. Gunakan label ATK ketika menyebut HPP, margin, atau laba. Tulis 1–3 butir. Ikuti kunci JSON persis dengan bentuk ${chartFormat}. Pilih status sesuai bukti.`,
     evidence: { current },
     name: "chart_financial_analysis",
     jsonSchema: chartFindingJsonSchema,
@@ -114,8 +114,8 @@ const monthlyFormat = JSON.stringify({
   areas: Object.fromEntries(MONTHLY_AREAS.map(area => [
     area,
     area === "sales"
-      ? { status: "improving", text: "Omzet naik {{revenueChange}} dibanding periode sebelumnya." }
-      : { status: "limited", text: "Datanya masih terbatas." },
+      ? { status: "improving", points: ["Omzet naik {{revenueChange}} dibanding periode setara.", "Pemasukan manual {{manualIncome}} ikut membentuk omzet."] }
+      : { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum dapat dinilai."] },
   ])),
   advice: ["Buka rincian {{netCash}}."],
 });
@@ -131,18 +131,19 @@ export function generateMonthlyFindings(
   return generate({
     prompt: [
       "Kamu Pak Teladan. Obrolannya santai dan jelas, seperti menjelaskan laporan ke pemilik toko yang hanya punya waktu sebentar.",
-      "Susun satu kesimpulan, temuan ringkas untuk lima area, dan maksimal tiga saran dengan kata kerja konkret. Urutkan saran dari yang paling mendesak dan hindari pengulangan.",
+      "Susun satu kesimpulan, tepat dua temuan berbeda dalam points untuk masing-masing dari lima area, dan maksimal tiga saran dengan kata kerja konkret. Urutkan saran dari yang paling mendesak dan hindari pengulangan.",
       `Contoh JSON: ${monthlyFormat}. Tulis persis struktur dan nama properti ini. Isi ulang semua teks dan status berdasarkan data. Gunakan advice: [] jika belum ada saran yang didukung.`,
       "Tulis paling banyak 180 karakter per temuan. Mulai dari apa yang terjadi dan dampaknya untuk toko. Jangan pakai Markdown atau teks pembuka formal.",
       "Semua angka harus berupa token referensi dari metrics, misalnya {{revenue}}. Jangan tulis digit, nilai uang, persentase, atau bilangan dalam kata. Jangan ubah isi token.",
-      "Referensi wajib untuk kesimpulan, saran, dan temuan dengan status selain limited. Jika data area kurang, jelaskan bagian yang belum bisa dinilai.",
+      "Referensi wajib untuk kesimpulan dan saran. Dalam setiap area, gunakan referensi area itu saja dan bedakan bukti kedua poin. Jika sebagian metrik belum tersedia, gunakan status limited dan jelaskan batas data dengan kata belum atau tidak. Jika area memiliki metrik, setidaknya satu poin wajib merujuk angka di area itu.",
+      "Jangan mengarang sebab, mengulang poin, atau mengisi poin dengan kalimat umum.",
       "Gunakan kata naik (nilai positif) atau turun (nilai negatif) hanya untuk perubahan omzet jika tersedia {{revenueChange}}. Laba parsial tidak cukup untuk menyimpulkan margin atau arah laba keseluruhan.",
       "Ambil satu pola yang relevan dari titik tren kumulatif, jika ada. Untuk teks, kaitkan pola dengan referensi metrik periode berjalan. Tanggal dan nilai titik tren hanya konteks. Nilai null berarti belum tersedia.",
-      "Jika partialProfit benar, sebut laba kotor parsial dan data biaya yang belum lengkap. Jangan menganggap piutang sudah jatuh tempo jika tidak ada data tanggal jatuh tempo.",
-      "Pakai previous hanya untuk mengenali hal yang berlanjut. Kaitkan setiap saran dan angka dengan bukti periode saat ini.",
+      "Profitabilitas hanya tentang Laba Kotor ATK. Jangan menyimpulkan laba toko dari angka ATK. Jika partialProfit benar, jelaskan HPP atau rincian penjualan ATK yang belum tersedia. Untuk penjualan, bahas pembanding omzet dan kategori dengan selisih penjualan terbesar jika {{salesCategoryChange}} tersedia. Untuk pengeluaran, bahas porsi pos terbesar dan selisih kategori jika {{largestExpenseShare}} dan {{expenseCategoryChange}} tersedia. Untuk token selisih bertanda, gunakan kata selisih tanpa kata naik atau turun. Untuk arus kas, jelaskan kas bersih dan kontribusi kas masuk atau keluar. Untuk saldo, bahas piutang pelanggan dan utang pemasok. Jangan menyimpulkan jatuh tempo tanpa datanya.",
+      "Pakai previous hanya untuk mengenali hal yang berlanjut dengan cakupan yang sama. Abaikan perbandingan laba dari ringkasan tujuh minggu. Kaitkan setiap saran dan angka dengan bukti periode saat ini.",
       "Cek semua text dan advice sebelum menjawab: jangan ketik angka, persen, rupiah atau bilangan dalam huruf. Jika menyebut perubahan omzet, salin persis pola Omzet naik {{revenueChange}} atau Omzet turun {{revenueChange}} sesuai tandanya. Jangan gunakan kata naik atau turun untuk nominal lain atau saran. Setiap teks kesimpulan dan saran harus punya token.",
     ].join(" "),
-    evidence,
+    evidence: { ...evidence, allowedAreaMetrics: MONTHLY_AREA_METRICS },
     name: "monthly_financial_analysis",
     jsonSchema: monthlyFindingsJsonSchema,
     validate: monthlyFindingsSchema(evidence.metrics),

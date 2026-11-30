@@ -201,7 +201,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
   const incompleteExpenseCount = summary?.incompleteExpenseCount ?? 0;
   const lossTone = lossStokNet > 0 ? "warning" : lossStokNet < 0 ? "success" : "neutral";
 
-  const profitIncomplete = Boolean(summary?.missingCostLineCount || report?.details?.profit.missingStockCostCount || report?.details?.profit.missingItemDetailsCount);
+  const profitIncomplete = Boolean(summary?.missingCostLineCount || report?.details?.profit.missingItemDetailsCount);
 
   const productRows = React.useMemo(
     () =>
@@ -236,7 +236,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           key: row.categoryName,
           name: row.categoryName,
           primaryValue: row.revenue,
-          secondaryValue: row.grossProfit,
+          secondaryValue: row.categoryName === "ATK" ? row.grossProfit : undefined,
           countLabel: `${row.transactionCount} entri`,
         })),
     [report?.categories],
@@ -356,14 +356,14 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
                 aria-hidden="true"
               />
               <p>
-                {summary.missingCostLineCount} baris item belum punya HPP. Laba kotor hanya mencakup penjualan dengan HPP tercatat.
+                {summary.missingCostLineCount} baris ATK belum punya HPP. Laba Kotor ATK memakai baris dengan HPP tercatat.
               </p>
             </div>
           )}
 
           {!isLoading && (summary?.manualIncomeCount ?? 0) > 0 && (
-            <p role="note" className="border-t border-amber-100 bg-amber-50/70 px-4 py-2.5 text-[12px] text-amber-800 md:px-5">
-              Pemasukan manual masuk omzet dan terkumpul, tetapi tidak dihitung dalam laba kotor karena HPP tidak dicatat.
+            <p role="note" className="border-t border-surface-200 px-4 py-2.5 text-xs text-surface-600 md:px-5">
+              Pemasukan manual masuk omzet dan terkumpul. Laba Kotor ATK memakai baris nota ATK dengan HPP tercatat.
             </p>
           )}
 
@@ -451,19 +451,19 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             }}
           />
           <KpiCard
-            label="Laba Kotor"
+            label="Laba Kotor ATK"
             value={formatRupiahPrecise(summary?.grossProfit ?? 0)}
-            hint={profitIncomplete ? "Belum lengkap" : "Setelah HPP & Loss Stok"}
+            hint={profitIncomplete ? "Belum lengkap" : "ATK dengan HPP tercatat"}
             tone={profitIncomplete ? "warning" : "success"}
             loading={isLoading}
             icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
             detailKey="grossProfit"
             onShowDetails={showDetail}
             infoText={{
-              title: "Laba Kotor",
+              title: "Laba Kotor ATK",
               description:
-                "Laba dari penjualan dengan HPP tercatat setelah diskon, sebelum pajak, dikurangi nilai loss stok.",
-              formula: "penjualan dengan HPP − HPP tercatat − loss stok",
+                "Penjualan ATK setelah diskon dan sebelum pajak, dikurangi HPP yang tercatat pada baris yang sama.",
+              formula: "penjualan ATK dengan HPP − HPP ATK",
             }}
           />
           <KpiCard
@@ -594,7 +594,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           <RankedListCard
             title="Top Subkategori"
             accent="brand"
-            rows={(report?.subcategories ?? []).slice().sort((a, b) => b.revenue - a.revenue).map(row => ({ key: `${row.categoryName}:${row.subcategoryName}`, name: `${row.categoryName} / ${row.subcategoryName}`, primaryValue: row.revenue, secondaryValue: row.grossProfit, countLabel: `${row.transactionCount} entri` }))}
+            rows={(report?.subcategories ?? []).slice().sort((a, b) => b.revenue - a.revenue).map(row => ({ key: `${row.categoryName}:${row.subcategoryName}`, name: `${row.categoryName} / ${row.subcategoryName}`, primaryValue: row.revenue, secondaryValue: row.categoryName === "ATK" ? row.grossProfit : undefined, countLabel: `${row.transactionCount} entri` }))}
             maxRows={report?.subcategories?.length ?? 0}
             loading={isLoading}
             emptyText="Belum ada subkategori pada periode ini."

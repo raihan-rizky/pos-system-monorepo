@@ -14,23 +14,27 @@ it("reconciles partial profit, equal-day omzet and actual cash with saved source
   mocks.report.mockImplementation((_store: string, from: string, _to: string, { onEvidence }: { onEvidence: ReportEvidenceSink }) => {
     const current = from.startsWith("2026-03");
     const date = current ? "2026-03-18" : "2026-02-18";
+    const profitLines = [{ label: "Kertas", revenue: 75, cost: 50 }, ...(current ? [{ label: "Pulpen", revenue: 15, cost: null }] : [])];
     onEvidence("invoice", {
       id: current ? "inv-new" : "inv-old", label: current ? "INV-NEW" : "INV-OLD", date, amount: current ? 100 : 80,
-      lines: [{ label: "Kertas", revenue: 80, cost: 50 }, ...(current ? [{ label: "Jasa", revenue: 20, cost: null }] : [])],
+      lines: [...profitLines, { label: "Jasa cetak", revenue: current ? 10 : 5, cost: 1 }],
+      profitLines,
+      salesAllocations: [{ category: "ATK", amount: current ? 90 : 75 }, { category: "Percetakan", amount: current ? 10 : 5 }],
     });
+    if (!current) onEvidence("expense", { id: "previous-expense", label: "Operasional", date, amount: 2 });
     if (current) {
       onEvidence("manualIncome", { id: "manual", label: "Pemasukan manual", date, amount: 10 });
       onEvidence("stockLoss", { id: "stock", label: "Stok rusak", date, amount: 2 });
       onEvidence("expense", { id: "expense", label: "Operasional", date, amount: 5 });
-      onEvidence("invoice", { id: "inv-late", label: "INV-LATE", date: "2026-03-31", amount: 20, lines: [
+      onEvidence("invoice", { id: "inv-late", label: "INV-LATE", date: "2026-03-31", amount: 20, profitLines: [
         { label: "Amplop", revenue: 20, cost: 10 },
       ] });
     }
     return {
-      summary: { revenue: current ? 130 : 80, grossProfit: 38, expenseTotal: 5, transactionCount: 2, lossStokNet: 2, missingCostLineCount: 1 },
+      summary: { revenue: current ? 130 : 80, grossProfit: 35, expenseTotal: 5, transactionCount: 2, lossStokNet: 2, missingCostLineCount: 1 },
       details: {
         sales: { invoiceNet: 120, manual: 10 },
-        profit: { missingItemDetailsCount: 0, missingStockCostCount: 0, salesWithCost: 100, recordedCost: 60, salesWithoutCost: 20 },
+        profit: { missingItemDetailsCount: 0, missingStockCostCount: 0, salesWithCost: 95, recordedCost: 60, salesWithoutCost: 15 },
         expenseCategories: [{ label: "Operasional", amount: 5 }],
       },
     };
@@ -47,10 +51,12 @@ it("reconciles partial profit, equal-day omzet and actual cash with saved source
   const now = new Date("2026-03-31T05:00:00Z");
   const result = await loadMonthlyEvidence("store", getMonthlyAnalysisRanges(now), now);
   expect(result.metrics).toMatchObject({
-    grossProfit: { label: "Laba kotor parsial", value: 38 }, revenue: { value: 130 },
+    grossProfit: { label: "Laba Kotor ATK (parsial)", value: 35 }, missingCostSales: { value: 15 }, revenue: { value: 130 },
     revenueChange: { value: 37.5 }, netCash: { value: 45 },
+    salesCategoryChange: { label: "Selisih penjualan nota · ATK", value: 15 },
+    largestExpenseShare: { value: 100 }, expenseCategoryChange: { value: 3 },
   });
-  expect(result.sources.grossProfit?.groups[0].rows[0]).toMatchObject({ invoiceId: "inv-new", value: 30 });
+  expect(result.sources.grossProfit?.groups[0].rows[0]).toMatchObject({ invoiceId: "inv-new", value: 25, lines: [{ label: "Kertas", revenue: 75, cost: 50 }] });
   expect(result.sources.revenueChange?.groups[0]).toMatchObject({
     range: { dateFrom: "2026-03-01", dateTo: "2026-03-28" },
     rows: [expect.objectContaining({ id: "inv-new" }), expect.objectContaining({ id: "manual" })],
@@ -58,7 +64,9 @@ it("reconciles partial profit, equal-day omzet and actual cash with saved source
   expect(result.sources.netCash?.groups[1].rows).toEqual([
     { id: "bp-1", date: "2026-03-21", label: "Pembayaran PB-1", value: 5 },
   ]);
-  expect(result.points.at(-1)).toMatchObject({ grossProfit: 38, netCash: 45 });
+  expect(result.sources.salesCategoryChange?.groups.map(group => group.rows.map(row => row.value))).toEqual([[90], [75]]);
+  expect(result.sources.expenseCategoryChange?.groups.map(group => group.rows.map(row => row.value))).toEqual([[5], [2]]);
+  expect(result.points.at(-1)).toMatchObject({ grossProfit: 35, netCash: 45 });
 });
 
 it("keeps a valid comparison when the current period has no sales", async () => {

@@ -41,7 +41,7 @@ describe("financial analysis service", () => {
     expect(mocked.claim).toHaveBeenCalledWith(scope, true);
     expect(mocked.chartEvidence).toHaveBeenCalledWith("store-1", dates);
     expect(mocked.generateChart).toHaveBeenCalledOnce();
-    expect(mocked.save).toHaveBeenCalledWith(scope, "lease", finding);
+    expect(mocked.save).toHaveBeenCalledWith(scope, "lease", { ...finding, profitScope: "ATK" });
     expect(mocked.release).toHaveBeenCalledWith(scope, "lease");
   });
 

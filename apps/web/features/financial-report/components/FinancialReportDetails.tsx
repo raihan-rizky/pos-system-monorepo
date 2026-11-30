@@ -237,9 +237,9 @@ const dateFlowSteps = [
   },
   {
     title: "Tanggal nota & mutasi stok",
-    description: "Laba kotor memakai HPP nota dan Loss Stok bertanggal mutasi.",
+    description: "Laba Kotor ATK memakai HPP tercatat pada nota penjualan ATK.",
     tone: "success" as const,
-    targets: [{ key: "grossProfit", label: "Laba Kotor" }],
+    targets: [{ key: "grossProfit", label: "Laba Kotor ATK" }],
   },
   {
     title: "Tanggal pengeluaran & pembayaran pemasok",
@@ -373,14 +373,13 @@ export function FinancialReportDetails({ report, rangeLabel, focusRequest }: {
             { label: "Total terkumpul", value: summary.collected, kind: "total" as const },
           ]} note="Pembayaran awal mengikuti tanggal nota. Pelunasan dan pengembalian dana pemasok mengikuti tanggal pencatatan." />
 
-          <DetailGroup title="Laba Kotor" detailKey="grossProfit" active={activeDetailKey === "grossProfit"} tone="success" basis="Tanggal nota & mutasi stok" rows={[
-            { label: "Penjualan dengan HPP tercatat", value: profit.salesWithCost },
-            { label: "Dikurangi HPP tercatat", value: profit.recordedCost },
-            { label: "Dikurangi Loss Stok", value: summary.lossStokNet },
+          <DetailGroup title="Laba Kotor ATK" detailKey="grossProfit" active={activeDetailKey === "grossProfit"} tone="success" basis="Tanggal nota" rows={[
+            { label: "Penjualan ATK dengan HPP tercatat", value: profit.salesWithCost },
+            { label: "Dikurangi HPP ATK", value: profit.recordedCost },
             { label: "Laba dari data yang tersedia", value: summary.grossProfit, kind: "total" },
-            { label: "Penjualan tanpa HPP atau rincian item", value: profit.salesWithoutCost,
+            { label: "Penjualan ATK tanpa HPP atau rincian item", value: profit.salesWithoutCost,
               note: `${summary.missingCostLineCount} baris tanpa HPP · ${profit.missingItemDetailsCount} nota tanpa rincian` },
-          ]} note="Laba dihitung dari penjualan dengan HPP tercatat dikurangi Loss Stok pada tanggal mutasinya. Pemasukan manual dicatat terpisah." />
+          ]} note="Omzet mencakup semua kategori dan pemasukan manual. Loss Stok bisa diperiksa di bagian terpisah." />
 
           <DetailGroup title="Pengeluaran" detailKey="expenses" active={activeDetailKey === "expenses"} tone="danger" basis="Tanggal pencatatan Keuangan" rows={[
             ...details.expenseCategories.map(row => ({

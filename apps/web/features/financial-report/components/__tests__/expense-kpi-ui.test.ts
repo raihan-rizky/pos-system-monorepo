@@ -13,7 +13,7 @@ describe("KPI pengeluaran pada Laporan Keuangan", () => {
     expect(content).not.toContain('label="Laba Bersih (Estimasi)"');
     expect(content).not.toContain('label="Margin"');
     expect(content.match(/<KpiCard\s/g)).toHaveLength(7);
-    for (const label of ["Omzet", "Terkumpul", "Laba Kotor", "Outstanding DP", "Loss Stok"]) {
+    for (const label of ["Omzet", "Terkumpul", "Laba Kotor ATK", "Outstanding DP", "Loss Stok"]) {
       expect(content).toContain(`label="${label}"`);
     }
     expect(content).toContain("summary?.expenseTotal");

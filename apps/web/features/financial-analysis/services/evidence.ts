@@ -35,17 +35,19 @@ function difference(current: number | null, previous: number | null) {
   return current === null || previous === null ? null : round(current - previous);
 }
 
-function projectChart(report: Report) {
+function projectChart(report: Report, atkOnly = false) {
   const { summary, details } = report;
   const hasData = summary.transactionCount > 0 || summary.manualIncomeCount > 0 || report.lossStok.length > 0;
   const profitIncomplete = summary.missingCostLineCount > 0 || details.profit.missingItemDetailsCount > 0
-    || details.profit.missingStockCostCount > 0 || details.sales.manual > 0;
+    || (!atkOnly && (details.profit.missingStockCostCount > 0 || details.sales.manual > 0));
+  const profitRevenue = atkOnly ? details.profit.salesWithCost : summary.revenue;
+  const canCalculateProfit = (atkOnly ? profitRevenue > 0 || details.profit.recordedCost !== 0 : hasData) && !profitIncomplete;
   const revenue = hasData ? summary.revenue : null;
-  const grossProfit = hasData && !profitIncomplete ? summary.grossProfit : null;
+  const grossProfit = canCalculateProfit ? summary.grossProfit : null;
   return {
     hasData, profitIncomplete, revenue, grossProfit,
-    costOfGoods: hasData && !profitIncomplete ? round(details.profit.recordedCost + summary.lossStokNet) : null,
-    grossMarginPercent: grossProfit !== null && revenue !== null && revenue > 0 ? round(grossProfit / revenue * 100) : null,
+    costOfGoods: canCalculateProfit ? round(details.profit.recordedCost + (atkOnly ? 0 : summary.lossStokNet)) : null,
+    grossMarginPercent: grossProfit !== null && profitRevenue > 0 ? round(grossProfit / profitRevenue * 100) : null,
   };
 }
 
@@ -54,23 +56,24 @@ function findLossDay(report: Report) {
   const lowest = report.trend.points.reduce<(typeof report.trend.points)[number] | undefined>((candidate, point) =>
     point.labaKotor < 0 && (!candidate || point.labaKotor < candidate.labaKotor) ? point : candidate, undefined);
   return lowest
-    ? { date: lowest.bucketKey, revenue: lowest.omzet, costOfGoods: lowest.cost, grossProfit: lowest.labaKotor }
+    ? { date: lowest.bucketKey, revenueAllCategories: lowest.omzet, costOfGoodsATK: lowest.cost, grossProfitATK: lowest.labaKotor }
     : null;
 }
 
 export async function loadChartEvidence(storeId: string, range: FinancialDateRange): Promise<{ hasData: boolean; data: unknown }> {
-  const report = await loadFinancialReport(storeId, range.dateFrom, range.dateTo, { includeExpenses: false });
-  const current = projectChart(report);
+  const report = await loadFinancialReport(storeId, range.dateFrom, range.dateTo, { includeExpenses: false, profitScope: "ATK" });
+  const current = projectChart(report, true);
   if (!current.hasData) return { hasData: false, data: null };
 
   const previousRange = getPreviousFinancialRange(range);
   const previous = previousRange ? projectChart(await loadFinancialReport(
-    storeId, previousRange.dateFrom, previousRange.dateTo, { includeExpenses: false },
-  )) : null;
+    storeId, previousRange.dateFrom, previousRange.dateTo, { includeExpenses: false, profitScope: "ATK" },
+  ), true) : null;
   return {
     hasData: true,
     data: {
       unit: "IDR",
+      profitScope: "ATK",
       current: { ...range, ...current },
       previous: previous ? { ...previousRange, ...previous } : null,
       change: {
@@ -80,7 +83,7 @@ export async function loadChartEvidence(storeId: string, range: FinancialDateRan
         grossMarginPercentagePoints: difference(current.grossMarginPercent, previous?.grossMarginPercent ?? null),
       },
       lossDay: current.profitIncomplete ? null : findLossDay(report),
-      ...(current.profitIncomplete || previous?.profitIncomplete ? { limitationNotes: { profit: LIMITATION_NOTES.profit } } : {}),
+      ...(current.profitIncomplete || previous?.profitIncomplete ? { limitationNotes: { profit: "Sebagian penjualan ATK belum punya HPP atau rincian item." } } : {}),
     },
   };
 }

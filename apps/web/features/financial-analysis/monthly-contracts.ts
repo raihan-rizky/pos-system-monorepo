@@ -5,18 +5,26 @@ export type MonthlyArea = (typeof MONTHLY_AREAS)[number];
 
 export const MONTHLY_METRICS = [
   "grossProfit", "missingCostSales", "revenue", "revenueChange", "transactionCount", "manualIncome",
-  "expenses", "largestExpense", "stockLoss", "cashIn", "cashOut", "netCash", "receivables", "payables",
+  "salesCategoryChange", "expenses", "largestExpense", "largestExpenseShare", "expenseCategoryChange", "cashIn", "cashOut", "netCash", "receivables", "payables",
 ] as const;
 export type MonthlyMetricKey = (typeof MONTHLY_METRICS)[number];
+export const MONTHLY_AREA_METRICS = {
+  profitability: ["grossProfit", "missingCostSales"],
+  sales: ["revenue", "revenueChange", "transactionCount", "manualIncome", "salesCategoryChange"],
+  expenses: ["expenses", "largestExpense", "largestExpenseShare", "expenseCategoryChange"],
+  cashFlow: ["netCash", "cashIn", "cashOut"],
+  balances: ["receivables", "payables"],
+} as const satisfies Record<MonthlyArea, readonly MonthlyMetricKey[]>;
 export type MonthlyUnit = "IDR" | "percent" | "count";
 
 export type MonthlyMetric = { label: string; value: number; unit: MonthlyUnit };
 export type MonthlyMetrics = Partial<Record<MonthlyMetricKey, MonthlyMetric>>;
 export type FindingSegment = { text: string } | { metric: MonthlyMetricKey };
 export type MonthlyFinding = { status: FinancialAnalysisStatus; text: string };
+export type MonthlyAreaFinding = { status: FinancialAnalysisStatus; points: [string, string] };
 export type MonthlyFindings = {
   conclusion: MonthlyFinding;
-  areas: Record<MonthlyArea, MonthlyFinding>;
+  areas: Record<MonthlyArea, MonthlyAreaFinding>;
   advice: string[];
 };
 

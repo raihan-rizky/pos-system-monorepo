@@ -17,7 +17,7 @@ import { generateMonthlyReview } from "../services/monthly-service";
 const now = new Date("2026-11-30T05:00:00.000Z");
 const findings = (): MonthlyReviewData["findings"] => ({
   conclusion: { status: "attention", text: "Cek catatan biaya dari {{grossProfit}}." },
-  areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "stable", text: "Lihat angka {{grossProfit}}." }])) as MonthlyReviewData["findings"]["areas"],
+  areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "stable", points: ["Lihat angka {{grossProfit}}.", "Periksa rincian dari {{grossProfit}}."] }])) as MonthlyReviewData["findings"]["areas"],
   advice: ["Telusuri biaya di {{grossProfit}}."],
 });
 const evidence = {

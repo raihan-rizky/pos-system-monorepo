@@ -336,7 +336,7 @@ describe("GET /api/finance/report", () => {
     );
   });
 
-  it("aggregates store expenses and exposes expense and estimated-net-profit KPIs", async () => {
+  it("shows all recorded expenses without estimating store-wide net profit from ATK sales", async () => {
     expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [
       recordExpense({ category: "SUPPLIES", amount: "25000.00", changeAmount: 5000, hasMissingCostSnapshot: true }),
       recordExpense({ id: "another-expense", category: "OTHER", amount: 10000, changeAmount: 0, hasMissingCostSnapshot: false }),
@@ -368,7 +368,7 @@ describe("GET /api/finance/report", () => {
     expect(body.summary.expenseTotal).toBe(30000);
     expect(body.summary.expenseEntryCount).toBe(2);
     expect(body.summary.incompleteExpenseCount).toBe(1);
-    expect(body.summary.estimatedNetProfit).toBe(-30000);
+    expect(body.summary.estimatedNetProfit).toBeNull();
   });
 
   it("menghitung pelunasan otomatis dan transfer beberapa hutang tepat satu kali", async () => {

@@ -66,6 +66,17 @@
 .areaTitle svg:first-child { color: var(--review-sub); transform: rotate(-90deg); }
 .areaTitle svg:nth-child(2) { color: var(--review-blue); }
 .areaToggle[aria-expanded="true"] .areaTitle svg:first-child { transform: none; }
+.areaBadges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.scopeBadge {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--review-line);
+  border-radius: 999px;
+  background: var(--review-quiet);
+  color: var(--review-ink);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+.areaFindings { display: grid; gap: 0.35rem; list-style: decimal; padding-inline-start: 1.3rem; }
 .areaBody { padding: 0 0.75rem 0.75rem; min-width: 0; gap: 0.45rem; }
 .figures { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
 .figures dt { color: var(--review-sub); font-size: 0.75rem; }

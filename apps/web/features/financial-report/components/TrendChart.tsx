@@ -27,8 +27,8 @@ interface TrendChartProps {
 
 const SERIES = [
   { key: "omzet", label: "Omzet", color: "#0c98e9" }, // brand-500
-  { key: "cost", label: "Cost (HPP + Loss Stok)", color: "#f59e0b" }, // amber-500
-  { key: "labaKotor", label: "Laba Kotor", color: "#10b981" }, // emerald-500
+  { key: "cost", label: "HPP ATK", color: "#f59e0b" }, // amber-500
+  { key: "labaKotor", label: "Laba Kotor ATK", color: "#10b981" }, // emerald-500
 ] as const;
 
 const GRANULARITY_LABEL: Record<string, string> = {
@@ -127,7 +127,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
 
     return (
       <section
-        aria-label="Tren Omzet, Cost, dan Laba Kotor"
+        aria-label="Tren Omzet, HPP ATK, dan Laba Kotor ATK"
         className="rounded-2xl border border-surface-200 bg-white shadow-sm"
       >
         <header className="flex flex-wrap items-center gap-2 border-b border-surface-100 px-5 py-4">
@@ -137,7 +137,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
           />
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-surface-900">
-              Tren Omzet, Cost & Laba Kotor
+              Tren Omzet, HPP ATK & Laba Kotor ATK
             </h2>
             {granularityLabel && (
               <p className="text-[11px] text-surface-500 mt-0.5">
