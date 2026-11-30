@@ -27,9 +27,10 @@ interface TrendChartProps {
 
 const SERIES = [
   { key: "omzet", label: "Omzet", color: "#0c98e9" }, // brand-500
-  { key: "cost", label: "HPP ATK", color: "#f59e0b" }, // amber-500
-  { key: "labaKotor", label: "Laba Kotor ATK", color: "#10b981" }, // emerald-500
+  { key: "customerCount", label: "Pelanggan", color: "#0f9d8a" },
 ] as const;
+
+const COUNT_FORMATTER = new Intl.NumberFormat("id-ID");
 
 const GRANULARITY_LABEL: Record<string, string> = {
   daily: "Per hari",
@@ -80,7 +81,9 @@ function ChartTooltip({
                 <span className="text-surface-600">{series.label}</span>
               </span>
               <span className="tabular-nums font-semibold text-surface-900">
-                {formatRupiah(value)}
+                {series.key === "omzet"
+                  ? formatRupiah(value)
+                  : `${COUNT_FORMATTER.format(value)} pelanggan`}
               </span>
             </li>
           );
@@ -121,13 +124,13 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
     const hasData = React.useMemo(() => {
       if (!trend) return false;
       return trend.points.some(
-        (p) => p.omzet !== 0 || p.cost !== 0 || p.labaKotor !== 0,
+        (p) => p.omzet !== 0 || p.customerCount !== 0,
       );
     }, [trend]);
 
     return (
       <section
-        aria-label="Tren Omzet, HPP ATK, dan Laba Kotor ATK"
+        aria-label="Tren Omzet dan Pelanggan"
         className="rounded-2xl border border-surface-200 bg-white shadow-sm"
       >
         <header className="flex flex-wrap items-center gap-2 border-b border-surface-100 px-5 py-4">
@@ -137,7 +140,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
           />
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-surface-900">
-              Tren Omzet, HPP ATK & Laba Kotor ATK
+              Tren Omzet dan Pelanggan
             </h2>
             {granularityLabel && (
               <p className="text-[11px] text-surface-500 mt-0.5">
@@ -188,10 +191,20 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
                     minTickGap={32}
                   />
                   <YAxis
+                    yAxisId="omzet"
                     stroke="#94a3b8"
                     tick={{ fontSize: 11 }}
                     tickFormatter={formatRupiahCompact}
                     width={56}
+                  />
+                  <YAxis
+                    yAxisId="customers"
+                    orientation="right"
+                    allowDecimals={false}
+                    stroke="#94a3b8"
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(value: number) => COUNT_FORMATTER.format(value)}
+                    width={40}
                   />
                   <Tooltip
                     content={<ChartTooltip />}
@@ -203,6 +216,7 @@ export const TrendChart: React.FC<TrendChartProps> = React.memo(
                       key={series.key}
                       type="monotone"
                       dataKey={series.key}
+                      yAxisId={series.key === "omzet" ? "omzet" : "customers"}
                       name={series.label}
                       stroke={series.color}
                       strokeWidth={2}

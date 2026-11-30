@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateChartFinding, generateMonthlyFindings, generateWeeklyFindings } from "../services/generate";
 import type { WeeklyFinancialReview } from "../contracts";
-import { getMonthlyAnalysisRanges, MONTHLY_AREAS } from "../monthly-contracts";
+import { getMonthlyAnalysisRanges, CURRENT_MONTHLY_AREAS } from "../monthly-contracts";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), config: vi.fn() }));
 vi.mock("openai", () => ({
@@ -73,14 +73,14 @@ describe("financial analysis generation", () => {
     const monthly = {
       conclusion: { status: "attention", text: "Saldo kas bersih {{netCash}}. Cek pengeluaran dulu." },
       areas: {
-        ...Object.fromEntries(MONTHLY_AREAS.map(key => [key, area])),
+        ...Object.fromEntries(CURRENT_MONTHLY_AREAS.map(key => [key, area])),
         cashFlow: { status: "limited", points: ["Kas bersih tercatat {{netCash}}.", "Rincian kas masuk belum tersedia."] },
       },
-      advice: ["Buka rincian kas bersih {{netCash}} untuk cek pembayaran terbesar."],
+      advice: [{ action: "Tinjau arus kas", metric: "netCash", purpose: "menjaga dana operasional", icon: "wallet", priority: "high" }],
     };
     const evidence = {
       asOf: "2026-11-30", metrics: { netCash: { label: "Arus kas bersih", value: -900, unit: "IDR" as const } },
-      partialProfit: false, comparison: getMonthlyAnalysisRanges(new Date("2026-11-30T00:00:00Z")).comparison,
+      limitedAreas: [...CURRENT_MONTHLY_AREAS], comparison: getMonthlyAnalysisRanges(new Date("2026-11-30T00:00:00Z")).comparison,
       trend: [], previous: null,
     };
     respond(JSON.stringify(monthly));
@@ -90,18 +90,10 @@ describe("financial analysis generation", () => {
       model: "cx/gpt-6-luna(max)", response_format: { json_schema: { name: "monthly_financial_analysis" } },
     });
     const prompt = mocks.create.mock.calls[0][0].messages[0].content as string;
-    const example = prompt.split("Contoh JSON: ")[1]?.split(". Tulis")[0];
-    expect(example).toBeDefined();
-    expect(JSON.parse(example!)).toEqual({
-      conclusion: { status: "stable", text: "Kas bersih tercatat {{netCash}}." },
-      areas: Object.fromEntries(MONTHLY_AREAS.map(area => [
-        area,
-        area === "sales"
-          ? { status: "improving", points: ["Omzet naik {{revenueChange}} dibanding periode setara.", "Pemasukan manual {{manualIncome}} ikut membentuk omzet."] }
-          : { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum dapat dinilai."] },
-      ])),
-      advice: ["Buka rincian {{netCash}}."],
-    });
+    expect(prompt).toContain("tepat dua temuan berbeda");
+    const example = JSON.parse(prompt.split("Contoh JSON: ")[1].split(". Isi ulang")[0]);
+    expect(Object.keys(example.areas)).toEqual([...CURRENT_MONTHLY_AREAS]);
+    expect(example.advice[0]).toMatchObject({ action: "Tinjau arus kas", metric: "netCash" });
     respond(JSON.stringify({ ...monthly, advice: ["Potong pengeluaran Rp100."] }));
     await expect(generateMonthlyFindings(evidence)).rejects.toThrow();
   });

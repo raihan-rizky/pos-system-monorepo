@@ -75,6 +75,99 @@ describe("buildFinancialReport", () => {
     ]));
   });
 
+  it("counts transacting and repeat customers per invoice independently of HPP", () => {
+    const date = new Date("2026-11-30T18:00:00.000Z");
+    const invoices = [
+      { id: "tx-1", customerId: "customer-1", salespersonId: "sales-1", salesName: "Budi", total: 100 },
+      { id: "tx-2", customerId: "customer-1", salespersonId: "sales-1", salesName: "Budi", total: 100 },
+      { id: "tx-3", customerId: "customer-2", salespersonId: "sales-2", salesName: "Citra", total: 150 },
+      { id: "tx-4", customerId: null, salespersonId: null, salesName: "  Ari  ", total: 100 },
+      { id: "tx-5", customerId: null, salespersonId: null, salesName: null, total: 50 },
+      { id: "tx-void", customerId: "customer-2", salespersonId: "sales-2", salesName: "Citra", total: 999, status: "VOIDED" },
+    ].map(invoice => ({
+      ...invoice,
+      invoiceNumber: invoice.id,
+      invoiceDate: date,
+      createdAt: date,
+      status: invoice.status ?? "COMPLETED",
+      paymentMethod: "CASH",
+      amountPaid: invoice.total,
+      discount: 0,
+      items: [{ productName: "Barang", quantity: 1, subtotal: invoice.total, unitCost: 0 }],
+    }));
+
+    const report = buildFinancialReport({
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-01",
+      transactions: invoices,
+      shifts: [],
+    });
+    const changedHpp = buildFinancialReport({
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-01",
+      transactions: invoices.map(invoice => ({
+        ...invoice,
+        items: invoice.items.map(item => ({ ...item, unitCost: 750 })),
+      })),
+      shifts: [],
+    });
+
+    expect(report.summary).toMatchObject({
+      transactionCount: 5,
+      transactingCustomerCount: 2,
+      repeatCustomerCount: 1,
+      repeatCustomerRate: 0.5,
+      customerCoverageRate: 0.6,
+      salesAssignedRate: 0.8,
+      topSalespersonContribution: 0.4,
+    });
+    expect(report.salespersons[0]).toMatchObject({ name: "Budi", transactionCount: 2, revenue: 200 });
+    expect(report.trend.points[0]).toMatchObject({ omzet: 500, customerCount: 2 });
+    expect(changedHpp.summary).toMatchObject({
+      transactingCustomerCount: report.summary.transactingCustomerCount,
+      repeatCustomerCount: report.summary.repeatCustomerCount,
+      repeatCustomerRate: report.summary.repeatCustomerRate,
+      customerCoverageRate: report.summary.customerCoverageRate,
+      salesAssignedRate: report.summary.salesAssignedRate,
+      topSalespersonContribution: report.summary.topSalespersonContribution,
+    });
+  });
+
+  it("includes customer and salesperson identity on invoice evidence without dropping sales allocations", () => {
+    const evidenceRows: unknown[] = [];
+    buildFinancialReport({
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-01",
+      profitScope: "ATK",
+      transactions: [{
+        id: "tx-evidence",
+        customerId: "customer-1",
+        salespersonId: "sales-1",
+        salesName: "  Budi  ",
+        transactionCategory: "ATK",
+        invoiceNumber: "INV-EVIDENCE",
+        invoiceDate: new Date("2026-11-30T18:00:00.000Z"),
+        createdAt: new Date("2026-11-30T18:00:00.000Z"),
+        status: "COMPLETED",
+        paymentMethod: "CASH",
+        total: 100,
+        amountPaid: 100,
+        discount: 0,
+        items: [{ productName: "Buku", quantity: 1, subtotal: 100, unitCost: 25 }],
+      }],
+      shifts: [],
+      onEvidence: (kind, row) => { if (kind === "invoice") evidenceRows.push(row); },
+    });
+
+    expect(evidenceRows[0]).toMatchObject({
+      customerId: "customer-1",
+      salespersonId: "sales-1",
+      salespersonName: "Budi",
+      receiptType: "ATK",
+    });
+    expect(evidenceRows[0]).toHaveProperty("salesAllocations");
+  });
+
   describe.each([
     { label: "transfer", initialTransfer: 150000, initialCash: 0 },
     { label: "split cash and transfer", initialTransfer: 140000, initialCash: 10000 },
@@ -699,7 +792,7 @@ describe("buildFinancialReport — trend", () => {
       "2026-05-19",
       "2026-05-20",
     ]);
-    expect(report.trend.points.every((p) => p.omzet === 0 && p.cost === 0 && p.labaKotor === 0)).toBe(
+    expect(report.trend.points.every((p) => p.omzet === 0 && p.customerCount === 0 && p.cost === 0 && p.labaKotor === 0)).toBe(
       true,
     );
   });
@@ -743,6 +836,7 @@ describe("buildFinancialReport — trend", () => {
       bucketKey: "2026-05-19",
       label: expect.any(String),
       omzet: 0,
+      customerCount: 0,
       cost: 0,
       labaKotor: 0,
     });
@@ -750,6 +844,7 @@ describe("buildFinancialReport — trend", () => {
       bucketKey: "2026-05-20",
       label: expect.any(String),
       omzet: 100000,
+      customerCount: 0,
       cost: 60000,
       labaKotor: 40000,
     });

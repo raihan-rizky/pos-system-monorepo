@@ -67,7 +67,7 @@ describe("financial report KPI details", () => {
     expect(html).toContain("Saldo akhir periode");
     expect([
       "Tanggal nota / pencatatan manual",
-      "Tanggal nota & mutasi stok",
+      "Tanggal nota",
       "Tanggal pencatatan Keuangan",
     ].filter(label => !visibleText.includes(label))).toEqual([]);
   });
@@ -80,7 +80,7 @@ describe("financial report KPI details", () => {
     for (const id of [
       "financial-report-detail-revenue",
       "financial-report-detail-collected",
-      "financial-report-detail-gross-profit",
+      "financial-report-detail-customers",
       "financial-report-detail-expenses",
       "financial-report-detail-loss-stock",
       "financial-report-detail-outstanding-dp",
@@ -99,7 +99,7 @@ describe("financial report KPI details", () => {
     for (const title of [
       "Omzet",
       "Terkumpul",
-      "Laba Kotor",
+      "Pelanggan Bertransaksi",
       "Pengeluaran",
       "Loss Stok",
       "Outstanding DP",
@@ -121,7 +121,7 @@ describe("financial report KPI details", () => {
     for (const id of [
       "financial-report-detail-revenue",
       "financial-report-detail-collected",
-      "financial-report-detail-gross-profit",
+      "financial-report-detail-customers",
       "financial-report-detail-expenses",
       "financial-report-detail-loss-stock",
       "financial-report-detail-outstanding-dp",

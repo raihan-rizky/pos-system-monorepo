@@ -22,6 +22,7 @@ describe("financial report evidence", () => {
     expect(result.summary).toMatchObject({ revenue: 100, grossProfit: 20 });
     expect(onEvidence).toHaveBeenCalledWith("invoice", {
       id: "invoice-one", label: "INV-001", date: "2026-11-23", amount: 100,
+      receiptType: "UNKNOWN",
       lines: [{ label: "Kertas", revenue: 50, cost: 30 }, { label: "Penjilidan", revenue: 50, cost: null }],
     });
   });

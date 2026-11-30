@@ -1,9 +1,13 @@
 import type { FinancialAnalysisStatus, FinancialDateRange, FinancialWeekPoint } from "./contracts";
 
 export const MONTHLY_AREAS = ["profitability", "sales", "expenses", "cashFlow", "balances"] as const;
-export type MonthlyArea = (typeof MONTHLY_AREAS)[number];
+export type LegacyMonthlyArea = (typeof MONTHLY_AREAS)[number];
+export const CURRENT_MONTHLY_AREAS = ["customers", "salesTeam", "sales", "expenses", "cashFlow", "balances"] as const;
+export type CurrentMonthlyArea = (typeof CURRENT_MONTHLY_AREAS)[number];
+export type MonthlyArea = LegacyMonthlyArea | CurrentMonthlyArea;
 
 export const MONTHLY_METRICS = [
+  "customerCount", "repeatCustomerRate", "customerChange", "salesAssignedRate", "topSalesShare", "topSalesRevenue", "topCategoryRevenue",
   "grossProfit", "missingCostSales", "revenue", "revenueChange", "transactionCount", "manualIncome",
   "salesCategoryChange", "expenses", "largestExpense", "largestExpenseShare", "expenseCategoryChange", "cashIn", "cashOut", "netCash", "receivables", "payables",
 ] as const;
@@ -14,7 +18,25 @@ export const MONTHLY_AREA_METRICS = {
   expenses: ["expenses", "largestExpense", "largestExpenseShare", "expenseCategoryChange"],
   cashFlow: ["netCash", "cashIn", "cashOut"],
   balances: ["receivables", "payables"],
-} as const satisfies Record<MonthlyArea, readonly MonthlyMetricKey[]>;
+} as const satisfies Record<LegacyMonthlyArea, readonly MonthlyMetricKey[]>;
+export const CURRENT_MONTHLY_AREA_METRICS = {
+  customers: ["customerCount", "repeatCustomerRate", "customerChange"],
+  salesTeam: ["topSalesShare", "salesAssignedRate", "topSalesRevenue"],
+  sales: [...MONTHLY_AREA_METRICS.sales, "topCategoryRevenue"],
+  expenses: MONTHLY_AREA_METRICS.expenses,
+  cashFlow: MONTHLY_AREA_METRICS.cashFlow,
+  balances: MONTHLY_AREA_METRICS.balances,
+} as const satisfies Record<CurrentMonthlyArea, readonly MonthlyMetricKey[]>;
+
+export const MONTHLY_ADVICE_ICONS = ["wallet", "calendar", "receipt", "users", "sales", "trend"] as const;
+export const MONTHLY_ADVICE_PRIORITIES = ["high", "medium", "low"] as const;
+export type MonthlyAdvice = {
+  action: string;
+  metric: MonthlyMetricKey;
+  purpose: string;
+  icon: (typeof MONTHLY_ADVICE_ICONS)[number];
+  priority: (typeof MONTHLY_ADVICE_PRIORITIES)[number];
+};
 export type MonthlyUnit = "IDR" | "percent" | "count";
 
 export type MonthlyMetric = { label: string; value: number; unit: MonthlyUnit };
@@ -24,11 +46,20 @@ export type MonthlyFinding = { status: FinancialAnalysisStatus; text: string };
 export type MonthlyAreaFinding = { status: FinancialAnalysisStatus; points: [string, string] };
 export type MonthlyFindings = {
   conclusion: MonthlyFinding;
-  areas: Record<MonthlyArea, MonthlyAreaFinding>;
+  areas: Record<LegacyMonthlyArea, MonthlyAreaFinding>;
   advice: string[];
 };
 
+export type CurrentMonthlyFindings = {
+  conclusion: MonthlyFinding;
+  areas: Record<CurrentMonthlyArea, MonthlyAreaFinding>;
+  advice: MonthlyAdvice[];
+};
+export const MONTHLY_SOURCE_KINDS = ["ATK", "SPANDUK", "PERCETAKAN", "PLAT", "STEMPEL", "PRINT", "UNKNOWN", "MANUAL", "MANUAL_TRANSFER", "MANUAL_INCOME", "MANUAL_RECEIVABLE"] as const;
+export type MonthlySourceKind = (typeof MONTHLY_SOURCE_KINDS)[number];
+
 export type MonthlySourceRow = {
+  kind?: MonthlySourceKind;
   id: string;
   label: string;
   date: string;
@@ -39,6 +70,7 @@ export type MonthlySourceRow = {
 export type MonthlySourceGroup = {
   label: string;
   range?: FinancialDateRange;
+  moneyTone?: "positive" | "negative";
   rows: MonthlySourceRow[];
 };
 export type MonthlySource = {
@@ -51,12 +83,21 @@ export type MonthlySources = Partial<Record<MonthlyMetricKey, MonthlySource>>;
 export type MonthlyReviewData = {
   dateTo: string;
   metrics: MonthlyMetrics;
-  findings: MonthlyFindings;
   points: FinancialWeekPoint[];
-  partialProfit: boolean;
+} & ({ version?: 1; findings: MonthlyFindings; partialProfit: boolean }
+  | { version: 2; findings: CurrentMonthlyFindings });
+export type MonthlyReview = MonthlyReviewData & { id: string; dateFrom: string; generatedAt: string; revisionId?: string };
+export type MonthlySourceFingerprints = Partial<Record<MonthlyMetricKey, string>>;
+export type MonthlySourceChanges = {
+  dateTo: string;
+  checkedAt: string;
+  changes: Partial<Record<MonthlyMetricKey, { current: MonthlyMetric | null }>>;
 };
-export type MonthlyReview = MonthlyReviewData & { id: string; dateFrom: string; generatedAt: string };
-export type MonthlySnapshot = MonthlyReviewData & { sources: MonthlySources };
+export type MonthlySnapshot = MonthlyReviewData & {
+  sources: MonthlySources;
+  sourceFingerprints?: MonthlySourceFingerprints;
+  receiptSnapshots?: import("./monthly-receipt").MonthlyReceipts;
+};
 export type MonthlyReviewResponse = {
   review: MonthlyReview | null;
   unread: boolean;
@@ -114,4 +155,12 @@ export function parseGroundedFinding(text: string, references: readonly string[]
     result.push({ text: part });
   }
   return result;
+}
+
+export function monthlyMetricTone(metric: MonthlyMetricKey, value: number): "positive" | "negative" | undefined {
+  if (value === 0) return undefined;
+  if (value < 0 || ["expenses", "largestExpense", "cashOut"].includes(metric)) return "negative";
+  if (["revenue", "manualIncome", "topSalesRevenue", "topCategoryRevenue", "cashIn", "netCash", "revenueChange",
+    "customerChange", "salesCategoryChange", "expenseCategoryChange"].includes(metric)) return "positive";
+  return undefined;
 }

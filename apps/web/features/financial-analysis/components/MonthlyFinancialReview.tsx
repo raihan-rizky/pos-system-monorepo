@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ListChecks, PackageOpen, ReceiptText, ShoppingBag, TrendingUp, Wallet } from "lucide-react";
-import { MONTHLY_AREAS, parseGroundedFinding, type MonthlyArea, type MonthlyMetricKey, type MonthlyReview } from "../monthly-contracts";
+import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ContactRound, History, ListChecks, PackageOpen, ReceiptText, ShoppingBag, TrendingUp, UsersRound, Wallet } from "lucide-react";
+import { CURRENT_MONTHLY_AREAS, MONTHLY_AREAS, MONTHLY_ADVICE_PRIORITIES, MONTHLY_METRICS, monthlyMetricTone, parseGroundedFinding, type MonthlyAdvice, type MonthlyArea, type MonthlyAreaFinding, type MonthlyMetricKey, type MonthlyReview, type MonthlySourceChanges } from "../monthly-contracts";
 import { MONTHLY_REVIEW_HREF, useMonthlyFinancialAnalysis } from "../use-monthly-financial-analysis";
 import { useFinancialAnalysisAccess } from "../use-financial-analysis";
 import { DirectionText, financialRangeLabel, FinancialSavedTime, FinancialStatusBadge } from "./FinancialReviewFinding";
@@ -19,13 +19,15 @@ type Preference = { expanded: boolean; areas: Partial<Record<MonthlyArea, boolea
 const defaults: Preference = { expanded: true, areas: {} };
 const preferenceEvent = "pos:finance:monthly-preferences-changed";
 const AREAS = {
+  customers: { label: "Pelanggan", scope: "Nota dengan Pelanggan Terdaftar", Icon: UsersRound, metrics: ["customerCount", "repeatCustomerRate", "customerChange"] },
+  salesTeam: { label: "Sales", scope: "Nota Penjualan & Sales Tercatat", Icon: ContactRound, metrics: ["salesAssignedRate", "topSalesShare"] },
   profitability: { label: "Profitabilitas", scope: "ATK dengan HPP", Icon: TrendingUp, metrics: ["grossProfit", "missingCostSales"], trend: ["grossProfit"] },
   sales: { label: "Penjualan & Pemasukan", scope: "Semua Kategori + Pemasukan Manual", Icon: ShoppingBag, metrics: ["revenue", "revenueChange", "transactionCount", "manualIncome"] },
   cashFlow: { label: "Arus Kas", scope: "Kas Masuk & Kas Keluar", Icon: Wallet, metrics: ["netCash", "cashIn", "cashOut"], trend: ["netCash"] },
   balances: { label: "Piutang & Utang", scope: "Piutang Pelanggan & Utang Pemasok", Icon: ReceiptText, metrics: ["receivables", "payables"], trend: ["receivables", "payables"] },
   expenses: { label: "Pengeluaran", scope: "Pengeluaran Tercatat", Icon: PackageOpen, metrics: ["expenses", "largestExpense"] },
 } satisfies Record<MonthlyArea, { label: string; scope: string; Icon: typeof Wallet; metrics: MonthlyMetricKey[]; trend?: WeeklyMetric[] }>;
-const areaOrder: MonthlyArea[] = ["profitability", "sales", "cashFlow", "balances", "expenses"];
+const adviceIcons = { wallet: Wallet, calendar: CalendarDays, receipt: ReceiptText, users: UsersRound, sales: ContactRound, trend: TrendingUp };
 
 function useReviewPreference(storageKey: string) {
   const [state, setState] = useState<{ key: string; value: Preference }>({ key: storageKey, value: defaults });
@@ -33,7 +35,7 @@ function useReviewPreference(storageKey: string) {
     function load() {
       try {
         const stored = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-        const areas = Object.fromEntries(MONTHLY_AREAS.filter(area => stored?.areas?.[area] === false).map(area => [area, false]));
+        const areas = Object.fromEntries([...MONTHLY_AREAS, ...CURRENT_MONTHLY_AREAS].filter(area => stored?.areas?.[area] === false).map(area => [area, false]));
         setState({ key: storageKey, value: { expanded: stored?.expanded !== false, areas } });
       } catch {
         setState({ key: storageKey, value: defaults });
@@ -66,7 +68,7 @@ function MetricButton({ review, metric, onSelect, dialogId, magnitudeOnly = fals
   if (!entry) return null;
   const formatted = formatMonthlyMetric(entry.value, entry.unit);
   const display = magnitudeOnly ? formatMonthlyMetric(Math.abs(entry.value), entry.unit) : formatted;
-  return <button type="button" className={styles.metric} aria-haspopup="dialog" aria-controls={dialogId}
+  return <button type="button" className={styles.metric} data-money-tone={monthlyMetricTone(metric, entry.value)} aria-haspopup="dialog" aria-controls={dialogId}
     aria-label={`${entry.label} ${formatted}, lihat sumber angka`} onClick={event => onSelect(metric, event.currentTarget)}>
     {display}<ArrowUpRight size={14} aria-hidden="true" />
   </button>;
@@ -81,21 +83,22 @@ function FindingText({ text, review, dialogId, onSelect }: {
   return <>{segments.map((segment, index) => {
     if ("text" in segment) return <DirectionText key={index} text={segment.text} />;
     const previous = segments[index - 1];
-    const magnitudeOnly = segment.metric === "revenueChange" && previous && "text" in previous
+    const magnitudeOnly = (segment.metric === "revenueChange" || segment.metric === "customerChange") && previous && "text" in previous
       && /\b(?:naik|turun)\b[^.!?,;]*$/iu.test(previous.text);
     return <MetricButton key={index} review={review} metric={segment.metric} dialogId={dialogId}
       onSelect={onSelect} magnitudeOnly={Boolean(magnitudeOnly)} />;
   })}</>;
 }
 
-function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId }: {
-  area: MonthlyArea; review: MonthlyReview; expanded: boolean; toggle: () => void; onSelect: SelectMetric; dialogId: string;
+function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId, changes }: {
+  area: MonthlyArea; review: MonthlyReview; expanded: boolean; toggle: () => void; onSelect: SelectMetric; dialogId: string; changes?: MonthlySourceChanges;
 }) {
   const id = useId();
   const definition = AREAS[area];
   const { Icon, label, scope, metrics } = definition;
   const trend = "trend" in definition ? definition.trend : undefined;
-  const finding = review.findings.areas[area];
+  const finding = (review.findings.areas as Partial<Record<MonthlyArea, MonthlyAreaFinding>>)[area];
+  if (!finding) return null;
   const figures = metrics.filter(key => review.metrics[key]);
   return <article className={styles.area} data-area={area}>
     <h4><button type="button" className={styles.areaToggle} aria-expanded={expanded} aria-controls={id} onClick={toggle}>
@@ -104,18 +107,35 @@ function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId }:
     </button></h4>
     <div id={id} className={styles.areaBody} hidden={!expanded}>
       {figures.length > 0 && <dl className={styles.figures}>{figures.map(key => <div key={key}>
-        <dt>{review.metrics[key]?.label}</dt><dd><MetricButton review={review} metric={key} dialogId={dialogId} onSelect={onSelect} /></dd>
+        <dt>{review.metrics[key]?.label} {changes?.changes[key] && <span className={styles.changedBadge}>Sumber berubah</span>}</dt><dd><MetricButton review={review} metric={key} dialogId={dialogId} onSelect={onSelect} /></dd>
       </div>)}</dl>}
       {trend && review.points.length > 1 && <figure aria-label={`Tren kumulatif ${label}`}>
         <WeeklyTrendPlot weeks={review.points} metrics={trend} selected={review.points.length - 1} markers={false} />
         {trend.length > 1 && <figcaption className={styles.legend}><span>Saldo piutang</span><span>Saldo utang</span></figcaption>}
       </figure>}
-      {area === "profitability" && review.partialProfit && <p className={styles.partial}>Sebagian penjualan ATK belum punya HPP atau rincian item.</p>}
+      {area === "profitability" && review.version !== 2 && review.partialProfit && <p className={styles.partial}>Sebagian penjualan ATK belum punya HPP atau rincian item.</p>}
       <ol className={styles.areaFindings} role="list">{finding.points.map(point => (
         <li key={point}><FindingText text={point} review={review} dialogId={dialogId} onSelect={onSelect} /></li>
       ))}</ol>
     </div>
   </article>;
+}
+
+function MonthlyAdviceList({ entries, review, dialogId, onSelect }: {
+  entries: MonthlyAdvice[]; review: MonthlyReview; dialogId: string; onSelect: SelectMetric;
+}) {
+  const ordered = [...entries].sort((a, b) => MONTHLY_ADVICE_PRIORITIES.indexOf(a.priority) - MONTHLY_ADVICE_PRIORITIES.indexOf(b.priority));
+  return <ol>{ordered.map(entry => {
+    const Icon = adviceIcons[entry.icon];
+    return <li key={entry.metric} className={styles.adviceItem} data-priority={entry.priority}>
+      <span className={styles.adviceIcon}><Icon size={15} aria-hidden="true" /></span>
+      <div>{entry.priority === "high" && <span className={styles.changedBadge}>Mendesak</span>}
+        <p><strong>{entry.action}</strong>{" · "}
+          <MetricButton review={review} metric={entry.metric} onSelect={onSelect} dialogId={dialogId} />
+          {" untuk "}{entry.purpose.replace(/^untuk\s+/iu, "").replace(/\.$/u, "")}.</p>
+      </div>
+    </li>;
+  })}</ol>;
 }
 
 export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = false, openTrigger, headingRef, onNavigate }: {
@@ -130,12 +150,13 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
   const heading = headingRef ?? localHeading;
   const conclusion = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const [selected, setSelected] = useState<{ metric: MonthlyMetricKey; revision: MonthlyReview } | null>(null);
+  const [selected, setSelected] = useState<{ metric: MonthlyMetricKey; revision: MonthlyReview; changes?: MonthlySourceChanges; compare?: boolean } | null>(null);
   const [forceOpen, setForceOpen] = useState(false);
   const [storeId, userId] = query.scope;
   const { preference, save } = useReviewPreference(`pos:finance:monthly-preferences:v1:${storeId ?? ""}:${userId ?? ""}`);
   const { allowed, review, unread, markRead } = query;
   const expanded = forceOpen || preference.expanded;
+  const changedMetric = MONTHLY_METRICS.find(key => query.changes?.changes[key]);
 
   useEffect(() => {
     if (requestedOpen) {
@@ -164,7 +185,7 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
   const openMetric: SelectMetric = (metric, button) => {
     if (!review) return;
     returnFocus.current = button;
-    setSelected({ metric, revision: review });
+    setSelected({ metric, revision: review, changes: query.changes });
   };
   const Heading = surface === "chat" ? "h3" : "h2";
 
@@ -199,16 +220,25 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
         : query.failed ? <p role="alert">Analisis belum bisa dimuat. <button type="button" onClick={() => void query.retry()}>Coba lagi</button></p>
           : !review && <p>Belum ada analisis tersimpan untuk bulan ini.</p>}
       {review && <>
+        {changedMetric && query.changes && <section className={styles.changedNotice} aria-label="Perubahan sumber angka">
+          <History size={17} aria-hidden="true" />
+          <div><strong>Sumber angka berubah</strong><p className={styles.meta}>Rincian tersimpan tetap bisa dibuka.</p></div>
+          <button className={styles.secondary} type="button" onClick={event => {
+            returnFocus.current = event.currentTarget;
+            setSelected({ metric: changedMetric, revision: review, changes: query.changes, compare: true });
+          }}>Lihat perubahan</button>
+        </section>}
         {review.findings.advice.length > 0 && <section aria-label="Saran buat kamu" className={styles.advice}>
           <h3><ListChecks size={17} aria-hidden="true" /> Saran buat kamu</h3>
-          <ol>{review.findings.advice.map((text, index) => <li key={index}>
-            <FindingText text={text} review={review} dialogId={dialogId} onSelect={openMetric} />
-          </li>)}</ol>
+          {review.version === 2 ? <MonthlyAdviceList entries={review.findings.advice} review={review} dialogId={dialogId} onSelect={openMetric} />
+            : <ol>{review.findings.advice.map((text, index) => <li key={index}>
+              <FindingText text={text} review={review} dialogId={dialogId} onSelect={openMetric} />
+            </li>)}</ol>}
         </section>}
         <section aria-label="Analisis per area">
           <h3>Analisis per area</h3>
           <div className={styles.grid}>
-            {areaOrder.map(area => <MonthlyAreaCard key={area} area={area} review={review} dialogId={dialogId} onSelect={openMetric}
+            {(review.version === 2 ? CURRENT_MONTHLY_AREAS : MONTHLY_AREAS).map(area => <MonthlyAreaCard key={area} area={area} review={review} dialogId={dialogId} onSelect={openMetric} changes={query.changes}
               expanded={preference.areas[area] !== false} toggle={() => save({
                 ...preference, areas: { ...preference.areas, [area]: preference.areas[area] === false },
               })} />)}
@@ -220,7 +250,8 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
       </>}
     </div>
     {selected && <MonthlySourceDialog review={selected.revision} metric={selected.metric} scope={query.scope}
-      dialogId={dialogId} onClose={() => {
+      dialogId={dialogId} changes={selected.changes ?? (selected.revision.generatedAt === review?.generatedAt ? query.changes : undefined)}
+      initialChanges={selected.compare} onClose={() => {
         setSelected(null);
         requestAnimationFrame(() => returnFocus.current?.focus({ preventScroll: true }));
       }} />}

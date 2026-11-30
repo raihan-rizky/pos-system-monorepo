@@ -35,7 +35,7 @@ export function generateSelectedChartReview(storeId: string, range: FinancialDat
     const evidence = await loadChartEvidence(storeId, range);
     if (!evidence.hasData) return null;
     signal?.throwIfAborted();
-    return { ...await generateChartFinding(evidence.data, signal), profitScope: "ATK" as const };
+    return { ...await generateChartFinding(evidence.data, signal), scopeVersion: "customers" as const };
   }, signal);
 }
 

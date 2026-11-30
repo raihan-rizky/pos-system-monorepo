@@ -3,7 +3,7 @@ import { allocateIncomeItems, incomeClassification, incomeItemClassification, ty
 import { buildIncomePeriod, type ReceiptContribution } from "./income-period";
 import type { DailyManualIncome } from "./daily-income";
 import { buildReportPeriodBalances, type ReportBalanceManualReceivable, type ReportBalanceTransaction } from "./report-period-balances";
-import type { ReportEvidenceRow, ReportEvidenceSink } from "./report-evidence";
+import { financialReportReceiptType, type ReportEvidenceRow, type ReportEvidenceSink } from "./report-evidence";
 
 type NullableNumber = number | string | null | undefined;
 
@@ -24,6 +24,8 @@ export type FinancialReportTransaction = {
   transactionCategory?: string | null;
   printingSubcategory?: string | null;
   printingReceipt?: { subcategory?: string | null } | null;
+  customerId?: string | null;
+  salespersonId?: string | null;
   salesName?: string | null;
   salesperson?: { name?: string | null } | null;
   payments?: Array<{
@@ -49,7 +51,7 @@ export type FinancialReportTransaction = {
 };
 
 export type FinancialReportCollection = Pick<FinancialReportTransaction,
-  "id" | "createdAt" | "invoiceDate" | "status" | "paymentMethod" | "total" | "amountPaid" | "change" | "payments" | "debtPaymentLogs" | "salesName" | "salesperson">;
+  "id" | "createdAt" | "invoiceDate" | "status" | "paymentMethod" | "total" | "amountPaid" | "change" | "payments" | "debtPaymentLogs" | "salespersonId" | "salesName" | "salesperson">;
 
 export type FinancialReportDebtPayment = {
   transactionId: string;
@@ -131,6 +133,7 @@ export type TrendPoint = {
   bucketKey: string;
   label: string;
   omzet: number;
+  customerCount: number;
   cost: number;
   labaKotor: number;
 };
@@ -294,6 +297,7 @@ function generateTrendBuckets(
         bucketKey: key,
         label: labelForBucket(key, granularity),
         omzet: 0,
+        customerCount: 0,
         cost: 0,
         labaKotor: 0,
       });
@@ -435,7 +439,32 @@ export function buildFinancialReport({
   );
   const salespersonByTransaction = new Map<string, string>();
   const salesByInvoice = new Map<string, number>();
-
+  const customerInvoiceIds = new Map<string, Set<string>>();
+  const customerIdsByBucket = new Map<string, Set<string>>();
+  let salesAssignedInvoiceCount = 0;
+  const normalizeSalespersonName = (value?: string | null) =>
+    value?.trim().replace(/\s+/g, " ") || undefined;
+  const salespersonIdentity = (id?: string | null, name?: string | null) => {
+    const salespersonId = id?.trim();
+    const salespersonName = normalizeSalespersonName(name);
+    if (salespersonId) {
+      return {
+        key: `id:${salespersonId}`,
+        name: salespersonName ?? "Sales tanpa nama",
+        normalizedName: salespersonName,
+        assigned: true,
+      };
+    }
+    if (salespersonName) {
+      return {
+        key: `name:${salespersonName.toLocaleLowerCase()}`,
+        name: salespersonName,
+        normalizedName: salespersonName,
+        assigned: true,
+      };
+    }
+    return { key: "unassigned", name: "Tanpa sales", normalizedName: undefined, assigned: false };
+  };
   for (const transaction of confirmedTransactions) {
     const total = toNumber(transaction.total);
     const tax = toNumber(transaction.tax);
@@ -443,8 +472,9 @@ export function buildFinancialReport({
     const net = netCents / 100;
     const amountPaid = Math.min(toNumber(transaction.amountPaid), total);
     const isTempo = transaction.paymentMethod === "TEMPO";
-    const salespersonName =
-      transaction.salesName || transaction.salesperson?.name || "Tanpa sales";
+    const normalizedSalesName = normalizeSalespersonName(transaction.salesName)
+      ?? normalizeSalespersonName(transaction.salesperson?.name);
+    const salesIdentity = salespersonIdentity(transaction.salespersonId, normalizedSalesName);
     let transactionGrossProfit = 0;
 
     invoiceNetCents += netCents;
@@ -458,12 +488,24 @@ export function buildFinancialReport({
         ? Math.max(0, total - amountPaid)
         : 0;
     transactionCount += 1;
+    if (salesIdentity.assigned) salesAssignedInvoiceCount += 1;
 
     const classification = incomeClassification(transaction);
     const allocations = allocateIncomeItems(net, transaction);
     const itemAmounts = new Map(allocations.filter(row => row.itemIndex !== null).map(row => [row.itemIndex, row.amount]));
     const point = trendIndex.get(bucketKeyForDate(transaction.invoiceDate ?? transaction.createdAt, granularity));
     if (point) point.omzet += net;
+    const customerId = transaction.customerId?.trim();
+    if (customerId) {
+      const invoiceIds = customerInvoiceIds.get(customerId) ?? new Set<string>();
+      invoiceIds.add(transaction.id);
+      customerInvoiceIds.set(customerId, invoiceIds);
+      if (point) {
+        const bucketCustomerIds = customerIdsByBucket.get(point.bucketKey) ?? new Set<string>();
+        bucketCustomerIds.add(customerId);
+        customerIdsByBucket.set(point.bucketKey, bucketCustomerIds);
+      }
+    }
     const evidenceLines: ReportEvidenceRow["lines"] = onEvidence ? [] : undefined;
     const profitLines: ReportEvidenceRow["lines"] = onEvidence && profitScope === "ATK" ? [] : undefined;
     const salesAllocations: ReportEvidenceRow["salesAllocations"] = profitLines ? [] : undefined;
@@ -546,8 +588,8 @@ export function buildFinancialReport({
       subcategoryMap.set(key, subcategory);
     }
 
-    const salesperson = salespersonMap.get(salespersonName) ?? {
-      name: salespersonName,
+    const salesperson = salespersonMap.get(salesIdentity.key) ?? {
+      name: salesIdentity.name,
       transactionCount: 0,
       revenue: 0,
       collected: 0,
@@ -556,12 +598,16 @@ export function buildFinancialReport({
     salesperson.transactionCount += 1;
     salesperson.revenue += net;
     salesperson.grossProfit += transactionGrossProfit;
-    salespersonMap.set(salespersonName, salesperson);
-    salespersonByTransaction.set(transaction.id, salespersonName);
+    salespersonMap.set(salesIdentity.key, salesperson);
+    salespersonByTransaction.set(transaction.id, salesIdentity.key);
     if (point) point.labaKotor += transactionGrossProfit;
     onEvidence?.("invoice", {
       id: transaction.id, label: transaction.invoiceNumber || "Nota tanpa nomor",
       date: dateKey(transaction.invoiceDate ?? transaction.createdAt), amount: net, lines: evidenceLines,
+      ...(customerId && { customerId }),
+      ...(transaction.salespersonId?.trim() && { salespersonId: transaction.salespersonId.trim() }),
+      ...(salesIdentity.normalizedName && { salespersonName: salesIdentity.normalizedName }),
+      receiptType: financialReportReceiptType(transaction),
       ...(profitLines && { profitLines, salesAllocations }),
       ...(missingProfitDetails && { missingDetails: true }),
     });
@@ -601,10 +647,14 @@ export function buildFinancialReport({
       trackInvoiceReceipt(payment.amount, transaction.invoiceDate ?? invoiceDates.get(transaction.id));
       addPayment(payment.method, transaction.id, payment.amount, legacy ? salesByInvoice.get(transaction.id) ?? 0 : 0);
     }
-    const name = transaction.salesName || transaction.salesperson?.name || "Tanpa sales";
-    const salesperson = salespersonMap.get(name) ?? { name, transactionCount: 0, revenue: 0, collected: 0, grossProfit: 0 };
+    const identity = salespersonIdentity(
+      transaction.salespersonId,
+      transaction.salesName || transaction.salesperson?.name,
+    );
+    const key = salespersonByTransaction.get(transaction.id) ?? identity.key;
+    const salesperson = salespersonMap.get(key) ?? { name: identity.name, transactionCount: 0, revenue: 0, collected: 0, grossProfit: 0 };
     salesperson.collected += received;
-    if (received > 0 || salespersonMap.has(name)) salespersonMap.set(name, salesperson);
+    if (received > 0 || salespersonMap.has(key)) salespersonMap.set(key, salesperson);
   }
 
   for (const payment of debtPayments) {
@@ -621,20 +671,21 @@ export function buildFinancialReport({
     trackInvoiceReceipt(amount, payment.transaction?.invoiceDate ?? invoiceDates.get(payment.transactionId));
     addPayment(payment.paymentMethod, payment.transactionId, amount);
 
-    const salespersonName =
-      payment.transaction?.salesName ||
-      payment.transaction?.salesperson?.name ||
-      salespersonByTransaction.get(payment.transactionId);
-    if (!salespersonName) continue;
-    const salesperson = salespersonMap.get(salespersonName) ?? {
-      name: salespersonName,
+    const salespersonName = normalizeSalespersonName(
+      payment.transaction?.salesName || payment.transaction?.salesperson?.name,
+    );
+    const salespersonKey = salespersonByTransaction.get(payment.transactionId)
+      ?? (salespersonName ? salespersonIdentity(null, salespersonName).key : undefined);
+    if (!salespersonKey) continue;
+    const salesperson = salespersonMap.get(salespersonKey) ?? {
+      name: salespersonName ?? "Sales tanpa nama",
       transactionCount: 0,
       revenue: 0,
       collected: 0,
       grossProfit: 0,
     };
     salesperson.collected += amount;
-    salespersonMap.set(salespersonName, salesperson);
+    salespersonMap.set(salespersonKey, salesperson);
   }
 
   // Manual income has no recorded cost; include its receipts without inventing profit.
@@ -642,11 +693,19 @@ export function buildFinancialReport({
     if (entry.source === "manual") continue;
     if (entry.source === "transaction") {
       trackInvoiceReceipt(entry.amount, entry.invoiceDate);
-      if (entry.salespersonName) {
-        const name = entry.salespersonName;
-        const salesperson = salespersonMap.get(name) ?? { name, transactionCount: 0, revenue: 0, collected: 0, grossProfit: 0 };
+      const salespersonName = normalizeSalespersonName(entry.salespersonName);
+      const salespersonKey = (entry.transactionId ? salespersonByTransaction.get(entry.transactionId) : undefined)
+        ?? (salespersonName ? salespersonIdentity(null, salespersonName).key : undefined);
+      if (salespersonKey) {
+        const salesperson = salespersonMap.get(salespersonKey) ?? {
+          name: salespersonName ?? "Sales tanpa nama",
+          transactionCount: 0,
+          revenue: 0,
+          collected: 0,
+          grossProfit: 0,
+        };
         salesperson.collected += entry.amount;
-        salespersonMap.set(name, salesperson);
+        salespersonMap.set(salespersonKey, salesperson);
       }
     } else if (entry.source === "supplier-refund") {
       receiptCents.supplierRefunds += Math.round(entry.amount * 100);
@@ -778,6 +837,15 @@ export function buildFinancialReport({
   const incompleteExpenseCount =
     expenseSummary?.incompleteCount ??
     expenses.filter((expense) => expense.hasMissingCostSnapshot).length;
+  const transactingCustomerCount = customerInvoiceIds.size;
+  const repeatCustomerCount = [...customerInvoiceIds.values()].filter(invoiceIds => invoiceIds.size > 1).length;
+  const customerInvoiceCount = [...customerInvoiceIds.values()].reduce((count, invoiceIds) => count + invoiceIds.size, 0);
+  const topSalesperson = [...salespersonMap.values()]
+    .filter(salesperson => salesperson.transactionCount > 0)
+    .sort((a, b) => b.revenue - a.revenue)[0];
+  for (const point of trendPoints) {
+    point.customerCount = customerIdsByBucket.get(point.bucketKey)?.size ?? 0;
+  }
 
   return {
     dateFrom,
@@ -799,6 +867,12 @@ export function buildFinancialReport({
     },
     summary: {
       transactionCount,
+      transactingCustomerCount,
+      repeatCustomerCount,
+      repeatCustomerRate: transactingCustomerCount > 0 ? repeatCustomerCount / transactingCustomerCount : null,
+      customerCoverageRate: transactionCount > 0 ? customerInvoiceCount / transactionCount : null,
+      salesAssignedRate: transactionCount > 0 ? salesAssignedInvoiceCount / transactionCount : null,
+      topSalespersonContribution: invoiceNetCents > 0 ? (topSalesperson?.revenue ?? 0) / (invoiceNetCents / 100) : null,
       manualIncomeCount: manualIncomeIds.size,
       revenue,
       collected,

@@ -446,6 +446,12 @@ export async function mockApis(page: Page) {
         dateTo: url.searchParams.get("dateTo") || "2026-05-20",
         summary: {
           transactionCount: 12,
+          transactingCustomerCount: 3,
+          repeatCustomerCount: 1,
+          repeatCustomerRate: 1 / 3,
+          customerCoverageRate: 0.75,
+          salesAssignedRate: 0.75,
+          topSalespersonContribution: 0.5,
           revenue: 4_500_000,
           collected: 4_200_000,
           grossProfit: 1_500_000,
@@ -479,6 +485,10 @@ export async function mockApis(page: Page) {
           { reason: "OPNAME", netValue: 50_000, netQuantity: 1, entryCount: 1 },
           { reason: "UNCLASSIFIED", netValue: 0, netQuantity: 1, entryCount: 1 },
         ],
+        trend: {
+          granularity: "daily",
+          points: [{ bucketKey: "2026-05-20", label: "20 Mei", omzet: 4_500_000, customerCount: 3, cost: 0, labaKotor: 0 }],
+        },
       });
     }
 

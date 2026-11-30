@@ -3,8 +3,11 @@ import { getLogger } from "@/lib/logger";
 import { getMonthlyAnalysisRanges, type MonthlyReview, type MonthlySnapshot } from "../monthly-contracts";
 import { generateMonthlyFindings } from "./generate";
 import { loadMonthlyEvidence } from "./monthly-evidence";
-import { findMonthlyReview } from "./monthly-storage";
-import { claimFinancialAnalysis, findLatestWeeklyReview, releaseFinancialAnalysis, saveFinancialAnalysis, type AnalysisScope } from "./storage";
+import { findMonthlyReview, saveMonthlySnapshot } from "./monthly-storage";
+import { claimFinancialAnalysis, releaseFinancialAnalysis, type AnalysisScope } from "./storage";
+
+import { fingerprintMonthlySources } from "./monthly-source-fingerprint";
+import { captureMonthlyReceipts } from "./monthly-receipts";
 
 const log = getLogger("finance:monthly-analysis");
 
@@ -21,27 +24,31 @@ export async function generateMonthlyReview(storeId: string, {
 
   try {
     const previous = await findMonthlyReview(storeId, scope.dateFrom, true);
-    if (automatic && previous?.dateTo === ranges.current.dateTo) return { status: "skipped" };
+    if (automatic && previous?.version === 2 && previous.dateTo === ranges.current.dateTo) return { status: "skipped" };
     const evidence = await loadMonthlyEvidence(storeId, ranges, now);
     if (Object.keys(evidence.metrics).length === 0) return { status: "empty" };
-    const prior = previous ? {
+    const prior = previous?.version === 2 ? {
       dateFrom: previous.dateFrom, dateTo: previous.dateTo, findings: previous.findings, metrics: previous.metrics,
-    } : await findLatestWeeklyReview(storeId, ranges.current.dateTo).then(weekly => weekly && {
-      dateFrom: weekly.dateFrom, dateTo: weekly.dateTo, conclusion: weekly.conclusion,
-    });
+    } : null;
+    const { metrics, sources, points, dateTo, limitedAreas } = evidence;
+    const ids = new Set(Object.values(sources).flatMap(source =>
+      source.groups.flatMap(group => group.rows.flatMap(row => row.invoiceId ? [row.invoiceId] : []))));
+    const receiptSnapshots = await captureMonthlyReceipts(storeId, [...ids]);
     signal?.throwIfAborted();
     const findings = await generateMonthlyFindings({
-      asOf: evidence.dateTo, metrics: evidence.metrics, partialProfit: evidence.partialProfit,
-      comparison: ranges.comparison, trend: evidence.points, previous: prior,
+      asOf: dateTo, metrics, limitedAreas,
+      comparison: ranges.comparison, trend: points, previous: prior,
     }, signal);
-    if (evidence.partialProfit) findings.areas.profitability.status = "limited";
-    const snapshot: MonthlySnapshot = { ...evidence, findings };
+    const snapshot: MonthlySnapshot = {
+      version: 2, metrics, sources, points, dateTo, findings, receiptSnapshots,
+      sourceFingerprints: fingerprintMonthlySources(metrics, sources),
+    };
     signal?.throwIfAborted();
-    const saved = await saveFinancialAnalysis(scope, token, snapshot);
+    const saved = await saveMonthlySnapshot(scope, token, snapshot);
     if (!saved) return { status: "skipped" };
     return { status: "saved", review: {
-      id: saved.id, dateFrom: scope.dateFrom, generatedAt: saved.generatedAt, dateTo: snapshot.dateTo,
-      metrics: snapshot.metrics, findings: snapshot.findings, points: snapshot.points, partialProfit: snapshot.partialProfit,
+      id: saved.id, revisionId: saved.revisionId, dateFrom: scope.dateFrom, generatedAt: saved.generatedAt,
+      version: 2, dateTo, metrics, findings, points,
     } };
   } finally {
     await releaseFinancialAnalysis(scope, token).catch(() => log.warn("finance.monthly.claim_release_failed"));

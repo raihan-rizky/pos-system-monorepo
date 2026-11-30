@@ -17,7 +17,7 @@ const weeks = [prior, latest];
 function report({ revenue = 0, grossProfit = 0, cost = 0, netProfit = 0, transactionCount = 0,
   missingCost = 0, receivables = 0, incompleteReceivables = 0, dp = 0 } = {}) {
   return {
-    summary: { revenue, transactionCount, manualIncomeCount: 0, grossProfit, missingCostLineCount: missingCost,
+    summary: { revenue, transactionCount, transactingCustomerCount: transactionCount, manualIncomeCount: 0, grossProfit, missingCostLineCount: missingCost,
       lossStokNet: 0, expenseTotal: grossProfit - netProfit, expenseEntryCount: netProfit === grossProfit ? 0 : 1,
       incompleteExpenseCount: 0, estimatedNetProfit: netProfit },
     details: {
@@ -63,9 +63,9 @@ describe("evidence for a selected chart period", () => {
     expect(result).toMatchObject({
       hasData: true,
       data: {
-        current: { ...latest, revenue: 1000.25, costOfGoods: 600, grossProfit: 400.25, grossMarginPercent: 40.01 },
-        previous: { ...prior, revenue: 0, grossMarginPercent: null },
-        change: { revenue: { amount: 1000.25, percent: null }, grossMarginPercentagePoints: null },
+        current: { ...latest, revenue: 1000.25, customerCount: 2 },
+        previous: { ...prior, revenue: 0, customerCount: 1 },
+        change: { revenue: { amount: 1000.25, percent: null }, customerCount: { amount: 1, percent: 100 } },
       },
     });
     expect(source.charts.mock.calls).toEqual([
@@ -82,7 +82,7 @@ describe("evidence for a selected chart period", () => {
     });
   });
 
-  it("keeps revenue and omits untrustworthy HPP, margin and gross-profit comparisons", async () => {
+  it("uses customer count independently of HPP gaps", async () => {
     source.charts.mockImplementation(async (_storeId: string, from: string) => from === latest.dateFrom
       ? report({ revenue: 120, cost: 30, grossProfit: 60, transactionCount: 1, missingCost: 1 })
       : report({ revenue: 100, cost: 30, grossProfit: 70, transactionCount: 1 }));
@@ -90,23 +90,23 @@ describe("evidence for a selected chart period", () => {
     await expect(loadChartEvidence("store-1", latest)).resolves.toMatchObject({
       hasData: true,
       data: {
-        current: { revenue: 120, costOfGoods: null, grossProfit: null, grossMarginPercent: null, profitIncomplete: true },
-        change: { revenue: { amount: 20, percent: 20 }, grossProfit: null, costOfGoods: null },
+        current: { revenue: 120, customerCount: 1 },
+        change: { revenue: { amount: 20, percent: 20 }, customerCount: { amount: 0, percent: 0 } },
       },
     });
   });
 
-  it("includes a loss day when complete daily chart points show both loss and profit", async () => {
+  it("returns per-bucket customer counts and omzet with no HPP figures", async () => {
     source.charts.mockResolvedValueOnce({
       ...report({ revenue: 210, cost: 70, grossProfit: 40, transactionCount: 3 }),
       trend: { granularity: "daily", points: [
-        { bucketKey: "2026-10-26", omzet: 110, cost: 20, labaKotor: -10 },
-        { bucketKey: "2026-10-28", omzet: 100, cost: 50, labaKotor: 50 },
+        { bucketKey: "2026-10-26", omzet: 110, customerCount: 2, cost: 20, labaKotor: -10 },
+        { bucketKey: "2026-10-28", omzet: 100, customerCount: 1, cost: 50, labaKotor: 50 },
       ] },
     });
 
     await expect(loadChartEvidence("store-1", latest)).resolves.toMatchObject({
-      data: { lossDay: { date: "2026-10-26", revenueAllCategories: 110, costOfGoodsATK: 20, grossProfitATK: -10 } },
+      data: { points: [{ date: "2026-10-26", revenue: 110, customerCount: 2 }, { date: "2026-10-28", revenue: 100, customerCount: 1 }] },
     });
   });
 
