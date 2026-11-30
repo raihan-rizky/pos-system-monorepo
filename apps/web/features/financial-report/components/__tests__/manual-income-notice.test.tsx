@@ -28,7 +28,7 @@ it("explains why manual income is included in revenue but excluded from gross pr
   expect(html).toContain("Lihat rincian angka");
   expect(html).toContain("Penjualan setelah diskon, sebelum pajak");
   expect(html).toContain("Pembayaran nota sebelum periode");
-  expect(html).toContain("Menurut tanggal bayar");
+  expect(html).toContain("Tanggal nota &amp; pembayaran");
 });
 
 it("does not show the manual-income explanation when there is no manual income", () => {

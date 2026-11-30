@@ -50,7 +50,11 @@ describe("daily finance API", () => {
     const query = mocks.transactions.mock.calls[0][0];
     expect(query.where.storeId).toBe("store-1");
     expect(JSON.stringify(query.where)).toContain("2026-11-04T17:00:00.000Z");
-    expect(query.where.OR).toEqual(expect.arrayContaining([expect.objectContaining({ status: "DP", invoiceDate: { lt: new Date("2026-11-05T17:00:00.000Z") } })]));
+    expect(query.where.OR).toEqual(expect.arrayContaining([expect.objectContaining({
+      invoiceDate: { lt: new Date("2026-11-05T17:00:00.000Z") },
+      paymentMethod: { not: "TEMPO" },
+      OR: expect.arrayContaining([{ status: "DP" }, { debtPaymentLogs: { some: { storeId: "store-1" } } }]),
+    })]));
     expect(query.select.invoiceDate).toBe(true);
     for (const field of ["unitCost", "grossProfit", "customer", "cashier", "salesperson", "expense"]) {
       expect(JSON.stringify(query.select)).not.toContain(field);
@@ -85,8 +89,14 @@ describe("daily finance API", () => {
     permissions.SALES.resources.customer.read = false;
     permissions.SALES.resources["customer.receivable"].read = true;
     mocks.permissions.mockResolvedValue(permissions);
-    mocks.transactions.mockResolvedValue([{ status: "COMPLETED", paymentMethod: "TEMPO", total: 1_000, amountPaid: 400 }]);
-    mocks.customerReceivables.mockResolvedValueOnce([{ amount: 500, amountPaid: 200 }]);
+    const invoiceDate = new Date("2026-11-01T03:00:00Z");
+    mocks.transactions.mockResolvedValue([{ status: "COMPLETED", paymentMethod: "TEMPO", total: 1_000, amountPaid: 400,
+      invoiceDate, createdAt: invoiceDate, payments: [],
+      debtPaymentLogs: [{ paymentMethod: "CASH", amount: 400, createdAt: invoiceDate }],
+    }]);
+    mocks.customerReceivables.mockResolvedValueOnce([{ amount: 500, amountPaid: 200, debtDate: new Date("2026-11-01"),
+      payments: [{ method: "CASH", amount: 200, paidAt: new Date("2026-11-02"), createdAt: invoiceDate }],
+    }]);
 
     const response = await GET(request("date=2026-11-05"));
 
@@ -94,7 +104,7 @@ describe("daily finance API", () => {
     expect(await response.json()).toEqual({ date: "2026-11-05", receivableBalance: 900, receivableNotaBalance: 600, receivableManualBalance: 300 });
     expect(mocks.transactions).toHaveBeenCalledOnce();
     expect(mocks.transactions.mock.calls[0][0].where).toMatchObject({
-      storeId: "store-1", status: "COMPLETED", paymentMethod: "TEMPO",
+      storeId: "store-1", status: { in: ["COMPLETED", "DP"] }, paymentMethod: "TEMPO",
       invoiceDate: { lt: new Date("2026-11-05T17:00:00.000Z") },
     });
     expect(mocks.customerReceivables).toHaveBeenCalledWith(expect.objectContaining({

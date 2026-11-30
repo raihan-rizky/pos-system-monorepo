@@ -104,7 +104,12 @@ describe("tool-design compliance", () => {
       lossStok: [{ reason: "WASTE", netValue: 25_000, netQuantity: 1, entryCount: 1 }],
       trend: { granularity: "daily", points: [{ bucketKey: "2026-06-01", label: "01 Jun", omzet: 1_000_000, cost: 700_000, labaKotor: 300_000 }] },
     };
-    const getFinancialReportAnalysis = async () => report;
+    const getFinancialReportAnalysis = async () => ({
+      ...report,
+      summary: { ...report.summary, expenseRecognitionIncomplete: true },
+      details: { expenseCategories: [] },
+      subcategories: [],
+    });
     const repository = { getFinancialReportAnalysis } as never;
     const tool = createAssistantToolRegistry(repository).find(
       (candidate) => candidate.name === "analyzeFinancialReport",
@@ -128,7 +133,8 @@ describe("tool-design compliance", () => {
         "lossStok",
         "shifts",
       ],
-      report,
+      report: { ...report, summary: { ...report.summary, expenseRecognitionIncomplete: true, expenseTotal: null, estimatedNetProfit: null } },
     });
+    expect(output.report).not.toHaveProperty("details");
   });
 });

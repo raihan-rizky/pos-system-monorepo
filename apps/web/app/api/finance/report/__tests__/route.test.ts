@@ -1,3 +1,4 @@
+import type { RecognizedExpenseRow } from "@/features/keuangan/services/recognized-finance";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "../route";
@@ -36,8 +37,12 @@ vi.mock("@/features/rbac/helpers/rbac-core", () => ({
 
 vi.mock("@pos/db", () => ({
   db: {
+    $queryRaw: async () => [],
     $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
       expense: { findMany: expenseFindManyMock },
+      $queryRaw: async () => [],
+      backdatedPurchase: { findMany: async () => [] },
+      customExpenseCategory: { findMany: async () => [{ id: "bahan", name: "Bahan" }] },
       supplierPayable: { findMany: payableFindManyMock },
     }),
     manualIncome: { findMany: manualIncomeFindManyMock },
@@ -62,9 +67,19 @@ vi.mock("@pos/db", () => ({
   },
 }));
 
+const recordExpense = (row: Record<string, unknown>, date = "2026-05-03T04:00:00Z") => ({
+  id: "expense-fixture", storeId: "store-main", applicantName: "Pemasok",
+  customCategoryId: null, description: null, reportCategory: null, manualPurchasePaymentMethod: null,
+  goodsPurchaseId: null, shoppingRequestId: null, transactionId: null, attachmentUrl: null,
+  goodsPurchase: null, shoppingRequest: null, recordedBy: { id: "user-1", name: "Pengguna" },
+  occurredAt: new Date(date), createdAt: new Date(date), ...row,
+});
+
 describe("GET /api/finance/report", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T06:00:00Z"));
     requirePermissionMock.mockResolvedValue({
       id: "user-1",
       storeId: "store-main",
@@ -85,6 +100,86 @@ describe("GET /api/finance/report", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("uses recognition dates and categories instead of raw purchase totals", async () => {
+    const recognized = await import("@/features/keuangan/services/recognized-finance");
+    const row = (id: string, occurredAt: string, amount: number): RecognizedExpenseRow => ({
+      id, occurredAt, netAmount: amount, category: "SUPPLIES", amount, changeAmount: 0,
+      applicantName: "Pemasok", description: null, createdAt: occurredAt, updatedAt: occurredAt,
+      transactionId: null, attachmentUrl: null, hasMissingCostSnapshot: false,
+      recordedBy: { id: "user-1", name: "Pengguna" }, source: { type: "MANUAL" }, recognitionKind: "manual",
+    });
+    const load = vi.spyOn(recognized, "loadRecognizedExpenses").mockResolvedValueOnce({
+      monthlyTotal: 300, incomplete: false, entryCount: 3, byCategory: [], daily: [],
+      rows: [
+        row("earlier", "2026-11-01T03:00:00Z", 100),
+        { ...row("uncategorized", "2026-11-10T03:00:00Z", 120),
+          reportCategoryAmounts: { "report:UNASSIGNED": 120 } },
+        row("next-wib-day", "2026-11-11T17:00:00Z", 80),
+      ],
+      components: { manual: 0, transfer: 120, giroPayment: 0, giroDue: 180, overpayment: 0, manualPayable: 0 },
+    });
+    try {
+      const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-10&dateTo=2026-11-11"));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.summary.expenseTotal).toBe(120);
+      expect(body.details.expenseCategories).toEqual([{ label: "Belum ditentukan", amount: 120, count: 1, incompleteCount: 0 }]);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
+  it("recognizes an approved November purchase on its December giro due date", async () => {
+    vi.setSystemTime(new Date("2026-12-10T06:00:00Z"));
+    const dueDate = new Date("2026-12-05");
+    expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [
+      recordExpense({
+        category: "SUPPLIES", amount: 100_000, changeAmount: 0, goodsPurchaseId: "purchase",
+        hasMissingCostSnapshot: false,
+        goodsPurchase: {
+          id: "purchase", storeId: "store-main", number: "PB-1", status: "APPROVED",
+          totalAmount: 100_000, paymentMethod: "GIRO", paymentDueDate: dueDate,
+          initialTransferAmount: null, initialTransferPaidAt: null,
+          supplierNameSnapshot: "Pemasok",
+          payments: [{ id: "giro", method: "GIRO", amount: 100_000, dueDate }],
+          supplierPayable: { storeId: "store-main", giroHistoryVerifiedAt: new Date("2026-11-05"), payments: [] },
+          shoppingRequest: { corrections: [] },
+        },
+      }, "2026-11-05T03:00:00Z"),
+    ]);
+    const november = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-01&dateTo=2026-11-30"));
+    expect(november.status).toBe(200);
+    expect((await november.json()).summary.expenseTotal).toBe(0);
+
+    const december = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-29&dateTo=2026-12-05"));
+    expect(december.status).toBe(200);
+    const body = await december.json();
+    expect(body.summary.expenseTotal).toBe(100_000);
+    expect(body.summary.expenseEntryCount).toBe(1);
+    expect(body.details.expenseCategories).toEqual([{ label: "Perlengkapan", amount: 100_000, count: 1, incompleteCount: 0 }]);
+    const { loadFinancialReport } = await import("@/features/financial-report/services/financial-report");
+    const onEvidence = vi.fn();
+    await loadFinancialReport("store-main", "2026-11-29", "2026-12-05", { onEvidence });
+    expect(onEvidence).toHaveBeenCalledTimes(1);
+    expect(onEvidence).toHaveBeenCalledWith("expense", expect.objectContaining({
+      amount: 100_000, date: "2026-12-05", label: "Perlengkapan",
+    }));
+  });
+
+  it("counts the first receipt on the invoice day in the full report", async () => {
+    const invoiceDate = new Date("2026-11-02T02:00:00Z");
+    const createdAt = new Date("2026-11-03T02:00:00Z");
+    const sale = {
+      id: "backdated", status: "COMPLETED", invoiceDate, createdAt,
+      total: 100, amountPaid: 100, change: 0, paymentMethod: "CASH", items: [],
+      payments: [{ id: "p", method: "CASH", amount: 100, createdAt }], debtPaymentLogs: [],
+    };
+    transactionFindManyMock.mockImplementation(async ({ select }) => select.payments ? [sale] : []);
+    const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-02&dateTo=2026-11-02"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary.collected).toBe(100);
   });
 
   it("requires financial-report read permission", async () => {
@@ -108,9 +203,7 @@ describe("GET /api/finance/report", () => {
         { method: "CASH", amount: 70, paidAt: new Date("2026-11-30T00:00:00Z"), createdAt: new Date("2026-11-30T03:00:00Z") },
       ],
     }] : []);
-    expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [{
-      category: "SUPPLIES", customCategory: { name: "Bahan" }, amount: 50, changeAmount: 5, hasMissingCostSnapshot: true,
-    }]);
+    expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [recordExpense({ category: "SUPPLIES", customCategoryId: "bahan", amount: 50, changeAmount: 5, hasMissingCostSnapshot: true }, "2026-11-08T03:00:00Z")]);
 
     const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-01&dateTo=2026-11-29"));
     expect(response.status).toBe(200);
@@ -154,19 +247,15 @@ describe("GET /api/finance/report", () => {
     expect(body.subcategories).toEqual([expect.objectContaining({ categoryName: "ATK", subcategoryName: "Pemasukan manual", revenue: 100 })]);
   });
 
-  it("queries initial collections independently of invoice date", async () => {
-    transactionFindManyMock.mockResolvedValueOnce([]).mockResolvedValueOnce([{
-      id: "backdated", status: "COMPLETED", createdAt: new Date("2026-05-20T03:00:00Z"), total: 100, amountPaid: 150, change: 50, paymentMethod: "CASH",
-      payments: [{ method: "CASH", amount: 150, createdAt: new Date("2026-05-20T03:00:00Z") }],
-      debtPaymentLogs: [],
-    }]);
+  it("queries receipts by invoice date and dated settlements in the selected WIB range", async () => {
     const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-05-20&dateTo=2026-05-20"));
     expect(response.status).toBe(200);
-    expect(transactionFindManyMock).toHaveBeenCalledTimes(3);
-    const query = transactionFindManyMock.mock.calls[1][0];
-    expect(query.where).not.toHaveProperty("invoiceDate");
-    expect(query.where.OR[0].payments.some.createdAt).toEqual({ gte: new Date("2026-05-19T17:00:00Z"), lt: new Date("2026-05-20T17:00:00Z") });
-    expect((await response.json()).summary).toMatchObject({ collected: 100, revenue: 0 });
+    const bounds = { gte: new Date("2026-05-19T17:00:00Z"), lt: new Date("2026-05-20T17:00:00Z") };
+    expect(transactionFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ storeId: "store-main", OR: expect.arrayContaining([
+        { invoiceDate: bounds }, { debtPaymentLogs: { some: { storeId: "store-main", createdAt: bounds } } },
+      ]) }),
+    }));
   });
 
   it("queries confirmed sales by invoiceDate and shifts within the requested Jakarta date range", async () => {
@@ -219,18 +308,9 @@ describe("GET /api/finance/report", () => {
         salesperson: null,
         items: [],
         payments: [],
-        debtPaymentLogs: [{ id: "debt-log-1" }],
+        debtPaymentLogs: [{ id: "debt-log-1", paymentMethod: "CASH", amount: "25000", createdAt: new Date("2026-05-03T04:00:00Z") }],
       },
     ]);
-    debtPaymentLogFindManyMock.mockResolvedValue([
-      {
-        transactionId: "tempo-1",
-        paymentMethod: "CASH",
-        amount: "25000",
-        createdAt: new Date("2026-05-03T04:00:00.000Z"),
-      },
-    ]);
-
     const response = await GET(
       new NextRequest(
         "http://localhost/api/finance/report?dateFrom=2026-05-01&dateTo=2026-05-31",
@@ -246,29 +326,6 @@ describe("GET /api/finance/report", () => {
       expect.objectContaining({ method: "CASH", collected: 25000 }),
     ]);
     expect(JSON.stringify(body.paymentMethods)).not.toContain("TEMPO");
-    expect(debtPaymentLogFindManyMock).toHaveBeenCalledWith({
-      where: {
-        storeId: "store-main",
-        createdAt: {
-          gte: new Date("2026-04-30T17:00:00.000Z"),
-          lt: new Date("2026-05-31T17:00:00.000Z"),
-        },
-        transaction: { status: { in: ["COMPLETED", "DP"] } },
-      },
-      select: {
-        transactionId: true,
-        paymentMethod: true,
-        amount: true,
-        createdAt: true,
-        transaction: {
-          select: {
-            invoiceDate: true,
-            salesName: true,
-            salesperson: { select: { name: true } },
-          },
-        },
-      },
-    });
     expect(transactionFindManyMock).toHaveBeenCalledWith(
       expect.objectContaining({
         select: expect.objectContaining({
@@ -281,8 +338,8 @@ describe("GET /api/finance/report", () => {
 
   it("aggregates store expenses and exposes expense and estimated-net-profit KPIs", async () => {
     expenseFindManyMock.mockImplementation(async ({ where }) => where.manualTransferAllocations ? [] : [
-      { category: "SUPPLIES", amount: { toString: () => "25000.00" }, changeAmount: 5000, hasMissingCostSnapshot: true },
-      { category: "OTHER", amount: 10000, changeAmount: 0, hasMissingCostSnapshot: false },
+      recordExpense({ category: "SUPPLIES", amount: "25000.00", changeAmount: 5000, hasMissingCostSnapshot: true }),
+      recordExpense({ id: "another-expense", category: "OTHER", amount: 10000, changeAmount: 0, hasMissingCostSnapshot: false }),
     ]);
 
     const response = await GET(
@@ -296,11 +353,11 @@ describe("GET /api/finance/report", () => {
       where: expect.objectContaining({
         storeId: "store-main",
         deletedAt: null,
-        occurredAt: {
+        backdatedPurchaseDueId: null,
+        OR: expect.arrayContaining([{ occurredAt: {
           gte: new Date("2026-04-30T17:00:00.000Z"),
           lt: new Date("2026-05-31T17:00:00.000Z"),
-        },
-        OR: expect.arrayContaining([expect.objectContaining({ backdatedPurchaseDueId: null })]),
+        } }]),
       }),
       select: expect.objectContaining({
         amount: true,
@@ -321,10 +378,10 @@ describe("GET /api/finance/report", () => {
       debt("a", 100, "ATK", [payment("p-a", 100)]), debt("b", 200, "SPANDUK", [payment("p-b", 200)]),
       debt("c", 600, "ATK", [], new Date("2026-11-05T00:00:00Z")),
     ]);
-    expenseFindManyMock.mockResolvedValue([{ id: "transfer", storeId: "store-main", amount: 350, changeAmount: 0,
-      occurredAt: new Date("2026-11-05T03:00:00Z"), reportCategory: "CETAK_PLAT", manualTransferAllocations: [
+    expenseFindManyMock.mockResolvedValue([recordExpense({ id: "transfer", category: "SUPPLIES", amount: 350, changeAmount: 0,
+      manualPurchasePaymentMethod: "TRANSFER", reportCategory: "CETAK_PLAT", manualTransferAllocations: [
         { paymentId: "p-a", payableId: "a", amount: 100 }, { paymentId: "p-b", payableId: "b", amount: 200 },
-      ] }]);
+      ] }, "2026-11-05T03:00:00Z")]);
     const response = await GET(new NextRequest("http://localhost/api/finance/report?dateFrom=2026-11-05&dateTo=2026-11-05"));
     expect(response.status).toBe(200);
     const body = await response.json();

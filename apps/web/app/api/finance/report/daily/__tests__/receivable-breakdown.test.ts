@@ -7,7 +7,7 @@ vi.mock("@/features/rbac/helpers/rbac-server", () => ({ getGlobalRolePermissions
 vi.mock("@pos/db", () => ({ db: {
   $queryRaw: async () => [],
   transaction: { findMany: mocks.transaction }, manualIncome: { findMany: mocks.manual },
-  customerReceivable: { findMany: (query: { select?: { payments?: unknown } }) => query.select?.payments ? mocks.ledger(query) : mocks.receivable(query) },
+  customerReceivable: { findMany: (query: { select?: { debtDate?: boolean } }) => query.select?.debtDate ? mocks.ledger(query) : mocks.receivable(query) },
 } }));
 import { GET } from "../route";
 
@@ -16,10 +16,16 @@ describe("saldo piutang pada laporan harian", () => {
     vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-11T03:00:00Z"));
     mocks.user.mockResolvedValue({ id: "sales", role: "SALES", storeId: "store-1" });
     mocks.permissions.mockResolvedValue(buildDefaultRolePermissions());
-    mocks.transaction.mockImplementation(async query => query.select?.payments ? [] : [{ status: "COMPLETED", paymentMethod: "TEMPO", total: 300, amountPaid: 100 }]);
+    mocks.transaction.mockImplementation(async query => query.where?.paymentMethod === "TEMPO" ? [{
+      status: "COMPLETED", paymentMethod: "TEMPO", total: 300, amountPaid: 100,
+      invoiceDate: new Date("2026-11-10T03:00:00Z"), createdAt: new Date("2026-11-10T03:00:00Z"),
+      payments: [], debtPaymentLogs: [{ amount: 100, paymentMethod: "CASH", createdAt: new Date("2026-11-10T03:00:00Z") }],
+    }] : []);
     mocks.manual.mockResolvedValue([]);
-    mocks.receivable.mockResolvedValue([{ amount: 200, amountPaid: 50 }]);
-    mocks.ledger.mockResolvedValue([]);
+    mocks.receivable.mockResolvedValue([]);
+    mocks.ledger.mockResolvedValue([{ debtDate: new Date("2026-11-10"), amount: 200, amountPaid: 50,
+      payments: [{ amount: 50, method: "CASH", paidAt: new Date("2026-11-11"), createdAt: new Date("2026-11-11") }],
+    }]);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -37,6 +43,6 @@ describe("saldo piutang pada laporan harian", () => {
     expect(body).not.toHaveProperty("receivableBalance");
     expect(body).not.toHaveProperty("receivableNotaBalance");
     expect(body).not.toHaveProperty("receivableManualBalance");
-    expect(mocks.receivable).not.toHaveBeenCalled();
+    expect(mocks.ledger).not.toHaveBeenCalled();
   });
 });

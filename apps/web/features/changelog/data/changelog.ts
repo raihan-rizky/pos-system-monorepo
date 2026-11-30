@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "finance-kpi-reconciliation-2026-11-30",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "KPI Keuangan Selaras",
+      summary: "Cocokkan giro, penerimaan, saldo historis, dan laba pada periode yang sama.",
+    },
+    title: "Perhitungan KPI Keuangan diselaraskan",
+    summary: "Pengeluaran dan penerimaan mengikuti pencatatan Keuangan. Saldo memakai tanggal pilihan dan laba Dashboard memasukkan diskon serta Loss Stok.",
+    kind: "fix",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Pilih periode", detail: "Buka Laporan Lengkap dan pilih tanggal Dari dan Sampai." },
+      { title: "Periksa dasar tanggal", detail: "Buka rincian Pengeluaran, Terkumpul, Piutang, atau Outstanding DP." },
+      { title: "Cocokkan angka", detail: "Bandingkan dengan Keuangan atau Laporan Harian untuk periode dan toko yang sama." },
+    ],
+  },
+  {
     id: "assistant-notification-inbox-scroll-2026-11-30",
     date: "2026-11-30",
     revision: 1,

@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), permissions: vi.fn(), transactions: vi.fn(), manual: vi.fn(), receivablePayments: vi.fn(), receivables: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), permissions: vi.fn(), transactions: vi.fn(), manual: vi.fn(), receivablePayments: vi.fn(), receivables: vi.fn(), inventoryLogs: vi.fn<() => Promise<unknown[]>>(async () => []) }));
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission: mocks.user, handleAuthError: () => null }));
 vi.mock("@/features/rbac/helpers/rbac-server", () => ({ getGlobalRolePermissions: mocks.permissions }));
-vi.mock("@/features/customer-debt/services/receivable-balance", () => ({ loadReceivableBalance: async () => 0 }));
+vi.mock("@/features/customer-debt/services/receivable-balance", () => ({ loadReceivableBreakdown: async () => ({ total: 0, incompleteCount: 0 }) }));
 vi.mock("@pos/db", () => ({ db: {
   transaction: { findMany: mocks.transactions, groupBy: async () => [], aggregate: async () => ({ _sum: { total: 100_000, amountPaid: 25_000 } }) },
   manualIncome: { findMany: mocks.manual }, customerReceivablePayment: { findMany: mocks.receivablePayments }, customerReceivable: { findMany: mocks.receivables }, transactionItem: { groupBy: async () => [] },
+  inventoryLog: { findMany: mocks.inventoryLogs },
   product: { count: async () => 0, findMany: async () => [] }, $queryRaw: async () => [],
 } }));
 import { GET } from "../route";
@@ -77,6 +78,18 @@ describe("Dashboard berdasarkan penerimaan Sales", () => {
     expect(body.todayRevenue).toBeNull();
     expect(body.monthlyRevenue).toBeNull();
     expect(body.paymentMixToday).toBeNull();
+  });
+
+  it("mengurangi diskon dan Loss Stok dari laba Dashboard", async () => {
+    const sale = { ...oldInvoice, invoiceNumber: "INV-1", total: 90_000, amountPaid: 90_000, discount: 10_000,
+      items: [{ productName: "Kertas", quantity: 1, subtotal: 100_000, unitCost: 30_000 }] };
+    mocks.transactions.mockImplementation(async query => query.select?.invoiceDate ? [sale] : []);
+    mocks.inventoryLogs.mockResolvedValueOnce([
+      { type: "OUT", reason: "WASTE", quantity: 2, unitCost: 2_500, createdAt: new Date("2026-11-10T22:00:00Z") },
+    ]);
+    const body = await (await GET()).json();
+    expect(body.monthlyProfit).toBe(55_000);
+    expect(body.todayProfit).toBe(-5_000);
   });
 
   it("memakai batas tengah malam WIB pada server yang memakai UTC", async () => {

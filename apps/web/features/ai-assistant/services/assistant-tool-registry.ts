@@ -188,11 +188,12 @@ const financialReportSchema = z.object({
     missingCostLineCount: z.number(),
     lossStokNet: z.number(),
     lossStokUnclassifiedCount: z.number(),
-    expenseTotal: z.number(),
+    expenseTotal: z.number().nullable(),
     expenseEntryCount: z.number(),
     incompleteExpenseCount: z.number(),
-    estimatedNetProfit: z.number(),
-  }).strict(),
+    expenseRecognitionIncomplete: z.boolean().optional(),
+    estimatedNetProfit: z.number().nullable(),
+  }).strip(),
   paymentMethods: z.array(z.object({
     method: z.string(),
     transactionCount: z.number(),
@@ -247,7 +248,7 @@ const financialReportSchema = z.object({
       labaKotor: z.number(),
     }).strict()),
   }).strict(),
-}).strict();
+}).strip();
 
 const financialCoverage = [
   "summary",
@@ -499,15 +500,30 @@ export function createAssistantToolRegistry(
       shapeOutput: (raw) => {
         const value = raw as {
           period?: AssistantReportPeriod;
-          report?: unknown;
+          report?: {
+            summary?: { expenseRecognitionIncomplete?: boolean; incompleteExpenseCount?: number; missingCostLineCount?: number };
+            details?: { profit?: { missingItemDetailsCount?: number; missingStockCostCount?: number } };
+          };
           generatedAt?: string;
         };
+        const summary = value.report?.summary;
+        const profit = value.report?.details?.profit;
+        const incomplete = summary?.expenseRecognitionIncomplete || summary?.incompleteExpenseCount
+          || summary?.missingCostLineCount || profit?.missingItemDetailsCount || profit?.missingStockCostCount;
         return {
           kind: "financial_report_analysis",
           generatedAt: value.generatedAt ?? new Date().toISOString(),
           period: value.period ?? "30d",
           coverage: [...financialCoverage],
-          report: value.report,
+          report: incomplete
+            ? {
+                ...value.report,
+                summary: {
+                  ...summary, estimatedNetProfit: null,
+                  ...(summary?.expenseRecognitionIncomplete ? { expenseTotal: null } : {}),
+                },
+              }
+            : value.report,
         };
       },
     }),

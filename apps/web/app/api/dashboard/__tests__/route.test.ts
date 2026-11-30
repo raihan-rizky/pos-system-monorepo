@@ -14,7 +14,7 @@ const manualIncomeFindManyMock = vi.hoisted(() => vi.fn());
 const customerReceivablePaymentFindManyMock = vi.hoisted(() => vi.fn());
 const receivableFindManyMock = vi.hoisted(() => vi.fn());
 const getGlobalRolePermissionsMock = vi.hoisted(() => vi.fn());
-const loadReceivableBalanceMock = vi.hoisted(() => vi.fn());
+const loadReceivableBreakdownMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/rbac/guard", () => ({
   requirePermission: requirePermissionMock,
@@ -22,7 +22,7 @@ vi.mock("@/lib/rbac/guard", () => ({
 }));
 
 vi.mock("@/features/rbac/helpers/rbac-server", () => ({ getGlobalRolePermissions: getGlobalRolePermissionsMock }));
-vi.mock("@/features/customer-debt/services/receivable-balance", () => ({ loadReceivableBalance: loadReceivableBalanceMock }));
+vi.mock("@/features/customer-debt/services/receivable-balance", () => ({ loadReceivableBreakdown: loadReceivableBreakdownMock }));
 
 vi.mock("@pos/db", () => ({
   db: {
@@ -31,7 +31,7 @@ vi.mock("@pos/db", () => ({
       groupBy: transactionGroupByMock,
       aggregate: transactionAggregateMock,
     },
-    transactionItem: { groupBy: transactionItemGroupByMock },
+    inventoryLog: { findMany: async () => [] }, transactionItem: { groupBy: transactionItemGroupByMock },
     manualIncome: { findMany: manualIncomeFindManyMock },
     customerReceivablePayment: { findMany: customerReceivablePaymentFindManyMock },
     customerReceivable: { findMany: receivableFindManyMock },
@@ -44,7 +44,7 @@ describe("GET /api/dashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getGlobalRolePermissionsMock.mockResolvedValue(buildDefaultRolePermissions());
-    loadReceivableBalanceMock.mockResolvedValue(0);
+    loadReceivableBreakdownMock.mockResolvedValue({ total: 0, incompleteCount: 0 });
     manualIncomeFindManyMock.mockResolvedValue([]);
     customerReceivablePaymentFindManyMock.mockResolvedValue([]);
     receivableFindManyMock.mockResolvedValue([]);
@@ -249,14 +249,14 @@ describe("GET /api/dashboard", () => {
     permissions.SALES.resources["customer.receivable"].read = true;
     getGlobalRolePermissionsMock.mockResolvedValueOnce(permissions);
     requirePermissionMock.mockResolvedValueOnce({ id: "sales-1", role: "SALES", storeId: "store-main" });
-    loadReceivableBalanceMock.mockResolvedValue(125_000);
+    loadReceivableBreakdownMock.mockResolvedValue({ total: 125_000, incompleteCount: 1 });
 
     const { GET } = await import("../route");
     const response = await GET();
     const body = await response.json();
 
     expect(body.receivableBalance).toBe(125_000);
-    expect(loadReceivableBalanceMock).toHaveBeenCalledWith("store-main", "2026-07-09");
+    expect(loadReceivableBreakdownMock).toHaveBeenCalledWith("store-main", "2026-07-09");
   });
 
   it("returns null when the role lacks customer receivable read access", async () => {
@@ -272,6 +272,6 @@ describe("GET /api/dashboard", () => {
     const body = await response.json();
 
     expect(body.receivableBalance).toBeNull();
-    expect(loadReceivableBalanceMock).not.toHaveBeenCalled();
+    expect(loadReceivableBreakdownMock).not.toHaveBeenCalled();
   });
 });

@@ -61,8 +61,10 @@ export async function GET(request: Request) {
     ]);
     const body: DailyIncomeResponse = { date: report?.date ?? date };
     if (report) for (const key of allowed) Object.assign(body, { [key]: report[key] });
+    if (allowed.includes("outstandingDp") && report?.outstandingDpIncomplete) body.outstandingDpIncomplete = true;
     if (canReadReceivableBalance && receivableBalance !== undefined) {
       body.receivableBalance = receivableBalance.total;
+      if (receivableBalance.incompleteCount > 0) body.receivableBalanceIncomplete = true;
       body.receivableNotaBalance = receivableBalance.nota;
       body.receivableManualBalance = receivableBalance.manual;
     }

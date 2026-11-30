@@ -437,7 +437,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           <KpiCard
             label="Terkumpul"
             value={formatRupiahPrecise(summary?.collected ?? 0)}
-            hint="Menurut tanggal bayar"
+            hint="Tanggal nota & pembayaran"
             tone="success"
             loading={isLoading}
             icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
@@ -446,8 +446,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             infoText={{
               title: "Uang Terkumpul",
               description:
-                "Uang yang diterima pada periode ini, termasuk pembayaran nota dari periode lain dan pemasukan manual.",
-              formula: "pembayaran bersih nota + pemasukan manual + pembayaran piutang manual",
+                "Pembayaran awal mengikuti tanggal nota. Pelunasan, pembayaran piutang manual, dan pengembalian dana pemasok mengikuti tanggal pencatatannya.",
+              formula: "pembayaran bersih nota + pemasukan manual + pembayaran piutang manual + pengembalian dana pemasok",
             }}
           />
           <KpiCard
@@ -468,8 +468,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           />
           <KpiCard
             label="Pengeluaran"
-            value={formatRupiahPrecise(summary?.expenseTotal ?? 0)}
-            hint={`${summary?.expenseEntryCount ?? 0} entri`}
+            value={summary?.expenseRecognitionIncomplete ? "Belum tersedia" : formatRupiahPrecise(summary?.expenseTotal ?? 0)}
+            hint={summary?.expenseRecognitionIncomplete ? "Riwayat belum lengkap" : `${summary?.expenseEntryCount ?? 0} entri`}
             tone="danger"
             loading={isLoading}
             icon={<ReceiptText className="h-4 w-4" aria-hidden="true" />}
@@ -478,8 +478,8 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
             infoText={{
               title: "Pengeluaran",
               description:
-                "Pengeluaran, pembelian barang, dan pembayaran utang pemasok yang diakui pada periode ini.",
-              formula: "pengeluaran setelah kembalian + pembayaran utang pemasok tercatat",
+                "Pengeluaran mengikuti pencatatan Keuangan. Transfer memakai tanggal bayar, giro memakai tanggal jatuh tempo.",
+              formula: "pengeluaran yang diakui dalam rentang tanggal",
             }}
           />
           <KpiCard

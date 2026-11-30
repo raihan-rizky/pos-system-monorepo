@@ -12,7 +12,7 @@ describe("daily income guidance", () => {
     expect(JSON.stringify(workflow?.steps)).toContain("WIB");
     expect(JSON.stringify(workflow?.steps)).toContain("metode pembayaran");
   });
-  it("helps SALES distinguish daily receipts from the current open DP balance", () => {
+  it("helps SALES distinguish daily receipts from the historical DP balance", () => {
     const guide = HELP_ROLE_CONTENT.SALES.find(row => row.id === "sales-daily-income");
     expect(guide).toBeDefined();
     const text = JSON.stringify(guide);
@@ -21,7 +21,7 @@ describe("daily income guidance", () => {
     expect(guide?.steps.every(row => row.visual?.page === "finance")).toBe(true);
     const workflow = FAQ_WORKFLOWS.find(row => row.id === "faq-q52-daily-income");
     expect(JSON.stringify(workflow)).toContain("Lihat sebagai Sales");
-    expect(text).toContain("bukan saldo historis");
+    expect(text).toContain("hingga tanggal pilihan");
   });
   it("explains the OWNER preview and its saved SALES grants", () => {
     const ownerGuide = HELP_ROLE_CONTENT.OWNER.find(row => row.id === "owner-reports");

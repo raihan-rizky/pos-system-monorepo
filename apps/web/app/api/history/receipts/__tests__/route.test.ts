@@ -262,7 +262,13 @@ describe("Riwayat penerimaan dan Outstanding DP", () => {
     expect((await route.GET(request(params.toString()))).status).toBe(200);
   });
 
-  it("memakai sisa DP terkini dari nota sebelumnya dan mengecualikan Tempo", async () => {
+  it("menampilkan saldo DP sebelum pelunasan dan mengecualikan Tempo", async () => {
+    const paymentDate = new Date("2026-11-10T03:00:00Z");
+    const settled = { ...dp, status: "COMPLETED", amountPaid: 100_000,
+      payments: [{ id: "dp-initial", method: "CASH", amount: 25_000, createdAt: paymentDate }],
+      debtPaymentLogs: [{ id: "dp-settlement", paymentMethod: "TRANSFER", amount: 75_000, createdAt: new Date("2026-11-12T03:00:00Z") }],
+    };
+    mocks.transactions.mockImplementation(async query => query.select?.payments ? [oldInvoice, settled] : [{ id: "dp", invoiceNumber: "INV-DP" }]);
     const route = await loadRoute(); expect(route).not.toBeNull(); if (!route) return;
     const body = await (await route.GET(request("mode=outstanding-dp&dateFrom=2026-11-11&dateTo=2026-11-11"))).json();
     expect(body.items).toEqual([expect.objectContaining({ transactionId: "dp", amount: 75_000, isReceivableNota: false })]);

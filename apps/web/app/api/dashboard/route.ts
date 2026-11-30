@@ -7,8 +7,9 @@ import { apiError } from "@/lib/api/responses";
 import { getGlobalRolePermissions } from "@/features/rbac/helpers/rbac-server";
 import { canRolePerformAction } from "@/features/rbac/helpers/rbac-core";
 import { resolveIncomeAccess } from "@/features/financial-report/helpers/income-access";
+import { buildFinancialReport, type FinancialReportInventoryLog, type FinancialReportTransaction } from "@/features/financial-report/helpers/report-core";
 import { loadIncomePeriod } from "@/features/financial-report/services/daily-income";
-import { loadReceivableBalance } from "@/features/customer-debt/services/receivable-balance";
+import { loadReceivableBreakdown } from "@/features/customer-debt/services/receivable-balance";
 import {
   SALES_GROUP_LABELS,
   type SalesGroup,
@@ -24,12 +25,6 @@ const SALES_GROUP_ORDER: readonly SalesGroup[] = [
   "INK",
   "OTHER",
 ];
-
-type DashboardItem = {
-  quantity: number;
-  unitCost: unknown;
-  subtotal: unknown;
-};
 
 type LowStockProduct = {
   id: string;
@@ -74,17 +69,14 @@ export async function GET() {
       ? canRolePerformAction(user.role, "transaction", "read", rolePermissions) &&
         canRolePerformAction(user.role, "customer.receivable", "read", rolePermissions)
       : false;
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const firstChartDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const firstDayOfMonth = new Date(`${monthStartKey}T00:00:00+07:00`);
     const last30Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
-    const statsRangeStart = new Date(
-      Math.min(firstDayOfMonth.getTime(), firstChartDay.getTime()),
-    );
+    const statsRangeStart = new Date(`${incomeStartKey}T00:00:00+07:00`);
 
     // Parallel execution of all queries to prevent timeouts
     const [
       transactionStats,
+      inventoryLogs,
       totalProducts,
       lowStockProducts,
       topSalespersonsRaw,
@@ -93,25 +85,32 @@ export async function GET() {
       productionStatusCountsRaw,
       dpTransactionsRaw,
       incomePeriod,
-      receivableBalance,
+      receivableSnapshot,
     ] = await Promise.all([
       // 1. Revenue, profit, chart, and payment mix share one transaction range.
       db.transaction.findMany({
         where: {
           storeId,
-          invoiceDate: { gte: statsRangeStart },
+          invoiceDate: { gte: statsRangeStart, lt: todayEndWib },
           status: { in: ["COMPLETED", "DP"] },
         },
         select: {
-          invoiceDate: true,
+          id: true, invoiceNumber: true, invoiceDate: true, discount: true, tax: true, change: true,
           total: true,
           status: true,
           amountPaid: true,
           paymentMethod: true,
           items: {
-            select: { quantity: true, unitCost: true, subtotal: true },
+            select: { productName: true, quantity: true, unitCost: true, subtotal: true },
           },
         },
+      }),
+      db.inventoryLog.findMany({
+        where: {
+          product: { storeId }, createdAt: { gte: statsRangeStart, lt: todayEndWib },
+          OR: [{ reason: { in: ["WASTE", "USAGE", "OPNAME", "MANUAL_ADJUSTMENT"] } }, { reason: null }],
+        },
+        select: { type: true, reason: true, quantity: true, unitCost: true, createdAt: true },
       }),
       // 2. Total Products
       db.product.count({
@@ -188,32 +187,51 @@ export async function GET() {
         initialPaymentDate: "received", includeSupplierRefunds: false,
       }) : Promise.resolve(null),
       // 10. Outstanding Tempo and manual customer receivables for this store.
-      canReadReceivables ? loadReceivableBalance(storeId, todayKey) : Promise.resolve(null),
+      canReadReceivables ? loadReceivableBreakdown(storeId, todayKey) : Promise.resolve(null),
     ]);
 
-    // Calculate exact profit helper
-    const calculateProfit = (items: DashboardItem[]) => {
-      let profit = 0;
-      items.forEach(i => {
-         if (i.unitCost === null || i.unitCost === undefined) return;
-         const cost = Number(i.unitCost);
-         const sub = Number(i.subtotal || 0);
-         profit += sub - (cost * i.quantity);
+    const profitTransactions: FinancialReportTransaction[] = transactionStats.map(transaction => ({
+      ...transaction,
+      createdAt: transaction.invoiceDate,
+      total: Number(transaction.total), tax: Number(transaction.tax), amountPaid: Number(transaction.amountPaid),
+      change: Number(transaction.change), discount: Number(transaction.discount),
+      items: transaction.items.map(item => ({
+        ...item, subtotal: Number(item.subtotal), unitCost: item.unitCost == null ? null : Number(item.unitCost),
+      })),
+    }));
+    const stockForProfit: FinancialReportInventoryLog[] = inventoryLogs.map(row => ({
+      ...row, unitCost: row.unitCost == null ? null : Number(row.unitCost),
+    }));
+    const buildProfit = (from: string) => {
+      const fromWib = new Date(`${from}T00:00:00+07:00`);
+      return buildFinancialReport({
+        dateFrom: from, dateTo: todayKey,
+        transactions: profitTransactions.filter(row => row.createdAt >= fromWib),
+        inventoryLogs: stockForProfit.filter(row => row.createdAt && row.createdAt >= fromWib),
+        shifts: [], collectionTransactions: [],
       });
-      return profit;
     };
+    const monthly = buildProfit(monthStartKey);
+    const todayReport = buildProfit(todayKey);
+    const chartProfit = monthStartKey <= chartStartKey ? monthly : buildProfit(chartStartKey);
+    const manualRevenue = (from: string) => (incomePeriod?.contributions ?? [])
+      .filter(row => row.date >= from && row.source === "manual")
+      .reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
+    const todayOmzet = todayReport.summary.revenue + manualRevenue(todayKey);
+    const monthlyOmzet = monthly.summary.revenue + manualRevenue(monthStartKey);
+    const isProfitIncomplete = (report: ReturnType<typeof buildFinancialReport>) =>
+      report.summary.missingCostLineCount > 0 || report.details.profit.missingItemDetailsCount > 0
+      || report.details.profit.missingStockCostCount > 0;
 
     // Process all overlapping transaction buckets in one pass.
     let todaySalesRevenue = 0;
-    let todayProfit = 0;
     let monthlySalesRevenue = 0;
-    let monthlyProfit = 0;
     const dailyData: Record<string, { revenue: number | null; profit: number }> = {};
     for (let i = 0; i < 7; i++) {
       const d = new Date(todayStartWib.getTime() - i * 86_400_000);
       const dateStr = jakartaDateKey(d);
       const day = incomePeriod?.days.find(row => row.date === dateStr);
-      dailyData[dateStr] = { revenue: incomeAccess?.periodTotals ? day?.total ?? 0 : null, profit: 0 };
+      dailyData[dateStr] = { revenue: incomeAccess?.periodTotals ? day?.total ?? 0 : null, profit: chartProfit.trend.points.find(point => point.bucketKey === dateStr)?.labaKotor ?? 0 };
     }
     const paymentMixMap = new Map<string, { revenue: number; txCount: number }>();
 
@@ -223,17 +241,14 @@ export async function GET() {
           ? transaction.amountPaid
           : transaction.total || 0,
       );
-      const profit = calculateProfit(transaction.items);
       const invoiceTime = transaction.invoiceDate.getTime();
 
       if (invoiceTime >= firstDayOfMonth.getTime()) {
         monthlySalesRevenue += revenue;
-        monthlyProfit += profit;
       }
 
-      if (invoiceTime >= today.getTime()) {
+      if (invoiceTime >= todayStartWib.getTime()) {
         todaySalesRevenue += revenue;
-        todayProfit += profit;
 
         const payment = paymentMixMap.get(transaction.paymentMethod) || {
           revenue: 0,
@@ -244,10 +259,6 @@ export async function GET() {
         paymentMixMap.set(transaction.paymentMethod, payment);
       }
 
-      const dateStr = jakartaDateKey(transaction.invoiceDate);
-      if (dailyData[dateStr]) {
-        dailyData[dateStr].profit += profit;
-      }
     });
 
     const revenueChart = Object.entries(dailyData)
@@ -314,10 +325,14 @@ export async function GET() {
     return NextResponse.json({
       todayRevenue,
       todaySalesRevenue,
-      todayProfit,
+      todayProfit: todayReport.summary.grossProfit,
+      todayGrossMargin: incomeAccess?.dailyTotal && todayOmzet > 0 ? todayReport.summary.grossProfit / todayOmzet : null,
+      todayProfitIncomplete: isProfitIncomplete(todayReport),
       monthlyRevenue,
       monthlySalesRevenue,
-      monthlyProfit,
+      monthlyProfit: monthly.summary.grossProfit,
+      monthlyGrossMargin: incomeAccess?.periodTotals && monthlyOmzet > 0 ? monthly.summary.grossProfit / monthlyOmzet : null,
+      monthlyProfitIncomplete: isProfitIncomplete(monthly),
       totalProducts,
       topProducts: topProductsRaw.slice(0, 5).map((tp) => ({
         name: tp.productName,
@@ -346,8 +361,12 @@ export async function GET() {
         count: ps._count.id,
       })),
       dpTransactions: dpTransactionsRaw,
-      totalOutstandingDP: incomePeriod?.outstandingDp.reduce((sum, row) => sum + row.remaining, 0) ?? null,
-      receivableBalance,
+      totalOutstandingDP: incomePeriod
+        ? incomePeriod.outstandingDp.reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100
+        : null,
+      ...(incomePeriod?.outstandingDpIncomplete ? { outstandingDpIncomplete: true } : {}),
+      receivableBalance: receivableSnapshot?.total ?? null,
+      ...(receivableSnapshot?.incompleteCount ? { receivableBalanceIncomplete: true } : {}),
       paymentMixToday,
     });
   } catch (error) {

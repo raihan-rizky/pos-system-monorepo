@@ -130,7 +130,7 @@ describe("daily cash received", () => {
     expect(report.outstandingDp).toBe(25_000);
   });
   it("excludes future, inactive, fully paid, and TEMPO invoices from the current open DP balance", () => {
-    const dp = transaction({ status: "DP", total: 50_000, amountPaid: 25_000 });
+    const dp = transaction({ status: "DP", total: 50_000, amountPaid: 25_000, payments: [] });
     const report = buildDailyIncome({ date, transactions: [
       dp, dp,
       { ...dp, id: "midnight", createdAt: new Date("2026-11-05T17:00:00Z") },

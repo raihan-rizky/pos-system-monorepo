@@ -68,7 +68,7 @@ describe("financial report KPI details", () => {
     expect([
       "Tanggal nota / pencatatan manual",
       "Tanggal nota & mutasi stok",
-      "Tanggal pengeluaran & pembayaran pemasok",
+      "Tanggal pencatatan Keuangan",
     ].filter(label => !visibleText.includes(label))).toEqual([]);
   });
 

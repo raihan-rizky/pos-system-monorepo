@@ -357,7 +357,8 @@ describe("FAQ workflow catalog", () => {
     expect(JSON.stringify(expense)).toContain("Badge Pembelian Barang");
     expect(JSON.stringify(expense)).toContain("memilih tindakan pembelian atau pembayaran sesuai izin");
     expect(JSON.stringify(report)).toContain("Lihat rincian angka");
-    expect(JSON.stringify(report)).toContain("pengeluaran manual, Pembelian Barang, dan pembayaran utang pemasok");
+    expect(JSON.stringify(report)).toContain("kategori dan tanggal pencatatan Keuangan");
+    expect(JSON.stringify(report)).toContain("giro mengikuti tanggal jatuh tempo");
     expect(JSON.stringify(purchase)).toContain("Pengeluaran kategori Bahan");
   });
 
@@ -422,13 +423,12 @@ describe("FAQ workflow catalog", () => {
     const report = FAQ_WORKFLOWS.find(workflow => workflow.faqNumber === 52)!;
     const text = JSON.stringify(report.steps);
 
-    expect(text).toContain("Piutang merangkum sisa transaksi Tempo, Piutang Nota, dan Piutang Manual");
-    expect(text).toContain("tanggal akhir rentang");
-    expect(text).toContain("pembayaran yang bertanggal hingga tanggal akhir rentang");
+    expect(text).toContain("Piutang merangkum sisa nota Tempo dan Piutang Manual");
+    expect(text).toContain("pembayaran yang bertanggal hingga akhir tanggal pilihan");
     expect(text).toContain("tanggal pilihan");
     expect(text).toContain("Lihat piutang (customer.receivable:read)");
     expect(text).toContain("role yang digunakan");
-    expect(text).toContain("Sisa transaksi berstatus DP. Tidak termasuk Tempo, Piutang Nota, atau Piutang Manual.");
+    expect(text).toContain("sisa pembayaran nota DP non-Tempo hingga tanggal pilihan");
     expect(text).toContain("Klik baris nota untuk membuka popup nota");
   });
 });

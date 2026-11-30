@@ -66,10 +66,14 @@ export interface DashboardData {
   todayRevenue: number | null;
   todaySalesRevenue?: number;
   todayProfit: number;
+  todayGrossMargin?: number | null;
+  todayProfitIncomplete?: boolean;
   todayTransactionCount: number;
   monthlyRevenue: number | null;
   monthlySalesRevenue?: number;
   monthlyProfit: number;
+  monthlyGrossMargin?: number | null;
+  monthlyProfitIncomplete?: boolean;
   monthlyTransactionCount: number;
   topProducts: TopProduct[];
   topProductGroups?: TopProductGroup[];
@@ -80,7 +84,9 @@ export interface DashboardData {
   topCustomers: TopCustomer[];
   productionStatusCounts: ProductionStatusCount[];
   dpTransactions: Transaction[];
+  outstandingDpIncomplete?: boolean;
   totalOutstandingDP: number | null;
   receivableBalance: number | null;
+  receivableBalanceIncomplete?: boolean;
   paymentMixToday: PaymentMixRow[] | null;
 }

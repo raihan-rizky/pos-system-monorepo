@@ -15,7 +15,7 @@ import {
   Receipt,
   Sparkles,
 } from "lucide-react";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, formatRupiahPrecise } from "@/lib/utils";
 import { useTransactions } from "@/hooks/useTransactions";
 import type { Transaction } from "@/hooks/useTransactions";
 import { useDashboard } from "@/features/dashboard/hooks/useDashboard";
@@ -67,17 +67,8 @@ export default function DashboardPage() {
 
   const todayLabel = useMemo(() => formatTodayLabel(), []);
 
-  const todayMargin = useMemo(() => {
-    const revenue = dashboardData?.todaySalesRevenue ?? dashboardData?.todayRevenue ?? 0;
-    const profit = dashboardData?.todayProfit ?? 0;
-    return revenue > 0 ? (profit / revenue) * 100 : 0;
-  }, [dashboardData?.todaySalesRevenue, dashboardData?.todayRevenue, dashboardData?.todayProfit]);
-
-  const monthlyMargin = useMemo(() => {
-    const revenue = dashboardData?.monthlySalesRevenue ?? dashboardData?.monthlyRevenue ?? 0;
-    const profit = dashboardData?.monthlyProfit ?? 0;
-    return revenue > 0 ? (profit / revenue) * 100 : 0;
-  }, [dashboardData?.monthlySalesRevenue, dashboardData?.monthlyRevenue, dashboardData?.monthlyProfit]);
+  const todayMargin = dashboardData?.todayGrossMargin;
+  const monthlyMargin = dashboardData?.monthlyGrossMargin;
 
   const lowStockCount = dashboardData?.lowStockProducts?.length ?? 0;
 
@@ -136,11 +127,12 @@ export default function DashboardPage() {
               value={dashboardData?.todayRevenue === null ? "Tidak memiliki izin" : formatRupiah(dashboardData?.todayRevenue ?? 0)}
               hint={
                 <>
-                  Profit{" "}
+                  Laba Kotor{" "}
                   <span className="font-semibold text-emerald-700">
-                    {formatRupiah(dashboardData?.todayProfit ?? 0)}
+                    {formatRupiahPrecise(dashboardData?.todayProfit ?? 0)}
                   </span>{" "}
-                  · margin {todayMargin.toFixed(1)}%
+                  {todayMargin != null && <> · margin {(todayMargin * 100).toFixed(1)}%</>}
+                  {dashboardData?.todayProfitIncomplete && <> · HPP belum lengkap</>}
                 </>
               }
               tone="brand"
@@ -152,11 +144,12 @@ export default function DashboardPage() {
               value={dashboardData?.monthlyRevenue === null ? "Tidak memiliki izin" : formatRupiah(dashboardData?.monthlyRevenue ?? 0)}
               hint={
                 <>
-                  Profit{" "}
+                  Laba Kotor{" "}
                   <span className="font-semibold text-emerald-700">
-                    {formatRupiah(dashboardData?.monthlyProfit ?? 0)}
+                    {formatRupiahPrecise(dashboardData?.monthlyProfit ?? 0)}
                   </span>{" "}
-                  · margin {monthlyMargin.toFixed(1)}%
+                  {monthlyMargin != null && <> · margin {(monthlyMargin * 100).toFixed(1)}%</>}
+                  {dashboardData?.monthlyProfitIncomplete && <> · HPP belum lengkap</>}
                 </>
               }
               tone="success"
@@ -165,8 +158,8 @@ export default function DashboardPage() {
             />
             <StatTile
               label="Outstanding DP"
-              value={dashboardData?.totalOutstandingDP === null ? "Belum tersedia" : formatRupiah(dashboardData?.totalOutstandingDP ?? 0)}
-              hint="Sisa transaksi berstatus DP. Tidak termasuk Tempo atau Piutang Manual."
+              value={dashboardData?.totalOutstandingDP === null ? "Belum tersedia" : formatRupiahPrecise(dashboardData?.totalOutstandingDP ?? 0)}
+              hint={dashboardData?.outstandingDpIncomplete ? "Riwayat pembayaran belum lengkap" : "Sisa pembayaran nota DP non-Tempo hingga hari ini."}
               tone="warning"
               loading={dashLoading}
               icon={<Hourglass className="h-4 w-4" aria-hidden="true" />}
@@ -174,8 +167,8 @@ export default function DashboardPage() {
             {dashboardData && dashboardData.receivableBalance !== null && (
               <StatTile
                 label="Piutang"
-                value={formatRupiah(dashboardData?.receivableBalance ?? 0)}
-                hint="Tempo dan Piutang Manual"
+                value={formatRupiahPrecise(dashboardData?.receivableBalance ?? 0)}
+                hint={dashboardData?.receivableBalanceIncomplete ? "Riwayat pembayaran belum lengkap" : "Tempo dan Piutang Manual"}
                 tone="warning"
                 loading={dashLoading}
                 icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
