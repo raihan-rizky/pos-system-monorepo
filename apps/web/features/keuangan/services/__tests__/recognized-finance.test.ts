@@ -44,12 +44,24 @@ type Build = (input: {
   expenses: unknown[];
   backdatedPurchases: unknown[];
   includeActualCash?: boolean;
+  includeActualCashSources?: boolean;
   manualPayables?: unknown;
   correctionCash?: unknown;
 }) => Result;
 const build = () => (finance as { buildRecognizedExpenses?: Build }).buildRecognizedExpenses;
 
 describe("pengeluaran kas aktual", () => {
+  it("retains the original purchase payment that makes up the cash total when requested", () => {
+    const result = build()?.({
+      storeId: "store-1", month: "2026-11", now: date("2027-01-10"), expenses: [expense], backdatedPurchases: [],
+      includeActualCash: true, includeActualCashSources: true,
+    });
+    expect(result?.actualCash).toMatchObject({
+      daily: [{ date: "2026-11-10", total: 30_000 }],
+      sources: [{ id: "payment-1", label: "Pembayaran PB-1", date: "2026-11-10", value: 30_000 }],
+    });
+  });
+
   it("uses payment dates for early and late giro across different months", () => {
     const input = {
       storeId: "store-1", now: date("2027-01-10"), expenses: [expense], backdatedPurchases: [], includeActualCash: true,

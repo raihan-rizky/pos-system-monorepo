@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useState, type ComponentProps } from "react";
-import { useFinancialAnalysisAccess, useWeeklyFinancialAnalysis } from "@/features/financial-analysis/use-financial-analysis";
+import { useFinancialAnalysisAccess } from "@/features/financial-analysis/use-financial-analysis";
+import { useMonthlyFinancialAnalysis } from "@/features/financial-analysis/use-monthly-financial-analysis";
 import { useNotifications } from "@/features/notifications/components/NotificationProvider";
 import { AssistantLauncher } from "./AssistantLauncher";
 import launcherStyles from "./assistant-launcher.module.css";
@@ -18,8 +19,8 @@ const AssistantWidget = dynamic(
 );
 
 function WeeklyDormantLauncher(props: ComponentProps<typeof AssistantLauncher>) {
-  const weekly = useWeeklyFinancialAnalysis();
-  return <AssistantLauncher {...props} weeklyUnread={weekly.unread} />;
+  const monthly = useMonthlyFinancialAnalysis();
+  return <AssistantLauncher {...props} weeklyUnread={monthly.unread} />;
 }
 
 function DormantAssistantLauncher({ loading = false, onOpen }: {

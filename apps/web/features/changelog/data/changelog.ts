@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "monthly-financial-ai-review",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Analisis Keuangan Bulan Ini",
+      summary: "Baca saran Pak Teladan dan klik angka untuk menelusuri sumber hingga nota.",
+    },
+    title: "Analisis Keuangan Bulan Ini",
+    summary: "Baca kesimpulan dan saran bulan berjalan di Laporan Keuangan atau Pak Teladan. Klik angka untuk memeriksa perhitungan dan nota yang tersedia.",
+    kind: "improvement",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report?analysis=monthly",
+    visual: "financial",
+    steps: [
+      { title: "Buka analisis", detail: "Pilih Analisis Keuangan Bulan Ini dari Laporan Keuangan atau Pak Teladan." },
+      { title: "Periksa angka", detail: "Klik angka tebal, lalu pilih nomor nota jika tersedia." },
+      { title: "Perbarui jika perlu", detail: "Pilih Analisis AI Keseluruhan jika kamu punya izin membuat analisis." },
+    ],
+  },
+  {
     id: "weekly-financial-ai-review",
     date: "2026-11-30",
     revision: 1,

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { generateChartFinding, generateWeeklyFindings } from "../services/generate";
+import { generateChartFinding, generateMonthlyFindings, generateWeeklyFindings } from "../services/generate";
 import type { WeeklyFinancialReview } from "../contracts";
+import { getMonthlyAnalysisRanges, MONTHLY_AREAS } from "../monthly-contracts";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), config: vi.fn() }));
 vi.mock("openai", () => ({
@@ -65,6 +66,28 @@ describe("financial analysis generation", () => {
     expect(prompt).not.toContain(previous.id);
     expect(prompt).not.toContain("generatedAt");
     expect(prompt).not.toContain("weeks");
+  });
+
+  it("requests one structured monthly finding with model-independent amounts", async () => {
+    const area = { status: "limited", text: "Datanya masih terbatas." };
+    const monthly = {
+      conclusion: { status: "attention", text: "Saldo kas bersih {{netCash}}. Cek pengeluaran dulu." },
+      areas: Object.fromEntries(MONTHLY_AREAS.map(key => [key, area])),
+      advice: ["Buka rincian kas bersih {{netCash}} untuk cek pembayaran terbesar."],
+    };
+    const evidence = {
+      asOf: "2026-11-30", metrics: { netCash: { label: "Arus kas bersih", value: -900, unit: "IDR" as const } },
+      partialProfit: false, comparison: getMonthlyAnalysisRanges(new Date("2026-11-30T00:00:00Z")).comparison,
+      trend: [], previous: null,
+    };
+    respond(JSON.stringify(monthly));
+    await expect(generateMonthlyFindings(evidence)).resolves.toEqual(monthly);
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({
+      model: "cx/gpt-6-luna(max)", response_format: { json_schema: { name: "monthly_financial_analysis" } },
+    });
+    respond(JSON.stringify({ ...monthly, advice: ["Potong pengeluaran Rp100."] }));
+    await expect(generateMonthlyFindings(evidence)).rejects.toThrow();
   });
 
   it.each([

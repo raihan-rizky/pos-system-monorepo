@@ -135,7 +135,7 @@ class WeeklyCliTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             runtime = Path(temp).resolve()
-            module = runtime / "services/analysis-service.ts"
+            module = runtime / "services/monthly-service.ts"
             module.parent.mkdir()
             db = runtime / "node_modules/@pos/db"
             db.mkdir(parents=True)
@@ -153,7 +153,7 @@ class WeeklyCliTests(unittest.TestCase):
                 with self.subTest(counts=counts):
                     (runtime / "closed").unlink(missing_ok=True)
                     module.write_text(
-                        "export async function runWeeklyFinancialAnalysis() {\n"
+                        "export async function runMonthlyFinancialAnalysis() {\n"
                         "  console.log('private model output'); console.error('private DB output');\n"
                         f"  {behavior}\n}}\n",
                         encoding="utf-8",

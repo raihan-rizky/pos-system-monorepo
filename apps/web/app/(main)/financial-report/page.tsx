@@ -35,6 +35,7 @@ import { PaymentBreakdownCard } from "@/features/financial-report/components/Pay
 import { RankedListCard } from "@/features/financial-report/components/RankedListCard";
 import { ShiftReconciliationCard } from "@/features/financial-report/components/ShiftReconciliationCard";
 import { LossStokBreakdownCard } from "@/features/financial-report/components/LossStokBreakdownCard";
+import { MonthlyFinancialReportSection } from "@/features/financial-analysis/components/MonthlyFinancialReview";
 import { WeeklyFinancialReportSection } from "@/features/financial-analysis/components/WeeklyFinancialReview";
 import { financialAnalysisLocation, type FinancialAnalysisLocation } from "@/features/financial-analysis/financial-analysis-client";
 
@@ -408,9 +409,10 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           </div>
         )}
 
-        <WeeklyFinancialReportSection view={previewSales ? "sales" : undefined}
-          requestedOpen={analysisLocation?.kind === "weekly"}
-          requestedArea={analysisLocation?.kind === "weekly" ? analysisLocation.area : undefined} />
+        {!previewSales && <MonthlyFinancialReportSection
+          requestedOpen={analysisLocation?.kind === "monthly"} />}
+        {!previewSales && analysisLocation?.kind === "weekly" &&
+          <WeeklyFinancialReportSection requestedOpen requestedArea={analysisLocation.area} />}
 
         {(report || isLoading) && <section
           aria-label="Ringkasan KPI"

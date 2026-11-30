@@ -11,6 +11,7 @@
 }
 
 .badges { display: flex; min-height: 2.75rem; align-items: center; gap: 0.3rem; }
+.badges:empty { display: none; }
 .general, .weekly {
   display: inline-flex;
   align-items: center;
@@ -35,30 +36,40 @@
 .orb {
   position: relative;
   display: grid;
-  width: 6rem;
-  height: 6rem;
+  width: 2.75rem;
+  height: 2.75rem;
   place-items: center;
   padding: 0;
-  border: 1px solid #5e9ac7;
+  border: 0;
   border-radius: 50%;
   color: var(--launcher-ink);
-  background: radial-gradient(circle at 36% 22%, #245782 0, #123657 48%, #0d2239 100%);
-  box-shadow: 0 0.6rem 1.4rem #112e4f5c, inset 0 0 0 4px #b4e6ff18;
+  background: transparent;
   cursor: pointer;
   pointer-events: auto;
   transition: transform 160ms ease, border-color 160ms ease;
 }
 
-.orb:hover { transform: translateY(-2px); border-color: var(--launcher-cyan); }
+.orb:hover { transform: translateY(-2px); }
 .orb:focus-visible, .weekly:focus-visible { outline: 2px solid #0c6499; outline-offset: 3px; }
-.orbArtwork { display: grid; place-items: center; pointer-events: none; }
+.orbArtwork {
+  position: relative;
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  place-items: center;
+  border: 1px solid #5e9ac7;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 22%, #245782 0, #123657 48%, #0d2239 100%);
+  box-shadow: 0 0.3rem 0.75rem #112e4f5c;
+  pointer-events: none;
+}
 .orbArtwork::before {
   position: absolute;
-  inset: 4px;
+  inset: 1px;
   border-radius: 50%;
   opacity: 0;
   background: conic-gradient(from 214deg, var(--launcher-cyan), var(--launcher-mint), var(--launcher-lilac), var(--launcher-cyan));
-  mask-image: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask-image: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
   content: "";
 }
 

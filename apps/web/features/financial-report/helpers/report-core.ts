@@ -3,6 +3,7 @@ import { allocateIncomeItems, incomeClassification, incomeItemClassification, ty
 import { buildIncomePeriod } from "./income-period";
 import type { DailyManualIncome } from "./daily-income";
 import { buildReportPeriodBalances, type ReportBalanceManualReceivable, type ReportBalanceTransaction } from "./report-period-balances";
+import type { ReportEvidenceRow, ReportEvidenceSink } from "./report-evidence";
 
 type NullableNumber = number | string | null | undefined;
 
@@ -77,6 +78,7 @@ export type FinancialReportShift = {
 export type FinancialReport = ReturnType<typeof buildFinancialReport>;
 
 export type FinancialReportInventoryLog = {
+  id?: string;
   type: "IN" | "OUT" | "ADJUSTMENT";
   reason:
     | "WASTE"
@@ -323,6 +325,7 @@ export function buildFinancialReport({
   manualReceivables = [],
   balanceTransactions,
   balanceManualReceivables,
+  onEvidence,
 }: {
   dateFrom: string;
   dateTo: string;
@@ -337,6 +340,7 @@ export function buildFinancialReport({
   manualIncome?: DailyManualIncome[];
   manualReceivables?: import("./income-period").IncomePeriodInput["manualReceivables"];
   balanceTransactions?: ReportBalanceTransaction[];
+  onEvidence?: ReportEvidenceSink;
   balanceManualReceivables?: ReportBalanceManualReceivable[];
 }) {
   const paymentMap = new Map<
@@ -455,6 +459,7 @@ export function buildFinancialReport({
     const itemAmounts = new Map(allocations.filter(row => row.itemIndex !== null).map(row => [row.itemIndex, row.amount]));
     const point = trendIndex.get(bucketKeyForDate(transaction.invoiceDate ?? transaction.createdAt, granularity));
     if (point) point.omzet += net;
+    const evidenceLines: ReportEvidenceRow["lines"] = onEvidence ? [] : undefined;
     for (const [itemIndex, item] of transaction.items.entries()) {
       const quantity = toNumber(item.quantity);
       const itemRevenue = itemAmounts.get(itemIndex) ?? 0;
@@ -464,6 +469,7 @@ export function buildFinancialReport({
           : Math.round(toNumber(item.unitCost) * quantity * 100) / 100;
       const itemGrossProfit = itemCost === null ? 0 : itemRevenue - itemCost;
       const productKey = item.productId || item.productName;
+      evidenceLines?.push({ label: item.productName, revenue: itemRevenue, cost: itemCost });
 
       if (itemCost === null) {
         missingCostLineCount++;
@@ -534,6 +540,11 @@ export function buildFinancialReport({
     salespersonMap.set(salespersonName, salesperson);
     salespersonByTransaction.set(transaction.id, salespersonName);
     if (point) point.labaKotor += transactionGrossProfit;
+    onEvidence?.("invoice", {
+      id: transaction.id, label: transaction.invoiceNumber || "Nota tanpa nomor",
+      date: dateKey(transaction.invoiceDate ?? transaction.createdAt), amount: net, lines: evidenceLines,
+      ...(allocations[0]?.itemIndex === null && netCents > 0 && { missingDetails: true }),
+    });
   }
 
   const invoiceDates = new Map(confirmedTransactions.map(transaction => [transaction.id, transaction.invoiceDate ?? transaction.createdAt]));
@@ -614,6 +625,7 @@ export function buildFinancialReport({
     manualIncomeIds.add(entryId);
     manualIncomeCents += Math.round(entry.amount * 100);
     receiptCents.manualIncome += Math.round(entry.amount * 100);
+    onEvidence?.("manualIncome", { id: entry.id, label: "Pemasukan manual", date: entry.date, amount: entry.amount });
     const point = trendIndex.get(bucketKeyForDate(new Date(`${entry.date}T12:00:00+07:00`), granularity));
     if (point) point.omzet += entry.amount;
     addPayment(entry.method, entryId, entry.amount, entry.amount);
@@ -663,6 +675,9 @@ export function buildFinancialReport({
 
     if (reasonKey === "UNCLASSIFIED") lossStokUnclassifiedCount += 1;
     if (unitCost === null && signedQty !== 0) missingStockCostCount++;
+    if (onEvidence && log.id && log.createdAt && (unitCost !== null || signedQty !== 0)) {
+      onEvidence("stockLoss", { id: log.id, label: "Penyesuaian stok", date: dateKey(log.createdAt), amount: unitCost === null ? null : value });
+    }
 
     lossStokNet += value;
 

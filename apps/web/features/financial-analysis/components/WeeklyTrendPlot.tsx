@@ -15,11 +15,12 @@ const WIDTH = 420;
 const HEIGHT = 100;
 const PADDING_Y = 9;
 
-export function WeeklyTrendPlot({ weeks, metrics, selected, detailed = false }: {
+export function WeeklyTrendPlot({ weeks, metrics, selected, detailed = false, markers = true }: {
   weeks: FinancialWeekPoint[];
   metrics: readonly WeeklyMetric[];
   selected: number;
   detailed?: boolean;
+  markers?: boolean;
 }) {
   const values = weeks.flatMap((week) => metrics.map((metric) => week[metric])).filter((value) => value !== null);
   if (!values.length) return <p className={styles.noPlot}>Data grafik belum tersedia.</p>;
@@ -53,11 +54,11 @@ export function WeeklyTrendPlot({ weeks, metrics, selected, detailed = false }: 
         return <path key={metric} className={styles.trendLine} data-metric={metric} d={path} vectorEffect="non-scaling-stroke" />;
       })}
     </svg>
-    <div className={styles.pointLayer}>{metrics.map((metric) => weeks.map((week, index) => {
+    {markers && <div className={styles.pointLayer}>{metrics.map((metric) => weeks.map((week, index) => {
       const value = week[metric];
       return value === null ? null : <span key={`${metric}-${week.dateFrom}`} data-metric={metric}
         className={index === selected ? styles.activePoint : styles.point}
         style={{ left: `${x(index) / WIDTH * 100}%`, top: `${y(value) / HEIGHT * 100}%` }} />;
-    }))}</div>
+    }))}</div>}
   </div>;
 }

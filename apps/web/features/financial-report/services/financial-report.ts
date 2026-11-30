@@ -6,6 +6,8 @@ import { expenseCategoryLabel } from "@/features/keuangan/helpers/category-meta"
 import { withManualPayableSnapshot } from "./manual-payable-period";
 import { loadManualReceivablePeriod } from "./manual-receivable-period";
 import { buildFinancialReport } from "../helpers/report-core";
+import { buildReportPeriodBalances, type ReportPeriodBalance } from "../helpers/report-period-balances";
+import type { ReportEvidenceSink } from "../helpers/report-evidence";
 
 function addOneJakartaDay(dateKey: string) {
   const date = new Date(`${dateKey}T00:00:00+07:00`);
@@ -30,14 +32,20 @@ function toNumber(value: unknown): number {
 }
 
 export async function loadFinancialReport(storeId: string, dateFrom: string, dateTo: string, {
-  canReadReceivableBalance = false, includeSummaryCatalog = false, includeExpenses = true,
-}: { canReadReceivableBalance?: boolean; includeSummaryCatalog?: boolean; includeExpenses?: boolean } = {}) {
+  canReadReceivableBalance = false, includeSummaryCatalog = false, includeExpenses = true, onEvidence, balanceCheckpoints,
+}: {
+  canReadReceivableBalance?: boolean;
+  includeSummaryCatalog?: boolean;
+  includeExpenses?: boolean;
+  onEvidence?: ReportEvidenceSink;
+  balanceCheckpoints?: { dates: string[]; onPoint: (date: string, balance: ReportPeriodBalance | undefined) => void };
+} = {}) {
   const dateBounds = toDateBounds(dateFrom, dateTo);
   const manualBalancePromise = canReadReceivableBalance
     ? db.customerReceivable.findMany({
         where: { storeId, debtDate: { lte: new Date(`${dateTo}T00:00:00Z`) } },
         select: {
-          debtDate: true, amount: true, amountPaid: true,
+          id: true, debtDate: true, amount: true, amountPaid: true,
           payments: { select: { method: true, amount: true, paidAt: true, createdAt: true } },
         },
       })
@@ -129,6 +137,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         ],
       },
       select: {
+        id: true,
         type: true,
         reason: true,
         quantity: true,
@@ -144,7 +153,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         ...recognizedExpenseFilter(),
       },
       select: {
-        amount: true, changeAmount: true, category: true, reportCategory: true,
+        id: true, occurredAt: true, amount: true, changeAmount: true, category: true, reportCategory: true,
         customCategory: { select: { name: true } }, hasMissingCostSnapshot: true,
       },
     })) : undefined,
@@ -187,13 +196,39 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         ],
       },
       select: {
-        invoiceDate: true, createdAt: true, status: true, paymentMethod: true,
+        id: true, invoiceNumber: true, invoiceDate: true, createdAt: true, status: true, paymentMethod: true,
         total: true, amountPaid: true, change: true, offlineSyncMetadata: true,
         payments: { select: { method: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
         debtPaymentLogs: { select: { paymentMethod: true, amount: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       },
     }),
   ]);
+
+  if (canReadReceivableBalance && (onEvidence || balanceCheckpoints)) {
+    const jakartaDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    if (onEvidence) {
+      for (const invoice of balanceTransactions) {
+        if (invoice.paymentMethod !== "TEMPO") continue;
+        const balance = buildReportPeriodBalances(dateFrom, dateTo, [invoice], []).receivables;
+        if (balance?.closing) onEvidence("receivable", {
+          id: invoice.id, invoiceId: invoice.id, label: invoice.invoiceNumber || "Nota tempo",
+          date: jakartaDate.format(invoice.invoiceDate), amount: balance.closing,
+        });
+      }
+      for (const receivable of balanceManualReceivables ?? []) {
+        const balance = buildReportPeriodBalances(dateFrom, dateTo, [], [receivable]).receivables;
+        if (balance?.closing) onEvidence("receivable", {
+          id: receivable.id, label: "Piutang manual",
+          date: receivable.debtDate.toISOString().slice(0, 10), amount: balance.closing,
+        });
+      }
+    }
+    for (const date of balanceCheckpoints?.dates ?? []) {
+      balanceCheckpoints?.onPoint(date, buildReportPeriodBalances(dateFrom, date, balanceTransactions, balanceManualReceivables).receivables);
+    }
+  }
 
   const expenseCategories = new Map<string, { label: string; cents: number; count: number; incompleteCount: number }>();
   const addExpense = (label: string, cents: number, incomplete = false) => {
@@ -205,11 +240,17 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
   };
   for (const row of expenseSnapshot?.data ?? []) {
     const label = row.customCategory?.name ?? expenseCategoryLabel(row.reportCategory ? `report:${row.reportCategory}` : row.category);
-    addExpense(label, Math.round(toNumber(row.amount) * 100) - Math.round(toNumber(row.changeAmount) * 100), row.hasMissingCostSnapshot);
+    const amountCents = Math.round(toNumber(row.amount) * 100) - Math.round(toNumber(row.changeAmount) * 100);
+    addExpense(label, amountCents, row.hasMissingCostSnapshot);
+    onEvidence?.("expense", {
+      id: row.id, label, date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(row.occurredAt), amount: amountCents / 100,
+    });
   }
   for (const row of expenseSnapshot?.payables.payments ?? []) {
     const label = row.category ? expenseCategoryLabel(`report:${row.category}`) : "Belum ditentukan";
-    addExpense(`Pembayaran utang pemasok · ${label}`, row.amountCents);
+    const group = `Pembayaran utang pemasok · ${label}`;
+    addExpense(group, row.amountCents);
+    onEvidence?.("expense", { id: row.id, label: group, date: row.date, amount: row.amountCents / 100 });
   }
   const expenseGroups = [...expenseCategories.values()];
 
@@ -226,6 +267,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
       collectionTransactions,
       balanceTransactions,
       balanceManualReceivables,
+      onEvidence,
       manualIncome,
       manualReceivables,
       transactions: transactions.map((transaction) => ({
@@ -258,6 +300,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
         discrepancy: toNumber(shift.discrepancy),
       })),
       inventoryLogs: inventoryLogs.map((logRow) => ({
+        id: logRow.id,
         type: logRow.type,
         reason: logRow.reason,
         quantity: toNumber(logRow.quantity),
