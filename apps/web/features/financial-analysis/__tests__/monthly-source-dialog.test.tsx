@@ -15,12 +15,12 @@ vi.mock("../use-monthly-financial-analysis", () => ({
 }));
 
 const scope = ["store", "owner", "OWNER", "rbac"];
-const limited = { status: "limited", text: "Data belum cukup." } as const;
+const limited = { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum tersedia."] };
 const review: MonthlyReview = {
   id: "review", dateFrom: "2026-11-01", dateTo: "2026-11-30", generatedAt: "2026-11-30T05:00:00.000Z",
   metrics: { revenue: { value: 50000, label: "Omzet", unit: "IDR" } }, points: [], partialProfit: false,
   findings: {
-    conclusion: limited,
+    conclusion: { status: "limited", text: "Data belum cukup." },
     areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, limited])) as MonthlyReview["findings"]["areas"],
     advice: [],
   },

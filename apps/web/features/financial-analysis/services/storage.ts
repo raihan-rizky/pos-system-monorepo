@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { db, type Prisma } from "@pos/db";
 import { FINANCIAL_ANALYSIS_MODEL, type ChartFinancialReview, type FinancialAnalysisFinding, type FinancialDateRange, type FinancialWeekPoint, type WeeklyFinancialFindings, type WeeklyFinancialReview } from "../contracts";
 import type { MonthlySnapshot } from "../monthly-contracts";
@@ -6,6 +7,8 @@ import { chartFindingSchema, weeklyResultSchema } from "./result-schemas";
 
 export type AnalysisScope = FinancialDateRange & { storeId: string; kind: "chart" | "weekly" | "monthly" };
 type SavedResult = FinancialAnalysisFinding | (WeeklyFinancialFindings & { weeks: FinancialWeekPoint[] }) | MonthlySnapshot;
+
+const savedChartSchema = chartFindingSchema.extend({ profitScope: z.literal("ATK") });
 
 const reviewFields = {
   id: true, dateFrom: true, dateTo: true, generatedAt: true, result: true,
@@ -50,7 +53,7 @@ export async function findChartReview(storeId: string, range: FinancialDateRange
     select: reviewFields,
   });
   if (!row?.generatedAt) return null;
-  const result = chartFindingSchema.safeParse(row.result);
+  const result = savedChartSchema.safeParse(row.result);
   if (!result.success) return null;
   return { ...range, ...result.data, id: row.id, generatedAt: row.generatedAt.toISOString() };
 }

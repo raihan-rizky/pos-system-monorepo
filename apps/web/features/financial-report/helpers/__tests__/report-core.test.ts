@@ -30,6 +30,51 @@ describe("buildFinancialReportRange", () => {
 });
 
 describe("buildFinancialReport", () => {
+  it("uses only ATK lines for profit and HPP warnings without changing sales or collections", () => {
+    const now = new Date("2026-11-30T03:00:00Z");
+    const invoice = { invoiceNumber: null, createdAt: now, status: "COMPLETED", paymentMethod: "CASH", discount: 0 };
+    const report = buildFinancialReport({
+      dateFrom: "2026-11-30", dateTo: "2026-11-30", shifts: [], profitScope: "ATK",
+      transactions: [
+        { ...invoice, id: "atk", transactionCategory: "ATK", total: 150, amountPaid: 150, items: [
+          { productName: "Buku", quantity: 2, subtotal: 100, unitCost: 20 },
+          { productName: "Pulpen", quantity: 1, subtotal: 50, unitCost: null },
+        ] },
+        { ...invoice, id: "printing", transactionCategory: "PERCETAKAN", total: 300, amountPaid: 300, items: [
+          { productName: "Spanduk", quantity: 1, subtotal: 200, unitCost: 50 },
+          { productName: "Stempel", quantity: 1, subtotal: 100, unitCost: null },
+        ] },
+      ],
+      inventoryLogs: [{ type: "OUT", reason: "WASTE", quantity: 1, unitCost: 25, createdAt: now }],
+    });
+    expect(report.summary).toMatchObject({
+      revenue: 450, collected: 450, grossProfit: 60, grossMargin: 0.6,
+      missingCostLineCount: 1, lossStokNet: 25, estimatedNetProfit: null,
+    });
+    expect(report.details.profit).toMatchObject({ salesWithCost: 100, recordedCost: 40, salesWithoutCost: 50 });
+    expect(report.trend.points[0]).toMatchObject({ omzet: 450, cost: 40, labaKotor: 60 });
+  });
+
+  it("recognizes legacy ATK products alongside custom printing lines without service IDs", () => {
+    const report = buildFinancialReport({
+      dateFrom: "2026-11-30", dateTo: "2026-11-30", shifts: [], profitScope: "ATK",
+      transactions: [{
+        id: "mixed", invoiceNumber: "INV-MIX", createdAt: new Date("2026-11-30T03:00:00Z"),
+        status: "COMPLETED", paymentMethod: "CASH", transactionCategory: "PERCETAKAN",
+        total: 300, amountPaid: 300, discount: 0,
+        items: [
+          { productId: "kertas", productName: "Kertas", quantity: 1, subtotal: 100, unitCost: 40, product: { category: { name: "Kertas" } } },
+          { productId: null, printingServiceId: null, productName: "Cetak custom", quantity: 1, subtotal: 200, unitCost: null },
+        ],
+      }],
+    });
+    expect(report.summary).toMatchObject({ revenue: 300, grossProfit: 60, missingCostLineCount: 0 });
+    expect(report.categories).toEqual(expect.arrayContaining([
+      expect.objectContaining({ categoryName: "ATK", revenue: 100, grossProfit: 60 }),
+      expect.objectContaining({ categoryName: "Percetakan", revenue: 200, grossProfit: 0 }),
+    ]));
+  });
+
   describe.each([
     { label: "transfer", initialTransfer: 150000, initialCash: 0 },
     { label: "split cash and transfer", initialTransfer: 140000, initialCash: 10000 },

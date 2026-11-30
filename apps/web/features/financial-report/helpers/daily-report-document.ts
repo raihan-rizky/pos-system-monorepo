@@ -56,7 +56,7 @@ export function buildDailyReportDocument(
             headers: ["Rincian", "Nominal"],
             rows: [
               amountRow("Omzet", financial.summary.revenue),
-              ...(canReadProfit ? [amountRow("Laba Kotor", financial.summary.grossProfit)] : []),
+              ...(canReadProfit ? [amountRow("Laba Kotor ATK", financial.summary.grossProfit)] : []),
             ],
           },
           ...buildReportBreakdownTables(financial, income.paymentMethods ?? [], pageMode === "single" ? financial.summaryCatalog : undefined),

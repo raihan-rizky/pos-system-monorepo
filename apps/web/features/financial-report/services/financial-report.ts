@@ -29,11 +29,12 @@ function toNumber(value: unknown): number {
 }
 
 export async function loadFinancialReport(storeId: string, dateFrom: string, dateTo: string, {
-  canReadReceivableBalance = false, includeSummaryCatalog = false, includeExpenses = true, onEvidence, balanceCheckpoints,
+  canReadReceivableBalance = false, includeSummaryCatalog = false, includeExpenses = true, profitScope = "all", onEvidence, balanceCheckpoints,
 }: {
   canReadReceivableBalance?: boolean;
   includeSummaryCatalog?: boolean;
   includeExpenses?: boolean;
+  profitScope?: "all" | "ATK";
   onEvidence?: ReportEvidenceSink;
   balanceCheckpoints?: { dates: string[]; onPoint: (date: string, balance: ReportPeriodBalance | undefined) => void };
 } = {}) {
@@ -203,6 +204,7 @@ export async function loadFinancialReport(storeId: string, dateFrom: string, dat
       balanceTransactions,
       balanceManualReceivables,
       onEvidence,
+      profitScope,
       transactions: transactions.map((transaction) => ({
         ...transaction,
         createdAt: transaction.invoiceDate,

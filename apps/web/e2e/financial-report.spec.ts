@@ -13,7 +13,7 @@ test("financial report page renders summary metrics from API", async ({
   await expect(page.getByText("Rp 4.500.000")).toBeVisible(); // omzet
   await expect(page.getByText("Rp 4.200.000")).toBeVisible(); // collected
   const summary = page.getByRole("region", { name: "Ringkasan KPI" });
-  await expect(summary.getByText("Laba Kotor", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Laba Kotor ATK", { exact: true })).toBeVisible();
   for (const label of ["Laba Bersih (Estimasi)", "Margin"]) {
     await expect(summary.getByText(label, { exact: true })).toHaveCount(0);
   }

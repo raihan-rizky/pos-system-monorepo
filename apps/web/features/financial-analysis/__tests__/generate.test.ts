@@ -68,11 +68,14 @@ describe("financial analysis generation", () => {
     expect(prompt).not.toContain("weeks");
   });
 
-  it("requests one structured monthly finding with model-independent amounts", async () => {
-    const area = { status: "limited", text: "Datanya masih terbatas." };
+  it("requests two structured points per monthly area with model-independent amounts", async () => {
+    const area = { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum dapat dinilai."] };
     const monthly = {
       conclusion: { status: "attention", text: "Saldo kas bersih {{netCash}}. Cek pengeluaran dulu." },
-      areas: Object.fromEntries(MONTHLY_AREAS.map(key => [key, area])),
+      areas: {
+        ...Object.fromEntries(MONTHLY_AREAS.map(key => [key, area])),
+        cashFlow: { status: "limited", points: ["Kas bersih tercatat {{netCash}}.", "Rincian kas masuk belum tersedia."] },
+      },
       advice: ["Buka rincian kas bersih {{netCash}} untuk cek pembayaran terbesar."],
     };
     const evidence = {
@@ -94,8 +97,8 @@ describe("financial analysis generation", () => {
       areas: Object.fromEntries(MONTHLY_AREAS.map(area => [
         area,
         area === "sales"
-          ? { status: "improving", text: "Omzet naik {{revenueChange}} dibanding periode sebelumnya." }
-          : { status: "limited", text: "Datanya masih terbatas." },
+          ? { status: "improving", points: ["Omzet naik {{revenueChange}} dibanding periode setara.", "Pemasukan manual {{manualIncome}} ikut membentuk omzet."] }
+          : { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum dapat dinilai."] },
       ])),
       advice: ["Buka rincian {{netCash}}."],
     });

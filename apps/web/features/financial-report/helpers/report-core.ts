@@ -328,6 +328,7 @@ export function buildFinancialReport({
   balanceTransactions,
   balanceManualReceivables,
   onEvidence,
+  profitScope = "all",
 }: {
   dateFrom: string;
   dateTo: string;
@@ -344,6 +345,7 @@ export function buildFinancialReport({
   manualReceivables?: import("./income-period").IncomePeriodInput["manualReceivables"];
   balanceTransactions?: ReportBalanceTransaction[];
   onEvidence?: ReportEvidenceSink;
+  profitScope?: "all" | "ATK";
   balanceManualReceivables?: ReportBalanceManualReceivable[];
 }) {
   const paymentMap = new Map<
@@ -463,24 +465,36 @@ export function buildFinancialReport({
     const point = trendIndex.get(bucketKeyForDate(transaction.invoiceDate ?? transaction.createdAt, granularity));
     if (point) point.omzet += net;
     const evidenceLines: ReportEvidenceRow["lines"] = onEvidence ? [] : undefined;
+    const profitLines: ReportEvidenceRow["lines"] = onEvidence && profitScope === "ATK" ? [] : undefined;
+    const salesAllocations: ReportEvidenceRow["salesAllocations"] = profitLines ? [] : undefined;
+    // Custom printing services do not have a product or a catalog service ID.
+    const hasCustomPrintingLine = profitScope === "ATK" && transaction.transactionCategory === "PERCETAKAN" &&
+      transaction.items.some(item => !item.productId && !item.product);
     for (const [itemIndex, item] of transaction.items.entries()) {
       const quantity = toNumber(item.quantity);
       const itemRevenue = itemAmounts.get(itemIndex) ?? 0;
+      const itemClassification = incomeItemClassification(transaction, item, hasCustomPrintingLine || undefined, classification);
+      const includesProfit = profitScope === "all" || itemClassification.category === "ATK";
       const itemCost =
         item.unitCost === null || item.unitCost === undefined
           ? null
           : Math.round(toNumber(item.unitCost) * quantity * 100) / 100;
-      const itemGrossProfit = itemCost === null ? 0 : itemRevenue - itemCost;
+      const itemGrossProfit = includesProfit && itemCost !== null ? itemRevenue - itemCost : 0;
       const productKey = item.productId || item.productName;
-      evidenceLines?.push({ label: item.productName, revenue: itemRevenue, cost: itemCost });
+      const evidenceLine = { label: item.productName, revenue: itemRevenue, cost: itemCost };
+      evidenceLines?.push(evidenceLine);
+      if (itemRevenue > 0) salesAllocations?.push({ category: itemClassification.category, amount: itemRevenue });
 
-      if (itemCost === null) {
-        missingCostLineCount++;
-        salesWithoutCostCents += Math.round(itemRevenue * 100);
-      } else {
-        salesWithCostCents += Math.round(itemRevenue * 100);
-        recordedCostCents += Math.round(itemCost * 100);
-        if (point) point.cost += itemCost;
+      if (includesProfit) {
+        profitLines?.push(evidenceLine);
+        if (itemCost === null) {
+          missingCostLineCount++;
+          salesWithoutCostCents += Math.round(itemRevenue * 100);
+        } else {
+          salesWithCostCents += Math.round(itemRevenue * 100);
+          recordedCostCents += Math.round(itemCost * 100);
+          if (point) point.cost += itemCost;
+        }
       }
       transactionGrossProfit += itemGrossProfit;
 
@@ -496,7 +510,6 @@ export function buildFinancialReport({
       product.grossProfit += itemGrossProfit;
       productMap.set(productKey, product);
 
-      const itemClassification = incomeItemClassification(transaction, item);
       const categoryName = itemClassification.category;
       const subcategoryName = itemClassification.subcategory;
       const allocatedRevenue = itemAmounts.get(itemIndex) ?? 0;
@@ -514,8 +527,11 @@ export function buildFinancialReport({
       subcategoryMap.set(key, subcategory);
     }
 
+    const missingProfitDetails = allocations[0]?.itemIndex === null && netCents > 0 &&
+      (profitScope === "all" || classification.category === "ATK");
     if (allocations[0]?.itemIndex === null) {
-      if (netCents > 0) {
+      salesAllocations?.push(allocations[0]);
+      if (missingProfitDetails) {
         missingItemDetailsCount++;
         salesWithoutCostCents += netCents;
       }
@@ -546,7 +562,8 @@ export function buildFinancialReport({
     onEvidence?.("invoice", {
       id: transaction.id, label: transaction.invoiceNumber || "Nota tanpa nomor",
       date: dateKey(transaction.invoiceDate ?? transaction.createdAt), amount: net, lines: evidenceLines,
-      ...(allocations[0]?.itemIndex === null && netCents > 0 && { missingDetails: true }),
+      ...(profitLines && { profitLines, salesAllocations }),
+      ...(missingProfitDetails && { missingDetails: true }),
     });
   }
 
@@ -714,7 +731,7 @@ export function buildFinancialReport({
     bucket.entryCount += 1;
     lossBucketMap.set(reasonKey, bucket);
 
-    if (log.createdAt) {
+    if (profitScope === "all" && log.createdAt) {
       const logKey = bucketKeyForDate(log.createdAt, granularity);
       const logPoint = trendIndex.get(logKey);
       if (logPoint) {
@@ -744,7 +761,9 @@ export function buildFinancialReport({
 
   const revenue = (invoiceNetCents + manualIncomeCents) / 100;
   const collected = Object.values(receiptCents).reduce((sum, amount) => sum + amount, 0) / 100;
-  const grossProfitNet = (salesWithCostCents - recordedCostCents - Math.round(lossStokNet * 100)) / 100;
+  const profitStockLoss = profitScope === "all" ? Math.round(lossStokNet * 100) : 0;
+  const grossProfitNet = (salesWithCostCents - recordedCostCents - profitStockLoss) / 100;
+  const marginRevenue = profitScope === "ATK" ? salesWithCostCents / 100 : revenue;
   const balances = balanceTransactions ? buildReportPeriodBalances(dateFrom, dateTo, balanceTransactions, balanceManualReceivables) : undefined;
   const closingReceivables = balances?.receivables?.closing ?? receivableBalance;
   const expenseTotal = expenseSummary
@@ -784,7 +803,7 @@ export function buildFinancialReport({
       revenue,
       collected,
       grossProfit: grossProfitNet,
-      grossMargin: revenue > 0 ? grossProfitNet / revenue : 0,
+      grossMargin: marginRevenue > 0 ? grossProfitNet / marginRevenue : 0,
       discount,
       outstandingDp: balances?.outstandingDp.closing ?? outstandingDp,
       outstandingTempo,
@@ -800,7 +819,7 @@ export function buildFinancialReport({
       expenseEntryCount,
       incompleteExpenseCount,
       ...(expenseSummary?.recognitionIncomplete ? { expenseRecognitionIncomplete: true } : {}),
-      estimatedNetProfit: grossProfitNet - expenseTotal,
+      estimatedNetProfit: profitScope === "all" ? grossProfitNet - expenseTotal : null,
     },
     paymentMethods: [...paymentMap.values()]
       .map(({ transactionIds, ...payment }) => ({

@@ -22,7 +22,7 @@ function report({ revenue = 0, grossProfit = 0, cost = 0, netProfit = 0, transac
       incompleteExpenseCount: 0, estimatedNetProfit: netProfit },
     details: {
       sales: { manual: 0 },
-      profit: { recordedCost: cost, missingItemDetailsCount: 0, missingStockCostCount: 0 },
+      profit: { salesWithCost: revenue, recordedCost: cost, missingItemDetailsCount: 0, missingStockCostCount: 0 },
       receivables: { opening: 0, originated: receivables, paid: 0, closing: receivables, incompleteCount: incompleteReceivables },
       outstandingDp: { opening: 0, originated: dp, paid: 0, closing: dp, incompleteCount: 0 },
     },
@@ -69,8 +69,8 @@ describe("evidence for a selected chart period", () => {
       },
     });
     expect(source.charts.mock.calls).toEqual([
-      ["store-1", latest.dateFrom, latest.dateTo, { includeExpenses: false }],
-      ["store-1", prior.dateFrom, prior.dateTo, { includeExpenses: false }],
+      ["store-1", latest.dateFrom, latest.dateTo, { includeExpenses: false, profitScope: "ATK" }],
+      ["store-1", prior.dateFrom, prior.dateTo, { includeExpenses: false, profitScope: "ATK" }],
     ]);
     expect(JSON.stringify(result.data)).not.toMatch(/Private Person|Secret customer order|netProfit|payables|cashIn/);
 
@@ -98,15 +98,15 @@ describe("evidence for a selected chart period", () => {
 
   it("includes a loss day when complete daily chart points show both loss and profit", async () => {
     source.charts.mockResolvedValueOnce({
-      ...report({ revenue: 110, cost: 70, grossProfit: 40, transactionCount: 2 }),
+      ...report({ revenue: 210, cost: 70, grossProfit: 40, transactionCount: 3 }),
       trend: { granularity: "daily", points: [
-        { bucketKey: "2026-10-26", omzet: 10, cost: 20, labaKotor: -10 },
+        { bucketKey: "2026-10-26", omzet: 110, cost: 20, labaKotor: -10 },
         { bucketKey: "2026-10-28", omzet: 100, cost: 50, labaKotor: 50 },
       ] },
     });
 
     await expect(loadChartEvidence("store-1", latest)).resolves.toMatchObject({
-      data: { lossDay: { date: "2026-10-26", revenue: 10, costOfGoods: 20, grossProfit: -10 } },
+      data: { lossDay: { date: "2026-10-26", revenueAllCategories: 110, costOfGoodsATK: 20, grossProfitATK: -10 } },
     });
   });
 

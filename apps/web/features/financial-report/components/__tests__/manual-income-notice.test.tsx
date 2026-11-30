@@ -22,7 +22,7 @@ it("explains why manual income is included in revenue but excluded from gross pr
   ] });
   const html = renderToStaticMarkup(<FinancialReportPage />);
   expect(html).toContain("Pemasukan manual masuk omzet dan terkumpul");
-  expect(html).toContain("tidak dihitung dalam laba kotor");
+  expect(html).toContain("Laba Kotor ATK memakai baris nota ATK dengan HPP tercatat");
   expect(html).toContain("Pemasukan manual");
   expect(html).toContain("1 pemasukan manual");
   expect(html).toContain("Lihat rincian angka");

@@ -48,6 +48,7 @@ export async function GET(request: Request) {
     const [income, financial, journal] = await Promise.all([
       loadDailyIncome(user.storeId, date),
       loadFinancialReport(user.storeId, date, date, {
+        profitScope: "ATK",
         includeSummaryCatalog: pageMode === "single",
         includeExpenses: access.canReadExpenses,
       }),

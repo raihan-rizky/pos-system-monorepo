@@ -100,6 +100,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(await loadFinancialReport(storeId, dateFrom, dateTo, {
       canReadReceivableBalance,
+      profitScope: "ATK",
       includeSummaryCatalog: searchParams.get("summaryCatalog") === "1",
     }));
   } catch (error) {

@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "financial-report-atk-profit-scope",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Laba Kotor ATK",
+      summary: "Lihat laba ATK dan dua temuan per area dengan cakupan data yang jelas.",
+    },
+    title: "Laba Kotor ATK dan Cakupan Analisis",
+    summary: "Lihat laba kotor dari penjualan ATK dengan HPP tercatat. Analisis Keuangan Bulan Ini menampilkan dua temuan dan badge cakupan di setiap area.",
+    kind: "improvement",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report?analysis=monthly",
+    visual: "financial",
+    steps: [
+      { title: "Buka laporan", detail: "Pilih Laporan Keuangan, lalu periksa kartu Laba Kotor ATK." },
+      { title: "Baca cakupan", detail: "Di Analisis Keuangan Bulan Ini, baca badge pada judul area." },
+      { title: "Telusuri temuan", detail: "Buka area dan klik angka pada salah satu dari dua poin untuk melihat sumbernya." },
+    ],
+  },
+  {
     id: "finance-kpi-reconciliation-2026-11-30",
     date: "2026-11-30",
     revision: 1,

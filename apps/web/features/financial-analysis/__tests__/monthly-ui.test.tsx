@@ -15,7 +15,7 @@ const review: MonthlyReview = {
   partialProfit: true,
   findings: {
     conclusion: { status: "attention", text: "Cek HPP dari laba kotor parsial {{grossProfit}}." },
-    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "limited", text: "Datanya masih terbatas." }])) as MonthlyReview["findings"]["areas"],
+    areas: Object.fromEntries(MONTHLY_AREAS.map(area => [area, { status: "limited", points: ["Temuan pertama.", "Temuan kedua."] }])) as MonthlyReview["findings"]["areas"],
     advice: ["Cek data HPP untuk {{grossProfit}}."],
   },
 };
@@ -30,11 +30,17 @@ describe("monthly financial analysis presentation", () => {
     const html = renderToStaticMarkup(<MonthlyReviewPanel query={query} surface={surface} />);
     expect(html).toContain("Analisis Keuangan Bulan Ini");
     expect(html).toContain("Saran buat kamu");
-    expect(html).toContain("HPP atau biaya belum lengkap");
+    expect(html).toContain("Sebagian penjualan ATK belum punya HPP atau rincian item");
     expect(html).toContain("aria-haspopup=\"dialog\"");
     expect(html).toMatch(/29\.400\.000/);
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(6);
     expect(html).not.toMatch(/pointLayer/);
+    for (const scope of [
+      "ATK dengan HPP", "Semua Kategori + Pemasukan Manual", "Pengeluaran Tercatat",
+      "Kas Masuk &amp; Kas Keluar", "Piutang Pelanggan &amp; Utang Pemasok",
+    ]) expect(html).toContain(scope);
+    expect(html.match(/<li>Temuan pertama/g)).toHaveLength(5);
+    expect(html.match(/<li>Temuan kedua/g)).toHaveLength(5);
     for (const area of MONTHLY_AREAS) expect(html).toContain(`data-area="${area}"`);
   });
 
