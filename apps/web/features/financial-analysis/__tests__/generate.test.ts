@@ -86,6 +86,19 @@ describe("financial analysis generation", () => {
     expect(mocks.create.mock.calls[0][0]).toMatchObject({
       model: "cx/gpt-6-luna(max)", response_format: { json_schema: { name: "monthly_financial_analysis" } },
     });
+    const prompt = mocks.create.mock.calls[0][0].messages[0].content as string;
+    const example = prompt.split("Contoh JSON: ")[1]?.split(". Tulis")[0];
+    expect(example).toBeDefined();
+    expect(JSON.parse(example!)).toEqual({
+      conclusion: { status: "stable", text: "Kas bersih tercatat {{netCash}}." },
+      areas: Object.fromEntries(MONTHLY_AREAS.map(area => [
+        area,
+        area === "sales"
+          ? { status: "improving", text: "Omzet naik {{revenueChange}} dibanding periode sebelumnya." }
+          : { status: "limited", text: "Datanya masih terbatas." },
+      ])),
+      advice: ["Buka rincian {{netCash}}."],
+    });
     respond(JSON.stringify({ ...monthly, advice: ["Potong pengeluaran Rp100."] }));
     await expect(generateMonthlyFindings(evidence)).rejects.toThrow();
   });
