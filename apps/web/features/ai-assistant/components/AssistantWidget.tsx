@@ -18,7 +18,7 @@ import {
 import { buildAssistantHistoryKey, sanitizeAssistantHistoryRecord } from "../helpers/chat-history";
 import { AssistantRequestError, sendChatMessage } from "../api/assistantApi";
 import type { AssistantClientAction, AssistantStreamFrame, Message } from "../types/assistant";
-import { Send, Info, Bot, X, Trash2, Sparkles, ChevronLeft, ChevronRight, Download, FileText, Bell } from "lucide-react";
+import { Send, Info, Bot, X, Trash2, Sparkles, ChevronLeft, ChevronRight, ChevronDown, Download, FileText, Bell } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { flushSync } from "react-dom";
 import { AssistantActionLog } from "./AssistantActionLog";
@@ -699,39 +699,73 @@ export function AssistantWidget({
                 aria-label="Info notifikasi dari Pak Teladan"
                 className="border-b border-red-400/20 bg-red-500/10 px-4 py-3"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-black text-red-100">Pak Teladan ngabarin</p>
-                    <p className="mt-0.5 text-[11px] text-red-200/80">
-                      {notificationInbox.unreadCount} notifikasi belum dibaca.
-                    </p>
+                <details className="group/notifications">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <Bell className="h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-xs font-black text-red-100">Pak Teladan ngabarin</span>
+                          <span className="shrink-0 rounded-full border border-red-300/20 bg-red-400/15 px-2 py-0.5 text-[10px] font-bold text-red-100">
+                            {notificationInbox.unreadCount} belum dibaca
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-red-200/80">
+                          Terbaru: {unreadNotifications[0]?.title ?? "Buka daftar notifikasi"}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-red-200/80">
+                      <span className="hidden text-[10px] font-semibold group-open/notifications:hidden sm:inline">
+                        Tampilkan
+                      </span>
+                      <span className="hidden text-[10px] font-semibold group-open/notifications:inline">
+                        Sembunyikan
+                      </span>
+                      <ChevronDown
+                        className="h-4 w-4 transition-transform group-open/notifications:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </summary>
+                  <div
+                    role="region"
+                    aria-label="Daftar notifikasi belum dibaca"
+                    tabIndex={0}
+                    className="mt-3 max-h-64 overflow-y-auto overscroll-contain pr-1 scrollbar-thin scrollbar-thumb-surface-600 scrollbar-track-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  >
+                    <div className="flex flex-col gap-2">
+                      {unreadNotifications.map((notification) => (
+                        <button
+                          key={notification.id}
+                          type="button"
+                          onClick={() => {
+                            void Promise.resolve(notificationInbox.markAsRead(notification.id))
+                              .catch(() => undefined)
+                              .then(() => {
+                                setOpen(false);
+                                router.push(notification.url?.startsWith("/") ? notification.url : "/dashboard");
+                              });
+                          }}
+                          className="group flex w-full items-start justify-between gap-3 rounded-xl border border-red-300/20 bg-surface-900/45 px-3 py-2.5 text-left transition-colors hover:border-red-300/40 hover:bg-surface-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-xs font-bold text-surface-100">
+                              {notification.title}
+                            </span>
+                            <span className="mt-1 block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-surface-300">
+                              {notification.body}
+                            </span>
+                          </span>
+                          <ChevronRight
+                            className="mt-0.5 h-4 w-4 shrink-0 text-surface-500 transition-colors group-hover:text-red-300"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <Bell className="h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
-                </div>
-                <div className="mt-2 flex gap-2 overflow-x-auto pb-0.5">
-                  {unreadNotifications.slice(0, 3).map((notification) => (
-                    <button
-                      key={notification.id}
-                      type="button"
-                      onClick={() => {
-                        void Promise.resolve(notificationInbox.markAsRead(notification.id))
-                          .catch(() => undefined)
-                          .then(() => {
-                            setOpen(false);
-                            router.push(notification.url?.startsWith("/") ? notification.url : "/dashboard");
-                          });
-                      }}
-                      className="min-w-[190px] rounded-xl border border-red-300/20 bg-surface-900/45 px-3 py-2 text-left hover:border-red-300/40 hover:bg-surface-900/70"
-                    >
-                      <span className="block truncate text-[11px] font-bold text-surface-100">
-                        {notification.title}
-                      </span>
-                      <span className="mt-0.5 line-clamp-1 block text-[10px] text-surface-300">
-                        {notification.body}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                </details>
               </section>
             ) : null}
 

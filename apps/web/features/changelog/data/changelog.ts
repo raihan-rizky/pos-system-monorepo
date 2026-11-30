@@ -3,6 +3,7 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+  {
     id: "monthly-financial-ai-review",
     date: "2026-11-30",
     revision: 1,
@@ -21,6 +22,27 @@ export const CHANGELOG: ChangeEntry[] = [
       { title: "Buka analisis", detail: "Pilih Analisis Keuangan Bulan Ini dari Laporan Keuangan atau Pak Teladan." },
       { title: "Periksa angka", detail: "Klik angka tebal, lalu pilih nomor nota jika tersedia." },
       { title: "Perbarui jika perlu", detail: "Pilih Analisis AI Keseluruhan jika kamu punya izin membuat analisis." },
+    ],
+  },
+  {
+    id: "assistant-notification-inbox-scroll-2026-11-30",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Notifikasi bisa dibuka dan digulir",
+      summary: "Telusuri semua notifikasi belum dibaca dari panel chat yang ringkas.",
+    },
+    title: "Buka dan gulir notifikasi Pak Teladan",
+    summary: "Panel chat tetap ringkas dengan judul notifikasi terbaru. Buka daftarnya untuk menelusuri semua notifikasi belum dibaca.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Pak Teladan",
+    href: "/dashboard",
+    visual: "changelog",
+    steps: [
+      { title: "Buka Pak Teladan", detail: "Pilih ikon robot untuk membuka chat dan melihat jumlah notifikasi yang belum dibaca." },
+      { title: "Tampilkan daftar", detail: "Pilih baris Pak Teladan ngabarin, lalu gulir daftar notifikasi vertikal." },
+      { title: "Buka notifikasi", detail: "Pilih notifikasi untuk menandainya sudah dibaca dan membuka halaman terkait." },
     ],
   },
   {

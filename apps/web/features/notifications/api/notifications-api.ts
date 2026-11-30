@@ -1,6 +1,7 @@
 import type { NotificationInbox } from "../types/notification";
 
 type ApiEnvelope<T> = { data?: T; message?: string };
+const NOTIFICATION_PAGE_SIZE = 50;
 
 async function parseResponse<T>(response: Response, fallbackMessage: string) {
   const body = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
@@ -11,10 +12,32 @@ async function parseResponse<T>(response: Response, fallbackMessage: string) {
 }
 
 export async function fetchNotificationInbox() {
-  const response = await fetch("/api/notifications?limit=30", {
-    cache: "no-store",
-  });
-  return parseResponse<NotificationInbox>(response, "Gagal memuat notifikasi");
+  const notifications: NotificationInbox["notifications"] = [];
+  let unreadCount = 0;
+  let offset = 0;
+
+  while (true) {
+    const response = await fetch(
+      `/api/notifications?limit=${NOTIFICATION_PAGE_SIZE}&offset=${offset}&unreadOnly=true`,
+      { cache: "no-store" },
+    );
+    const page = await parseResponse<NotificationInbox>(
+      response,
+      "Gagal memuat notifikasi",
+    );
+    notifications.push(...page.notifications);
+    unreadCount = page.unreadCount;
+    offset += page.notifications.length;
+
+    if (
+      notifications.length >= unreadCount ||
+      page.notifications.length < NOTIFICATION_PAGE_SIZE
+    ) {
+      break;
+    }
+  }
+
+  return { notifications, unreadCount };
 }
 
 export async function markNotificationRead(id: string) {
