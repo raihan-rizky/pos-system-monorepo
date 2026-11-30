@@ -2,7 +2,11 @@
 
 import React from "react";
 import { createPortal } from "react-dom";
-import { Info } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
+import {
+  FINANCIAL_REPORT_DETAIL_IDS,
+  type FinancialReportDetailKey,
+} from "./FinancialReportDetails";
 
 export type KpiTone = "brand" | "success" | "warning" | "danger" | "neutral";
 
@@ -20,6 +24,8 @@ interface KpiCardProps {
   icon: React.ReactNode;
   loading?: boolean;
   infoText?: KpiInfoText;
+  detailKey: FinancialReportDetailKey;
+  onShowDetails: (key: FinancialReportDetailKey) => void;
 }
 
 const toneStyles: Record<
@@ -130,6 +136,8 @@ export const KpiCard: React.FC<KpiCardProps> = React.memo(function KpiCard({
   icon,
   loading,
   infoText,
+  detailKey,
+  onShowDetails,
 }) {
   const style = toneStyles[tone];
   const { open, setOpen, position, mounted, triggerRef, tooltipRef } =
@@ -210,6 +218,18 @@ export const KpiCard: React.FC<KpiCardProps> = React.memo(function KpiCard({
           ) : hint ? (
             <p className="mt-1 text-[11px] text-surface-500 truncate">{hint}</p>
           ) : null}
+          {!loading && (
+            <button
+              type="button"
+              aria-label={`Lihat rincian angka ${label}`}
+              aria-controls={FINANCIAL_REPORT_DETAIL_IDS[detailKey]}
+              onClick={() => onShowDetails(detailKey)}
+              className="mt-2 inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+            >
+              <span>Lihat rincian angka</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
         <span
           aria-hidden="true"

@@ -44,7 +44,7 @@ describe("KPI pengeluaran pada Laporan Keuangan", () => {
 
   it("explains receipts and shows details only for the report's selected dates", () => {
     const page = readFileSync(join(process.cwd(), "app/(main)/financial-report/page.tsx"), "utf8");
-    expect(page.includes("<FinancialReportDetails report={report}")).toBe(true);
+    expect(page).toMatch(/<FinancialReportDetails\s+report=\{report\}/);
     expect(page).not.toContain("% dari omzet");
     expect(page).toContain("Menurut tanggal bayar");
     expect(page).toContain("Belum lengkap");
