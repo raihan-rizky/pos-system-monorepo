@@ -36,8 +36,8 @@
 .orb {
   position: relative;
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 3.5rem;
+  height: 3.5rem;
   place-items: center;
   padding: 0;
   border: 0;
@@ -54,8 +54,8 @@
 .orbArtwork {
   position: relative;
   display: grid;
-  width: 2.125rem;
-  height: 2.125rem;
+  width: 2.75rem;
+  height: 2.75rem;
   place-items: center;
   border: 1px solid #5e9ac7;
   border-radius: 50%;
@@ -111,14 +111,14 @@
 }
 
 .panel {
-  --assistant-panel-available: calc(100dvh - 16rem);
-  min-width: min(20rem, calc(100vw - 2.75rem));
-  min-height: min(25rem, var(--assistant-panel-available));
-  max-width: min(90vw, calc(100vw - 2.75rem));
+  --assistant-panel-available: max(180px, calc(100dvh - 172px));
+  min-width: min(20rem, calc(100vw - 2rem));
+  min-height: min(20rem, var(--assistant-panel-available));
+  max-width: min(90vw, calc(100vw - 2rem));
   max-height: min(90dvh, var(--assistant-panel-available));
 }
 
-@media (min-width: 48rem) { .panel { --assistant-panel-available: calc(100dvh - 11.15rem); } }
+@media (min-width: 48rem) { .panel { --assistant-panel-available: max(180px, calc(100dvh - 120px)); } }
 
 @media (prefers-reduced-motion: reduce) {
   .orb { transition: none; }

@@ -625,8 +625,8 @@ export function AssistantWidget({
           <div
             className={`relative flex flex-col rounded-3xl bg-gradient-to-br from-surface-800/95 to-surface-900/95 border border-surface-600/50 shadow-2xl backdrop-blur-3xl overflow-hidden ${launcherStyles.panel}`}
             style={{
-              width: size.width ? `${size.width}px` : "min(450px, calc(100vw - 3rem))",
-              height: size.height ? `${size.height}px` : "min(600px, 80dvh)",
+              width: size.width ? `${size.width}px` : "min(380px, calc(100vw - 32px))",
+              height: size.height ? `${size.height}px` : "min(440px, max(180px, calc(100dvh - 172px)))",
             }}
           >
             {/* Resize Handles */}
