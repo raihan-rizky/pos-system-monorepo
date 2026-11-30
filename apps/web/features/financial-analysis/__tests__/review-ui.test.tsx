@@ -102,7 +102,7 @@ describe("financial review presentation", () => {
     />);
     expect(html).toContain('aria-label="32 notifikasi belum dibaca"');
     expect(html).toContain('aria-label="Buka ringkasan keuangan, 1 belum dibaca"');
-    expect(html).toContain('width="19" height="19"');
+    expect(html).toContain('width="24" height="24"');
     expect(html.match(/<button[^>]*>/g)).toHaveLength(2);
   });
 });

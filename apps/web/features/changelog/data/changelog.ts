@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "assistant-chat-autofit-2026-11-30",
+    date: "2026-11-30",
+    revision: 1,
+    highlight: {
+      title: "Chat Pak Teladan muat di layar",
+      summary: "Panel chat ringkas menyesuaikan tinggi layar yang tersedia.",
+    },
+    title: "Panel chat Pak Teladan menyesuaikan layar",
+    summary: "Ukuran awal lebih ringkas dan panel menghitung ruang vertikal yang tersedia agar percakapan tetap muat.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Pak Teladan",
+    href: "/dashboard",
+    visual: "changelog",
+    steps: [
+      { title: "Buka Pak Teladan", detail: "Pilih ikon robot bulat di pojok kanan bawah." },
+      { title: "Lanjutkan percakapan", detail: "Panel terbuka lebih ringkas dan menyesuaikan ruang layar yang tersedia." },
+      { title: "Atur ukuran", detail: "Gunakan pegangan panel jika Anda ingin mengubah ukuran secara manual." },
+    ],
+  },
+  {
     id: "financial-report-atk-profit-scope",
     date: "2026-11-30",
     revision: 1,

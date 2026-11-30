@@ -33,6 +33,14 @@ describe("AssistantWidget", () => {
     expect(html).toContain("Maksimal 2.000 karakter per pesan.");
   });
 
+  it("uses a medium robot launcher and fits a compact chat panel to the viewport", () => {
+    const html = renderToStaticMarkup(<AssistantWidget defaultOpen />);
+
+    expect(html).toMatch(/<svg[^>]*width="24"[^>]*class="lucide lucide-bot"/);
+    expect(html).toContain("width:min(380px, calc(100vw - 32px))");
+    expect(html).toContain("height:min(440px, max(180px, calc(100dvh - 172px)))");
+  });
+
   it("renders source metadata under AI messages", () => {
     const html = renderToStaticMarkup(
       <AssistantWidget
