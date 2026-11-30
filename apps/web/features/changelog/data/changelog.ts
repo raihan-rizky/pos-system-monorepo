@@ -3,7 +3,6 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
-  {
     id: "monthly-financial-ai-review",
     date: "2026-11-30",
     revision: 1,
