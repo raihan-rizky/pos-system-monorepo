@@ -8,7 +8,7 @@ describe("Production workflow", () => {
       resolve(process.cwd(), "../../.github/workflows/ci.yml"),
       "utf8",
     );
-    const install = workflow.search(/^\s*run:\s*pnpm --filter @pos\/web exec playwright install --with-deps chromium\s*$/m);
+    const install = workflow.search(/^\s*run:\s*pnpm --filter @pos\/web exec playwright install chromium\s*$/m);
     const unitTests = workflow.search(/^\s*run:\s*pnpm test\s*$/m);
     const e2eTests = workflow.search(/^\s*run:\s*pnpm e2e\s*$/m);
 
