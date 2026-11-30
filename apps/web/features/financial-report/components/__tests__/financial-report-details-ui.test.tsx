@@ -60,7 +60,8 @@ describe("financial report KPI details", () => {
       expect(html).toContain(formatRupiahPrecise(amount));
     }
     expect(html).toContain("1–29 Nov 2026");
-    expect(html).toContain('aria-label="Alur tanggal laporan"');
+    expect(html).toContain("Peta Arus Keuangan");
+    expect(html).toContain('aria-label="Peta sumber tanggal ke KPI"');
     expect(html).toContain("Tanggal nota");
     expect(html).toContain("Tanggal penerimaan");
     expect(html).toContain("Saldo akhir periode");
@@ -69,6 +70,25 @@ describe("financial report KPI details", () => {
       "Tanggal nota & mutasi stok",
       "Tanggal pengeluaran & pembayaran pemasok",
     ].filter(label => !visibleText.includes(label))).toEqual([]);
+  });
+
+  it("links each date-source lane to the matching KPI breakdown and explains the date basis", () => {
+    const html = renderToStaticMarkup(
+      <FinancialReportDetails report={createReport()} rangeLabel="1–29 Nov 2026" />,
+    );
+
+    for (const id of [
+      "financial-report-detail-revenue",
+      "financial-report-detail-collected",
+      "financial-report-detail-gross-profit",
+      "financial-report-detail-expenses",
+      "financial-report-detail-loss-stock",
+      "financial-report-detail-outstanding-dp",
+      "financial-report-detail-receivables",
+    ]) {
+      expect(html).toContain(`href="#${id}"`);
+    }
+    expect(html).toContain("Basis tanggal tiap metrik berbeda");
   });
 
   it("shows a numeric breakdown and a visible total for every KPI", () => {

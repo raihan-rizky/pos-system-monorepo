@@ -526,7 +526,7 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
                 ? `${lossStokUnclassifiedCount} belum diklasifikasi`
                 : lossStokNet < 0
                   ? "Kelebihan stok ditemukan"
-                  : "Waste, pemakaian, opname"
+                  : "Waste, pemakaian, opname & penyesuaian"
             }
             tone={lossTone}
             loading={isLoading}
