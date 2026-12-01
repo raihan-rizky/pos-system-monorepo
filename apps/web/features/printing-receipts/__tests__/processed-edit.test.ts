@@ -1,8 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptyPrintingReceiptDocument } from "../domain";
 import { planProcessedPrintingReceiptEdit, type ProcessedPaymentMethod, type ProcessedPrintingReceiptInput, type ProcessedPrintingReceiptTransactionInput } from "../processed-edit";
+import * as processedEdit from "../processed-edit";
 import { reviewProcessedPrintingReceipt, saveProcessedPrintingReceipt } from "../server/processed-edit-service";
 import { planOutstandingReturns } from "@/features/transactions-stock/helpers/stock-lifecycle";
+
+describe("getProcessedPrintingReceiptStatusLabel", () => {
+  it("labels completed transactions with remaining debt as unpaid", () => {
+    const getLabel = (processedEdit as Record<string, unknown>).getProcessedPrintingReceiptStatusLabel;
+    expect(getLabel).toBeTypeOf("function");
+    const formatLabel = getLabel as (status: string, debt: number) => string;
+
+    expect(formatLabel("COMPLETED", 100)).toBe("Belum lunas");
+    expect(formatLabel("COMPLETED", 0)).toBe("Lunas");
+    expect(formatLabel("PENDING_APPROVAL", 0)).toBe("Menunggu persetujuan");
+  });
+});
 
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), stock: vi.fn(), get: vi.fn() }));
 vi.mock("@pos/db", () => ({ db: { $transaction: mocks.transaction } }));

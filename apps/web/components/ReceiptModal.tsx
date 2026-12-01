@@ -35,7 +35,16 @@ const STATUS_STYLE_MAP: Record<string, { label: string; color: string }> = {
 };
 const DEFAULT_STATUS_STYLE = { label: "LUNAS", color: "#047857" };
 
-function getReceiptStatusStyle(status: string) {
+function getReceiptStatusStyle(status: string, transaction: Transaction) {
+  const hasUnpaidTempoBalance =
+    transaction.paymentMethod === "TEMPO" &&
+    (status === "COMPLETED" || status === "DP") &&
+    Number(transaction.total) > Number(transaction.amountPaid);
+
+  if (hasUnpaidTempoBalance) {
+    return { label: "BELUM LUNAS", color: "#b45309" };
+  }
+
   return STATUS_STYLE_MAP[status] ?? DEFAULT_STATUS_STYLE;
 }
 
@@ -137,7 +146,7 @@ export function ReceiptModal({
   const storePhone = storeSettings?.phone || "0254 393022";
 
   // ── Fix #10: returns inline color, not a Tailwind class ───────
-  const statusInfo = getReceiptStatusStyle(printStatus ?? "COMPLETED");
+  const statusInfo = getReceiptStatusStyle(printStatus ?? "COMPLETED", transaction);
 
   const modalTitle = isVoided
     ? "Invoice Dibatalkan"

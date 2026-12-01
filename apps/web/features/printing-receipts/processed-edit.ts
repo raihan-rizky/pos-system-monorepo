@@ -43,6 +43,13 @@ export interface ProcessedPrintingReceiptReview {
   materials: { productId: string; name: string; unit: string; before: number; after: number }[];
   transaction: ProcessedPrintingReceiptTransactionReview;
 }
+
+export function getProcessedPrintingReceiptStatusLabel(status: string, debt: number): string {
+  if (status === "COMPLETED") return debt > 0 ? "Belum lunas" : "Lunas";
+  if (status === "PENDING_APPROVAL") return "Menunggu persetujuan";
+  return status;
+}
+
 interface FinancialTransaction {
   status: string; subtotal: unknown; discount: unknown; tax: unknown; taxRate: unknown; taxMethod: string | null;
   total: unknown; amountPaid: unknown; change: unknown;
