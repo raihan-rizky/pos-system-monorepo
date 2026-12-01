@@ -1,4 +1,4 @@
-"""Run the weekly job from the release currently serving the selected web unit."""
+"""Run a financial analysis job from the release serving the selected web unit."""
 
 import os
 import re
@@ -36,13 +36,18 @@ def resolve_runtime(target):
     return runtime
 
 
-def run_worker(target, runtime):
+def run_worker(target, runtime, job="weekly"):
     _, env_file = TARGETS[target]
     web = runtime / "apps/web"
+    command = [
+        "/usr/local/bin/node", f"--env-file={env_file}", "--import=tsx",
+        str(web / "features/financial-analysis/run-weekly.ts"),
+    ]
+    if job == "monthly":
+        command.append(job)
     summary = None
     with subprocess.Popen(
-        ["/usr/local/bin/node", f"--env-file={env_file}", "--import=tsx",
-         str(web / "features/financial-analysis/run-weekly.ts")],
+        command,
         cwd=runtime / "packages/db",
         env={**os.environ, "NODE_ENV": "production", "TSX_TSCONFIG_PATH": str(web / "tsconfig.json")},
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -63,13 +68,17 @@ def run_worker(target, runtime):
 
 
 def main(args):
-    if len(args) != 1 or args[0] not in TARGETS:
+    if len(args) not in (1, 2) or args[0] not in TARGETS:
         print(FAILED_COUNTS)
         return 2
 
     target = args[0]
+    job = args[1] if len(args) == 2 else "weekly"
+    if job not in ("weekly", "monthly"):
+        print(FAILED_COUNTS)
+        return 2
     try:
-        counts, status = run_worker(target, resolve_runtime(target))
+        counts, status = run_worker(target, resolve_runtime(target), job)
     except (OSError, subprocess.SubprocessError, ValueError):
         counts, status = FAILED_COUNTS, 1
     print(counts)

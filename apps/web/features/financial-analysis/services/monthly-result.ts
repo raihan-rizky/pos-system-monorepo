@@ -32,12 +32,17 @@ const advice = z.strictObject({
   action: text, metric: z.enum(MONTHLY_METRICS), purpose: text,
   icon: z.enum(MONTHLY_ADVICE_ICONS), priority: z.enum(MONTHLY_ADVICE_PRIORITIES),
 });
+const currentAreaFinding = z.strictObject({ status, points: z.array(text).min(1).max(2) }).refine(
+  ({ points }) => new Set(points.map(point => point.toLocaleLowerCase("id"))).size === points.length,
+  { path: ["points"], message: "Temuan harus berbeda." },
+);
 const currentFindings = z.strictObject({
-  conclusion: finding, areas: z.record(z.enum(CURRENT_MONTHLY_AREAS), areaFinding), advice: z.array(advice).max(3),
+  conclusion: finding, areas: z.record(z.enum(CURRENT_MONTHLY_AREAS), currentAreaFinding), advice: z.array(advice).max(3),
 });
+const comparison = z.strictObject({ current: period, previous: period });
 export const monthlyReviewSchema = z.union([
   z.strictObject({ ...reviewFields, version: z.literal(1).optional(), findings, partialProfit: z.boolean() }),
-  z.strictObject({ ...reviewFields, version: z.literal(2), findings: currentFindings }),
+  z.strictObject({ ...reviewFields, version: z.literal(2), findings: currentFindings, comparison: comparison.nullish(), closedThrough: z.iso.date().optional() }),
 ]);
 
 const sourceRow = z.strictObject({
@@ -110,7 +115,10 @@ export function monthlyFindingsSchema(metrics: MonthlyMetrics) {
 
 export const currentMonthlyFindingsJsonSchema = objectSchema({
   conclusion: findingJsonSchema,
-  areas: objectSchema(Object.fromEntries(CURRENT_MONTHLY_AREAS.map(area => [area, areaFindingJsonSchema]))),
+  areas: objectSchema(Object.fromEntries(CURRENT_MONTHLY_AREAS.map(area => [area, objectSchema({
+    status: { type: "string", enum: FINANCIAL_ANALYSIS_STATUSES },
+    points: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 2 },
+  })]))),
   advice: { type: "array", maxItems: 3, items: objectSchema({
     action: { type: "string" }, metric: { type: "string", enum: MONTHLY_METRICS },
     purpose: { type: "string" }, icon: { type: "string", enum: MONTHLY_ADVICE_ICONS },
@@ -147,13 +155,14 @@ export function currentMonthlyFindingsSchema(metrics: MonthlyMetrics, limitedAre
       const limited = limitedAreas.includes(area);
       const path = ["areas", area, "points"];
       if ((status === "limited") !== limited) invalid(["areas", area, "status"]);
+      if (!limited && points.length !== 2) invalid(path);
       const cited = points.map((point, index) => {
         const keys = references(point, allowed, [...path, index]);
         if (!keys.length && (!limited || !/\b(belum|tidak)\b/iu.test(point))) invalid([...path, index]);
         return keys;
       });
       if ((allowed.length && cited.every(keys => !keys.length))
-        || (cited[0].length && cited[0].join(",") === cited[1].join(","))) invalid(path);
+        || (cited[0].length && cited[0].join(",") === cited[1]?.join(","))) invalid(path);
     }
     const seen = new Set<string>();
     result.advice.forEach(({ action, metric, purpose, priority }, index) => {

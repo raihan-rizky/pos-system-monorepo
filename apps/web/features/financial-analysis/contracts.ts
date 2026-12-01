@@ -13,6 +13,7 @@ export type FinancialAnalysisFinding = {
 };
 
 export type FinancialDateRange = { dateFrom: string; dateTo: string };
+export type FinancialComparison = { current: FinancialDateRange; previous: FinancialDateRange };
 
 export type FinancialWeekPoint = FinancialDateRange & {
   grossProfit: number | null;
@@ -35,4 +36,5 @@ export type WeeklyFinancialReview = FinancialDateRange & WeeklyFinancialFindings
   id: string;
   generatedAt: string;
   weeks: FinancialWeekPoint[];
+  comparison?: FinancialDateRange;
 };

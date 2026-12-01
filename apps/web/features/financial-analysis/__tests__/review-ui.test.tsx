@@ -106,3 +106,13 @@ describe("financial review presentation", () => {
     expect(html.match(/<button[^>]*>/g)).toHaveLength(2);
   });
 });
+
+it("shows the current seven-day title and full prior dates for a scoped weekly review", () => {
+  const comparison = { dateFrom: "2026-11-23", dateTo: "2026-11-29" };
+  const current = { dateFrom: "2026-11-30", dateTo: "2026-12-06" };
+  const point = { grossProfit: 100, netCash: 10, receivables: 20, payables: 30 };
+  const review = { ...weekly, ...current, comparison, weeks: [{ ...comparison, ...point }, { ...current, ...point }] };
+  const html = renderToStaticMarkup(<WeeklyReviewContent review={review} />);
+  expect(html).toContain("Analisis Keuangan 7 Hari");
+  expect(html).toMatch(/Pembanding[^<]*23[^<]*29 Nov/);
+});

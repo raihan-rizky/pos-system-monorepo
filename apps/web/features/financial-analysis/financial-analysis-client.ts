@@ -21,7 +21,7 @@ export type ChartReviewResponse = { analysis: ChartFinancialReview | null; canGe
 export type WeeklyReviewResponse = { review: WeeklyFinancialReview | null; unread: boolean };
 
 export type FinancialAnalysisLocation =
-  | { kind: "weekly"; area?: FinancialArea }
+  | { kind: "weekly"; area?: FinancialArea; scope?: "7d" }
   | { kind: "monthly" }
   | { kind: "chart"; range: FinancialDateRange };
 
@@ -34,8 +34,8 @@ export function canReadWeeklyReview(access: FinancialAccess) {
   return canReadFinancialChart(access) && WEEKLY_SOURCE_ACCESS.every((resource) => access.canPerform(resource, "read"));
 }
 
-export function weeklyReviewHref(area?: FinancialArea) {
-  return `${FINANCIAL_REPORT}?analysis=weekly${area ? `&area=${area}` : ""}`;
+export function weeklyReviewHref(area?: FinancialArea, scope?: "7d") {
+  return `${FINANCIAL_REPORT}?analysis=weekly${area ? `&area=${area}` : ""}${scope ? "&scope=7d" : ""}`;
 }
 
 export function chartReviewHref(range: FinancialDateRange) {
@@ -55,7 +55,7 @@ export function financialAnalysisLocation(params: Pick<URLSearchParams, "get">):
   if (params.get("analysis") === "monthly") return { kind: "monthly" };
   if (params.get("analysis") === "weekly") {
     const area = FINANCIAL_AREAS.find((item) => item === params.get("area"));
-    return { kind: "weekly", area };
+    return params.get("scope") === "7d" ? { kind: "weekly", area, scope: "7d" } : { kind: "weekly", area };
   }
   if (params.get("analysis") === "chart") {
     const range = { dateFrom: params.get("dateFrom") ?? "", dateTo: params.get("dateTo") ?? "" };
@@ -98,12 +98,19 @@ export async function fetchSavedChartShortcut(range: FinancialDateRange, signal?
   return analysis?.dateFrom === range.dateFrom && analysis.dateTo === range.dateTo ? analysis : null;
 }
 
-export function fetchWeeklyReview(signal?: AbortSignal, view?: "sales") {
-  return requestAnalysis<WeeklyReviewResponse>(view === "sales" ? "weekly?view=sales" : "weekly", { method: "GET", signal });
+function weeklyRequestPath(view?: "sales", scope?: "7d") {
+  const params = new URLSearchParams();
+  if (view) params.set("view", view);
+  if (scope) params.set("scope", scope);
+  return params.size ? `weekly?${params}` : "weekly";
 }
 
-export function markWeeklyReviewRead(id: string, view?: "sales") {
-  return requestAnalysis<{ unread: false }>(view === "sales" ? "weekly?view=sales" : "weekly", {
+export function fetchWeeklyReview(signal?: AbortSignal, view?: "sales", scope?: "7d") {
+  return requestAnalysis<WeeklyReviewResponse>(weeklyRequestPath(view, scope), { method: "GET", signal });
+}
+
+export function markWeeklyReviewRead(id: string, view?: "sales", scope?: "7d") {
+  return requestAnalysis<{ unread: false }>(weeklyRequestPath(view, scope), {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id }),

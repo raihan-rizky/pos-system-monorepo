@@ -14,10 +14,14 @@ async function main() {
   let failed = 0;
 
   try {
+    const job = process.argv[2] ?? "weekly";
+    if (job !== "weekly" && job !== "monthly") throw new Error("Job analisis keuangan belum valid.");
     const { db } = await import("@pos/db");
     try {
-      const { runMonthlyFinancialAnalysis } = await import("./services/monthly-service");
-      ({ saved, skipped, failed } = await runMonthlyFinancialAnalysis());
+      const result = job === "monthly"
+        ? await (await import("./services/monthly-service")).runMonthlyFinancialAnalysis()
+        : await (await import("./services/analysis-service")).runWeeklyFinancialAnalysis();
+      ({ saved, skipped, failed } = result);
     } finally {
       await db.$disconnect();
     }

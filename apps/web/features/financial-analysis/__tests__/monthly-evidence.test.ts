@@ -92,3 +92,23 @@ it("keeps a valid comparison when the current period has no sales", async () => 
   expect(result.sources.revenueChange?.groups[0].rows).toEqual([]);
   expect(result.sources.revenueChange?.groups[1].rows).toHaveLength(1);
 });
+
+it("does not load a prior month to infer a decline on the first morning WIB", async () => {
+  mocks.report.mockClear();
+  mocks.report.mockImplementation((_store: string, from: string, _to: string, { onEvidence }: { onEvidence: ReportEvidenceSink }) => {
+    const previous = from.startsWith("2026-11");
+    if (previous) onEvidence("invoice", { id: "prior-invoice", label: "NOTA-LALU", date: "2026-11-01", amount: 80 });
+    return {
+      summary: { revenue: previous ? 80 : 0, expenseTotal: 0, transactionCount: 0 },
+      details: { sales: { invoiceNet: 0, manual: 0 } },
+    };
+  });
+  mocks.income.mockResolvedValue({ contributions: [] });
+  mocks.invoices.mockResolvedValue([]);
+  mocks.cash.mockResolvedValue({ actualCash: { sources: [], daily: [], refunds: [], incomplete: false, unconfirmedDates: [] } });
+  mocks.suppliers.mockResolvedValue({ supplierDebts: [], supplierDebtBalance: 0, supplierDebtIncomplete: false });
+  const now = new Date("2026-11-30T17:25:00Z");
+  const result = await loadMonthlyEvidence("store", getMonthlyAnalysisRanges(now), now);
+  expect(mocks.report.mock.calls.map(([, from, to]) => [from, to])).toEqual([["2026-12-01", "2026-12-01"]]);
+  expect(result.metrics.revenueChange).toBeUndefined();
+});

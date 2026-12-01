@@ -24,9 +24,12 @@ export async function GET(request: Request) {
     const checkedAt = new Date();
     const result: MonthlySourceChanges = { dateTo: saved.dateTo, checkedAt: checkedAt.toISOString(), changes: {} };
     if (saved.fingerprints) {
-      const current = getMonthlyAnalysisRanges(checkedAt);
-      const now = current.current.dateFrom === saved.dateFrom ? checkedAt : new Date(`${saved.dateTo}T23:59:59.999+07:00`);
-      const evidence = await loadMonthlyEvidence(storeId, getMonthlyAnalysisRanges(now), now);
+      const live = getMonthlyAnalysisRanges(checkedAt);
+      const isLiveMonth = live.current.dateFrom === saved.dateFrom;
+      const now = isLiveMonth ? checkedAt : new Date(`${saved.dateTo}T23:59:59.999+07:00`);
+      const ranges = isLiveMonth ? live : getMonthlyAnalysisRanges(now, now);
+      const comparison = !isLiveMonth && saved.hasComparison ? saved.comparison : ranges.comparison;
+      const evidence = await loadMonthlyEvidence(storeId, { ...ranges, comparison }, now);
       const fingerprints = fingerprintMonthlySources(evidence.metrics, evidence.sources);
       result.dateTo = evidence.dateTo;
       for (const key of MONTHLY_METRICS) {

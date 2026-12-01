@@ -159,6 +159,10 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
     setDateTo(linkedChartRange.dateTo);
   }, [linkedChartRange]);
 
+  const weeklyLink = analysisLocation?.kind === "weekly" ? analysisLocation : null;
+  const showArchive = Boolean(weeklyLink && !weeklyLink.scope);
+  const showSevenDayReview = preset === "7d" && !showArchive;
+
   const validRange = Boolean(dateFrom && dateTo && dateFrom <= dateTo);
   const { data: result, isLoading, isFetching, error } = useFinancialReport({
     dateFrom,
@@ -174,6 +178,11 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
     setDateFrom(range.dateFrom);
     setDateTo(range.dateTo);
   }, []);
+
+  const linkedSevenDayReview = weeklyLink?.scope === "7d";
+  React.useEffect(() => {
+    if (linkedSevenDayReview) selectPreset("7d");
+  }, [linkedSevenDayReview, selectPreset]);
 
   const handleDateFromChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -395,10 +404,11 @@ function FullFinancialReport({ previewSales = false, previewExportAccess = false
           </div>
         )}
 
-        {!previewSales && <MonthlyFinancialReportSection
+        {!previewSales && !showSevenDayReview && <MonthlyFinancialReportSection
           requestedOpen={analysisLocation?.kind === "monthly"} />}
-        {!previewSales && analysisLocation?.kind === "weekly" &&
-          <WeeklyFinancialReportSection requestedOpen requestedArea={analysisLocation.area} />}
+        {!previewSales && (showSevenDayReview || showArchive) &&
+          <WeeklyFinancialReportSection scope={showSevenDayReview ? "7d" : undefined}
+            requestedOpen={Boolean(weeklyLink)} requestedArea={weeklyLink?.area} />}
 
         {(report || isLoading) && <section
           aria-label="Ringkasan KPI"

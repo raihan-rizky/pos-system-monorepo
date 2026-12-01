@@ -74,19 +74,20 @@ describe("financial analysis service", () => {
     expect(mocked.release).toHaveBeenCalledOnce();
   });
 
-  it("uses the last saved review and isolates each store failure and completed period", async () => {
+  it("compares two completed seven-day windows and isolates failed stores", async () => {
     mocked.stores.mockResolvedValue([{ storeId: "failing" }, { storeId: "healthy" }, { storeId: "done" }, { storeId: null }]);
     mocked.claim.mockResolvedValueOnce("lease1").mockResolvedValueOnce("lease2").mockResolvedValueOnce(null);
     mocked.weeklyEvidence.mockRejectedValueOnce(new Error("cannot load"))
       .mockResolvedValueOnce({ hasData: true, points: [], data: { cashFlow: -8_000_000 } });
-    const historical = { id: "previous" };
-    mocked.previous.mockResolvedValueOnce(historical);
     mocked.generateWeekly.mockResolvedValueOnce(weekly);
+    const current = { dateFrom: "2026-11-30", dateTo: "2026-12-06" };
+    const previous = { dateFrom: "2026-11-23", dateTo: "2026-11-29" };
 
-    await expect(runWeeklyFinancialAnalysis(new Date("2026-11-30T00:00:00Z"))).resolves.toEqual({ saved: 1, skipped: 1, failed: 1 });
-    expect(mocked.weeklyEvidence.mock.calls[1][1]).toHaveLength(7);
-    expect(mocked.previous).toHaveBeenCalledWith("healthy", "2026-11-22");
-    expect(mocked.generateWeekly).toHaveBeenCalledWith({ cashFlow: -8_000_000 }, historical);
-    expect(mocked.save).toHaveBeenCalledWith({ dateFrom: "2026-10-12", dateTo: "2026-11-29", kind: "weekly", storeId: "healthy" }, "lease2", { ...weekly, weeks: [] });
+    await expect(runWeeklyFinancialAnalysis(new Date("2026-12-07T00:00:00Z"))).resolves.toEqual({ saved: 1, skipped: 1, failed: 1 });
+    expect(mocked.weeklyEvidence).toHaveBeenCalledWith("healthy", [previous, current]);
+    expect(mocked.previous).not.toHaveBeenCalled();
+    expect(mocked.generateWeekly).toHaveBeenCalledWith({ cashFlow: -8_000_000 }, { current, previous });
+    expect(mocked.save).toHaveBeenCalledWith({ ...current, kind: "weekly", storeId: "healthy" }, "lease2",
+      { ...weekly, weeks: [], comparison: previous });
   });
 });

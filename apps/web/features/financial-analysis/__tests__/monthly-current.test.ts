@@ -9,7 +9,7 @@ it("uses current customer evidence without making the absence of comparison a li
     repeatCustomerRate: { label: "Belanja berulang", value: 20, unit: "percent" },
   } as const;
   const areas = Object.fromEntries(CURRENT_MONTHLY_AREAS.map(area => [area, {
-    status: "limited", points: ["Angka utama belum tercatat.", "Rincian periode ini belum tersedia."],
+    status: "limited", points: ["Angka utama belum tercatat."],
   }]));
   const customers = { status: "stable", points: [
     "Ada {{customerCount}} pelanggan bertransaksi.", "Porsi belanja ulang mencapai {{repeatCustomerRate}}.",
@@ -20,6 +20,7 @@ it("uses current customer evidence without making the absence of comparison a li
     areas: { ...areas, customers }, advice: [],
   };
   expect(schema.safeParse(result).success).toBe(true);
+  expect(schema.safeParse({ ...result, areas: { ...result.areas, customers: { ...customers, points: [customers.points[0]] } } }).success).toBe(false);
   expect(schema.safeParse({ ...result, areas: { ...result.areas, customers: { ...customers, status: "limited" } } }).success).toBe(false);
   expect(schema.safeParse({ ...result, advice: [{ action: "Pantau pelanggan", metric: "customerCount", purpose: "memantau aktivitas", icon: "users", priority: "high" }] }).success).toBe(false);
 });

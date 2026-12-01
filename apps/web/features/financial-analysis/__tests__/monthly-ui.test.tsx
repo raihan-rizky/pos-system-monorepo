@@ -75,3 +75,25 @@ describe("monthly financial analysis presentation", () => {
     expect(html).toContain('data-money-tone="negative"');
   });
 });
+
+it("labels both periods using saved comparison dates even when the report spans more days", () => {
+  const current = {
+    ...review, version: 2 as const, dateFrom: "2026-12-01", dateTo: "2026-12-31",
+    comparison: {
+      current: { dateFrom: "2026-12-01", dateTo: "2026-12-30" },
+      previous: { dateFrom: "2026-11-01", dateTo: "2026-11-30" },
+    },
+    findings: {
+      conclusion: { status: "stable" as const, text: "Omzet tercatat {{revenue}}." },
+      areas: Object.fromEntries(CURRENT_MONTHLY_AREAS.map(area => [
+        area, { status: "limited", points: ["Data area belum lengkap."] },
+      ])) as CurrentMonthlyFindings["areas"],
+      advice: [],
+    },
+    metrics: { revenue: { value: 150, label: "Omzet", unit: "IDR" as const },
+      revenueChange: { value: 5, label: "Perubahan omzet", unit: "percent" as const } },
+  };
+  const html = renderToStaticMarkup(<MonthlyReviewPanel query={{ ...query, review: current }} />);
+  expect(html).toContain("31 Des");
+  expect(html).toMatch(/Pembanding[^<]*30 Des[^<]*30 Nov/);
+});

@@ -144,7 +144,7 @@ const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
     {
       id: "owner-reports",
       title: "Laporan Keuangan & Penjualan",
-      description: "Pantau pemasukan, pengeluaran, dan pelanggan bertransaksi. KPI Pelanggan Bertransaksi menghitung pelanggan terdaftar yang memiliki nota sah pada periode yang dipilih. Buka Analisis Keuangan Bulan Ini di Laporan Lengkap atau Pak Teladan. Tiap area punya badge cakupan dan dua temuan. Klik judul kartu untuk melipatnya, lalu klik angka tebal untuk melihat cara hitung, sumber, dan nota terkait. Pengguna berizin bisa memilih Analisis AI Keseluruhan untuk memperbarui hasil. Pada Laporan Lengkap, pilih tanggal Dari dan Sampai (WIB), lalu buka Peta Arus Keuangan. Setiap kartu KPI punya tombol Lihat rincian angka untuk membuka rincian metrik terkait. Peta Arus Keuangan menghubungkan basis tanggal ke rincian KPI melalui tautan langsung. Setiap KPI menampilkan komponen, total, dan dasar tanggalnya: tanggal nota, pencatatan manual, penerimaan, mutasi stok, atau saldo sampai tanggal akhir. Omzet mengikuti tanggal nota dan pemasukan manual mengikuti tanggal pencatatannya; Pembayaran awal pada Terkumpul mengikuti tanggal nota. Pelunasan dan pengembalian dana pemasok mengikuti tanggal pencatatannya. Bagian rincian juga menunjukkan pengeluaran yang belum memiliki biaya lengkap. Dashboard memakai saldo sampai hari ini. Pada Dashboard → Arus Kas Bulan Ini, pilih Lihat cara perhitungan untuk memeriksa angka dashboard. Giro masuk ke pengeluaran mulai tanggal jatuh tempo (WIB). Pilih Lihat riwayat pengeluaran untuk menelusuri transaksi bulan yang sama. Jika punya izin baca, pilih Lihat rincian hutang di Saldo Hutang Pemasok untuk memeriksa tagihan di Keuangan.",
+      description: "Pantau pemasukan, pengeluaran, dan pelanggan bertransaksi. KPI Pelanggan Bertransaksi menghitung pelanggan terdaftar yang memiliki nota sah pada periode yang dipilih. Pilih 7 hari untuk Analisis Keuangan 7 Hari atau Bulan ini untuk Analisis Keuangan Bulan Ini. Analisis bulanan juga tersedia di Pak Teladan. Baca tanggal pembanding dan temuan tiap area. Klik judul kartu untuk melipatnya, lalu klik angka tebal untuk melihat cara hitung, sumber, dan nota terkait. Pengguna berizin bisa memilih Analisis AI Keseluruhan untuk memperbarui hasil. Pada Laporan Lengkap, pilih tanggal Dari dan Sampai (WIB), lalu buka Peta Arus Keuangan. Setiap kartu KPI punya tombol Lihat rincian angka untuk membuka rincian metrik terkait. Peta Arus Keuangan menghubungkan basis tanggal ke rincian KPI melalui tautan langsung. Setiap KPI menampilkan komponen, total, dan dasar tanggalnya: tanggal nota, pencatatan manual, penerimaan, mutasi stok, atau saldo sampai tanggal akhir. Omzet mengikuti tanggal nota dan pemasukan manual mengikuti tanggal pencatatannya; Pembayaran awal pada Terkumpul mengikuti tanggal nota. Pelunasan dan pengembalian dana pemasok mengikuti tanggal pencatatannya. Bagian rincian juga menunjukkan pengeluaran yang belum memiliki biaya lengkap. Dashboard memakai saldo sampai hari ini. Pada Dashboard → Arus Kas Bulan Ini, pilih Lihat cara perhitungan untuk memeriksa angka dashboard. Giro masuk ke pengeluaran mulai tanggal jatuh tempo (WIB). Pilih Lihat riwayat pengeluaran untuk menelusuri transaksi bulan yang sama. Jika punya izin baca, pilih Lihat rincian hutang di Saldo Hutang Pemasok untuk memeriksa tagihan di Keuangan.",
       icon: <TrendingUp className="w-5 h-5 text-brand-600" />,
       steps: [
         { title: "Buka Laporan Keuangan", description: "Dari menu samping (sidebar) sebelah kiri layar, gulir ke bawah pada kategori 'Keuangan', lalu klik menu 'Laporan Keuangan' (ikon grafik batang).", icon: <DollarSign className="w-8 h-8" /> },
@@ -1101,10 +1101,10 @@ const PRINTING_RECEIPT_GUIDE: Omit<AccordionItem, "id"> = {
 const MONTHLY_FINANCIAL_AI_GUIDE: AccordionItem = {
   id: "monthly-financial-analysis",
   title: "Analisis Keuangan Bulanan",
-  description: "Lihat dua temuan per area untuk Penjualan & Pemasukan, Pengeluaran, Arus Kas, Piutang & Hutang, Pelanggan, dan Sales. Pelanggan menghitung pelanggan terdaftar yang bertransaksi dan yang membeli lagi. Sales melihat penetapan Sales pada nota dan kontribusi Sales teratas terhadap omzet nota.",
+  description: "Baca temuan Penjualan & Pemasukan, Pengeluaran, Arus Kas, Piutang & Hutang, Pelanggan, dan Sales. Satu temuan cukup saat data area terbatas. Pelanggan menghitung pelanggan terdaftar yang bertransaksi dan yang membeli lagi. Sales melihat penetapan Sales pada nota dan kontribusi Sales teratas terhadap omzet nota.",
   icon: <TrendingUp className="w-5 h-5 text-brand-600" />,
   steps: [
-    { title: "Buka analisis bulan ini", description: "Buka Analisis Keuangan Bulan Ini dari Laporan Keuangan atau Pak Teladan. Baca badge status, cakupan, dan saran yang diurutkan menurut prioritas.", icon: <TrendingUp className="w-8 h-8" /> },
+    { title: "Buka analisis bulan ini", description: "Pilih Bulan ini di Laporan Keuangan atau buka Analisis Keuangan Bulan Ini di Pak Teladan. Hasil otomatis diperbarui pukul 00.25 WIB, dari tanggal satu sampai hari yang baru selesai, lalu dibandingkan dengan jumlah hari yang sama di bulan lalu.", icon: <TrendingUp className="w-8 h-8" /> },
     { title: "Telusuri angka dan nota", description: "Klik angka untuk membuka Sumber angka. Nomor nota membuka pratinjau struk. Untuk transfer dan catatan manual, buka rincian sumbernya.", icon: <FileText className="w-8 h-8" /> },
     { title: "Periksa sumber yang berubah", description: "Analisis tersimpan tersedia saat dibuka kembali. Jika badge Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan angka tersimpan dengan angka terkini. Buat analisis baru bila diperlukan dan izin tersedia.", icon: <History className="w-8 h-8" /> },
   ]
@@ -1112,12 +1112,12 @@ const MONTHLY_FINANCIAL_AI_GUIDE: AccordionItem = {
 
 const FINANCIAL_AI_GUIDE: AccordionItem = {
   id: "financial-ai-review",
-  title: "Membaca Ringkasan Keuangan 7 Minggu",
-  description: "Bandingkan profitabilitas, arus kas, piutang, dan utang dengan ringkasan yang tersimpan di Laporan Keuangan dan Pak Teladan.",
+  title: "Membaca Analisis Keuangan 7 Hari",
+  description: "Bandingkan profitabilitas, arus kas, piutang, dan utang selama tujuh hari penuh dengan tujuh hari sebelumnya.",
   icon: <TrendingUp className="w-5 h-5 text-brand-600" />,
   steps: [
-    { title: "Buka ringkasan", description: "Buka Laporan Keuangan atau pilih ikon grafik di atas robot Pak Teladan. Ringkasan dibuat setiap Senin pukul 07.00 WIB dari tujuh pekan lengkap.", icon: <TrendingUp className="w-8 h-8" /> },
-    { title: "Pilih grafik", description: "Baca badge utama di Kesimpulan, lalu pilih Analisis grafik pada kartu Profitabilitas, Arus Kas, atau Piutang & Utang. Pilih pekan untuk melihat nilainya.", icon: <FileText className="w-8 h-8" /> },
+    { title: "Buka ringkasan", description: "Buka Laporan Keuangan, lalu pilih filter cepat 7 hari. Hasil otomatis diperbarui setiap Senin pukul 07.00 WIB.", icon: <TrendingUp className="w-8 h-8" /> },
+    { title: "Pilih grafik", description: "Baca badge utama di Kesimpulan, lalu pilih Analisis grafik pada kartu Profitabilitas, Arus Kas, atau Piutang & Utang. Pilih salah satu periode untuk melihat nilainya.", icon: <FileText className="w-8 h-8" /> },
     { title: "Analisis tanggal pilihan", description: "Pilih tanggal di Laporan Keuangan, lalu buka Analisis AI pada grafik Tren Omzet dan Pelanggan. Izin Analisis AI Keuangan mengatur akses baca serta pembuatan hasil. Owner dan Admin mendapat izin awal.", icon: <ShieldCheck className="w-8 h-8" /> },
   ],
 };

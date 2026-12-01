@@ -36,3 +36,8 @@ export function getPreviousFinancialRange(range: FinancialDateRange): FinancialD
   const previousStart = dateKey(start - (end - start + DAY_MS));
   return parseFinancialDateRange(previousStart, dateKey(start - DAY_MS));
 }
+
+export function getLastCompletedFinancialDay(now: Date): Date {
+  const midnight = new Date(`${jakartaToday(now)}T00:00:00+07:00`);
+  return new Date(midnight.getTime() - 1);
+}

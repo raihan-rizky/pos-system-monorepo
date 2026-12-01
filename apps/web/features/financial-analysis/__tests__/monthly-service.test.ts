@@ -40,14 +40,15 @@ beforeEach(() => {
 });
 
 describe("monthly analysis generation", () => {
-  it("sends only aggregate evidence and previous context, then saves the snapshot once", async () => {
+  it("sends only aggregate evidence for the selected comparison, then saves the snapshot once", async () => {
     mocks.previous.mockResolvedValue({ version: 2, dateFrom: "2026-11-01", dateTo: "2026-11-29", findings: findings(), metrics: evidence.metrics });
     const result = await generateMonthlyReview("shop", { now });
     expect(mocks.model).toHaveBeenCalledTimes(1);
     expect(mocks.model.mock.calls[0][0]).toMatchObject({
-      previous: { dateTo: "2026-11-29" }, metrics: evidence.metrics, trend: evidence.points,
-      comparison: { previous: { dateFrom: "2026-10-01", dateTo: "2026-10-30" } },
+      metrics: evidence.metrics, trend: evidence.points,
+      comparison: { previous: { dateFrom: "2026-10-01", dateTo: "2026-10-29" } },
     });
+    expect(mocks.model.mock.calls[0][0]).not.toHaveProperty("previous");
     expect(JSON.stringify(mocks.model.mock.calls[0][0])).not.toContain("private-invoice-id");
     expect(mocks.save).toHaveBeenCalledWith(
       { kind: "monthly", storeId: "shop", dateFrom: "2026-11-01", dateTo: "2026-11-30" },
@@ -64,8 +65,55 @@ describe("monthly analysis generation", () => {
     expect(mocks.release).toHaveBeenCalled();
   });
 
-  it("skips an automatic refresh when a review already covers today", async () => {
-    mocks.previous.mockResolvedValue({ version: 2, dateTo: "2026-11-30" });
+  it.each([
+    {
+      launch: "2026-12-02T17:25:00Z", currentFrom: "2026-12-01", through: "2026-12-02",
+      previousFrom: "2026-11-01", previousThrough: "2026-11-02",
+    },
+    {
+      launch: "2026-11-30T17:25:00Z", currentFrom: "2026-11-01", through: "2026-11-30",
+      previousFrom: "2026-10-01", previousThrough: "2026-10-30",
+    },
+  ])("automatically analyzes the month through the day just closed at $launch", async ({
+    launch, currentFrom, through, previousFrom, previousThrough,
+  }) => {
+    const comparison = {
+      current: { dateFrom: currentFrom, dateTo: through },
+      previous: { dateFrom: previousFrom, dateTo: previousThrough },
+    };
+    mocks.evidence.mockResolvedValueOnce({ ...evidence, dateTo: through });
+    await expect(generateMonthlyReview("shop", { now: new Date(launch), automatic: true }))
+      .resolves.toMatchObject({ status: "saved", review: { dateFrom: currentFrom, dateTo: through, comparison } });
+    expect(mocks.evidence).toHaveBeenCalledWith("shop", expect.objectContaining({ current: comparison.current, comparison }),
+      new Date(`${through}T23:59:59.999+07:00`));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ dateFrom: currentFrom }), "token",
+      expect.objectContaining({ dateTo: through, comparison }),
+    );
+  });
+
+  it("refreshes the final month's total after closing even when the comparison was already capped", async () => {
+    const comparison = {
+      current: { dateFrom: "2026-12-01", dateTo: "2026-12-30" },
+      previous: { dateFrom: "2026-11-01", dateTo: "2026-11-30" },
+    };
+    mocks.previous.mockResolvedValue({
+      version: 2, dateFrom: "2026-12-01", dateTo: "2026-12-31", closedThrough: "2026-12-30", comparison,
+    });
+    mocks.evidence.mockResolvedValueOnce({ ...evidence, dateTo: "2026-12-31" });
+
+    await expect(generateMonthlyReview("shop", { now: new Date("2026-12-31T17:25:00Z"), automatic: true }))
+      .resolves.toMatchObject({ status: "saved", review: { dateTo: "2026-12-31", closedThrough: "2026-12-31", comparison } });
+  });
+
+  it("skips a rerun using the same closed-day comparison without replacing a newer manual review", async () => {
+    mocks.previous.mockResolvedValue({
+      version: 2, dateFrom: "2026-11-01", dateTo: "2026-11-30", closedThrough: "2026-11-29",
+      comparison: {
+        current: { dateFrom: "2026-11-01", dateTo: "2026-11-29" },
+        previous: { dateFrom: "2026-10-01", dateTo: "2026-10-29" },
+      },
+    });
     await expect(generateMonthlyReview("shop", { now, automatic: true })).resolves.toEqual({ status: "skipped" });
     expect(mocks.model).not.toHaveBeenCalled();
   });

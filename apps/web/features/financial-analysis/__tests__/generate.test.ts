@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateChartFinding, generateMonthlyFindings, generateWeeklyFindings } from "../services/generate";
-import type { WeeklyFinancialReview } from "../contracts";
 import { getMonthlyAnalysisRanges, CURRENT_MONTHLY_AREAS } from "../monthly-contracts";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), config: vi.fn() }));
@@ -18,18 +17,9 @@ const weekly = {
   conclusion: finding,
   areas: { profitability: finding, cashFlow: finding, balances: finding },
 };
-const previous: WeeklyFinancialReview = {
-  id: "prior-should-not-be-sent",
-  dateFrom: "2026-10-05",
-  dateTo: "2026-11-22",
-  generatedAt: "2026-11-23T00:00:00.000Z",
-  conclusion: { status: "stable", bullets: ["Kas bersih stabil."] },
-  areas: {
-    profitability: { status: "stable", bullets: ["Laba stabil."] },
-    cashFlow: { status: "stable", bullets: ["Kas bersih stabil."] },
-    balances: { status: "stable", bullets: ["Piutang stabil."] },
-  },
-  weeks: [],
+const comparison = {
+  current: { dateFrom: "2026-11-30", dateTo: "2026-12-06" },
+  previous: { dateFrom: "2026-11-23", dateTo: "2026-11-29" },
 };
 
 function respond(content: string | null, finishReason = "stop") {
@@ -57,31 +47,28 @@ describe("financial analysis generation", () => {
     expect(JSON.parse(request.messages.at(-1).content)).toEqual({ current: { grossProfit: 32 } });
   });
 
-  it("uses compact previous findings alongside current weekly evidence in a single call", async () => {
+  it("sends both scoped weekly dates with server-calculated evidence in a single call", async () => {
+    const current = { netCash: -8 };
     respond(JSON.stringify(weekly));
-    await expect(generateWeeklyFindings({ netCash: -8 }, previous)).resolves.toEqual(weekly);
+    await expect(generateWeeklyFindings(current, comparison)).resolves.toEqual(weekly);
     expect(mocks.create).toHaveBeenCalledOnce();
-    const prompt = mocks.create.mock.calls[0][0].messages.at(-1).content;
-    expect(JSON.parse(prompt)).toMatchObject({ current: { netCash: -8 }, previous: { dateTo: "2026-11-22", conclusion: previous.conclusion } });
-    expect(prompt).not.toContain(previous.id);
-    expect(prompt).not.toContain("generatedAt");
-    expect(prompt).not.toContain("weeks");
+    expect(JSON.parse(mocks.create.mock.calls[0][0].messages.at(-1).content)).toEqual({ current, comparison });
   });
 
-  it("requests two structured points per monthly area with model-independent amounts", async () => {
-    const area = { status: "limited", points: ["Angka utama belum tersedia.", "Pembanding periode belum dapat dinilai."] };
+  it("accepts one supported point in a limited monthly area with model-independent amounts", async () => {
+    const area = { status: "limited", points: ["Angka utama belum tersedia."] };
     const monthly = {
       conclusion: { status: "attention", text: "Saldo kas bersih {{netCash}}. Cek pengeluaran dulu." },
       areas: {
         ...Object.fromEntries(CURRENT_MONTHLY_AREAS.map(key => [key, area])),
-        cashFlow: { status: "limited", points: ["Kas bersih tercatat {{netCash}}.", "Rincian kas masuk belum tersedia."] },
+        cashFlow: { status: "limited", points: ["Kas bersih tercatat {{netCash}}. Rincian kas masuk belum tersedia."] },
       },
       advice: [{ action: "Tinjau arus kas", metric: "netCash", purpose: "menjaga dana operasional", icon: "wallet", priority: "high" }],
     };
     const evidence = {
       asOf: "2026-11-30", metrics: { netCash: { label: "Arus kas bersih", value: -900, unit: "IDR" as const } },
       limitedAreas: [...CURRENT_MONTHLY_AREAS], comparison: getMonthlyAnalysisRanges(new Date("2026-11-30T00:00:00Z")).comparison,
-      trend: [], previous: null,
+      trend: [],
     };
     respond(JSON.stringify(monthly));
     await expect(generateMonthlyFindings(evidence)).resolves.toEqual(monthly);
@@ -90,7 +77,6 @@ describe("financial analysis generation", () => {
       model: "cx/gpt-6-luna(max)", response_format: { json_schema: { name: "monthly_financial_analysis" } },
     });
     const prompt = mocks.create.mock.calls[0][0].messages[0].content as string;
-    expect(prompt).toContain("tepat dua temuan berbeda");
     const example = JSON.parse(prompt.split("Contoh JSON: ")[1].split(". Isi ulang")[0]);
     expect(Object.keys(example.areas)).toEqual([...CURRENT_MONTHLY_AREAS]);
     expect(example.advice[0]).toMatchObject({ action: "Tinjau arus kas", metric: "netCash" });

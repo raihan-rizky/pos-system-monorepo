@@ -1,4 +1,6 @@
-import type { FinancialAnalysisStatus, FinancialDateRange, FinancialWeekPoint } from "./contracts";
+import { buildFinancialReportRange } from "@/features/financial-report/helpers/report-core";
+import type { FinancialAnalysisStatus, FinancialComparison, FinancialDateRange, FinancialWeekPoint } from "./contracts";
+import { getLastCompletedFinancialDay } from "./date-range";
 
 export const MONTHLY_AREAS = ["profitability", "sales", "expenses", "cashFlow", "balances"] as const;
 export type LegacyMonthlyArea = (typeof MONTHLY_AREAS)[number];
@@ -52,7 +54,7 @@ export type MonthlyFindings = {
 
 export type CurrentMonthlyFindings = {
   conclusion: MonthlyFinding;
-  areas: Record<CurrentMonthlyArea, MonthlyAreaFinding>;
+  areas: Record<CurrentMonthlyArea, { status: FinancialAnalysisStatus; points: string[] }>;
   advice: MonthlyAdvice[];
 };
 export const MONTHLY_SOURCE_KINDS = ["ATK", "SPANDUK", "PERCETAKAN", "PLAT", "STEMPEL", "PRINT", "UNKNOWN", "MANUAL", "MANUAL_TRANSFER", "MANUAL_INCOME", "MANUAL_RECEIVABLE"] as const;
@@ -85,7 +87,7 @@ export type MonthlyReviewData = {
   metrics: MonthlyMetrics;
   points: FinancialWeekPoint[];
 } & ({ version?: 1; findings: MonthlyFindings; partialProfit: boolean }
-  | { version: 2; findings: CurrentMonthlyFindings });
+  | { version: 2; findings: CurrentMonthlyFindings; comparison?: FinancialComparison | null; closedThrough?: string });
 export type MonthlyReview = MonthlyReviewData & { id: string; dateFrom: string; generatedAt: string; revisionId?: string };
 export type MonthlySourceFingerprints = Partial<Record<MonthlyMetricKey, string>>;
 export type MonthlySourceChanges = {
@@ -114,28 +116,25 @@ export type MonthlySourceResponse = {
   page: { group: number; rows: MonthlySourceRow[]; next: number | null } | null;
 };
 
-const localeDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-});
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const monthDay = (year: number, monthIndex: number, day: number) => new Date(Date.UTC(year, monthIndex, day));
 
-export function getMonthlyAnalysisRanges(now: Date) {
-  const today = localeDate.format(now);
-  const [year, month, day] = today.split("-").map(Number);
-  const dateFrom = isoDay(monthDay(year, month - 1, 1));
-  const comparedDays = Math.min(day, monthDay(year, month - 1, 0).getUTCDate());
-  return {
-    current: { dateFrom, dateTo: today },
-    monthEnd: isoDay(monthDay(year, month, 0)),
-    comparison: {
-      current: { dateFrom, dateTo: isoDay(monthDay(year, month - 1, comparedDays)) },
-      previous: {
-        dateFrom: isoDay(monthDay(year, month - 2, 1)),
-        dateTo: isoDay(monthDay(year, month - 2, comparedDays)),
-      },
+export function getMonthlyAnalysisRanges(now: Date, closedThrough = getLastCompletedFinancialDay(now)) {
+  const current = buildFinancialReportRange("month", now);
+  const [year, month] = current.dateFrom.split("-").map(Number);
+  const monthEnd = isoDay(monthDay(year, month, 0));
+  const closedDay = buildFinancialReportRange("today", closedThrough).dateTo;
+  if (closedDay < current.dateFrom) return { current, monthEnd, comparison: null };
+  const comparableEnd = closedDay < current.dateTo ? closedDay : current.dateTo;
+  const comparedDays = Math.min(Number(comparableEnd.slice(8)), monthDay(year, month - 1, 0).getUTCDate());
+  const comparison: FinancialComparison = {
+    current: { dateFrom: current.dateFrom, dateTo: isoDay(monthDay(year, month - 1, comparedDays)) },
+    previous: {
+      dateFrom: isoDay(monthDay(year, month - 2, 1)),
+      dateTo: isoDay(monthDay(year, month - 2, comparedDays)),
     },
   };
+  return { current, monthEnd, comparison };
 }
 
 const writtenNumber = /\b(?:nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|belas(?:an)?|puluh(?:an)?|(?:se)?ratus(?:an)?|seribu|ribu(?:an)?|sejuta|juta(?:an)?|semiliar|miliar(?:an)?|setriliun|triliun(?:an)?|separuh|setengah|persen|perseratus|kali\s+lipat)\b/iu;
