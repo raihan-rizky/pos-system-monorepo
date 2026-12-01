@@ -37,8 +37,9 @@ describe("automatic monthly balances", () => {
     for (const missing of ["openingInventoryBalance", "inventoryBalance"] as const) {
       const data = report();
       data[missing] = null;
-      const overview = buildMonthlyWorkbook(data).Sheets["LAP KEU"];
+      const overview = XLSX.read(serializeMonthlyWorkbook(data), { type: "array" }).Sheets["LAP KEU"];
       expect(overview[missing === "openingInventoryBalance" ? "D8" : "D17"].v).toBe("");
+      expect(overview[missing === "openingInventoryBalance" ? "E8" : "E17"].v).toBe("Belum tersedia");
       expect(overview.G21.v).toBe("");
       expect(overview.D32.v).toBe("");
     }
@@ -58,12 +59,28 @@ describe("automatic monthly balances", () => {
     expect(workbook.Sheets["PIUTANG & HUTANG"].G16.v).toBe(0);
   });
 
-  it.each(["inventoryUnvaluedCount", "openingInventoryUnvaluedCount"])("does not present complete wealth when %s is positive", (field) => {
-    const data = Object.assign(report(), { [field]: 1 });
-    const overview = buildMonthlyWorkbook(data).Sheets["LAP KEU"];
-    expect(overview[field === "inventoryUnvaluedCount" ? "D17" : "D8"].v).toBe("");
-    expect(overview.G21.v).toBe("");
-    expect(overview.D32.v).toBe("");
+  it.each([
+    { opening: 1000, closing: 375, wealth: 654.5 },
+    { opening: 0, closing: 0, wealth: 29.5 },
+  ])("exports HPP Rp0 for missing costs with saldo awal $opening and saldo akhir $closing", ({ opening, closing, wealth }) => {
+    const data = {
+      ...report(),
+      openingInventoryBalance: opening,
+      inventoryBalance: closing,
+      openingInventoryUnvaluedCount: 2,
+      inventoryUnvaluedCount: 3,
+    };
+    const overview = XLSX.read(serializeMonthlyWorkbook(data), { type: "array", cellFormula: true }).Sheets["LAP KEU"];
+    expect(overview.D8).toMatchObject({ t: "n", v: opening });
+    expect(overview.D17).toMatchObject({ t: "n", v: closing });
+    if (opening === 0) expect(overview.D8.w).toBe("0.00");
+    if (closing === 0) expect(overview.D17.w).toBe("0.00");
+    expect(overview.E8.v).toBe("2 stok tanpa HPP dihitung Rp0");
+    expect(overview.E17.v).toBe("3 stok tanpa HPP dihitung Rp0");
+    expect(overview.F11.v).toBe(opening + 150);
+    expect(overview.F11.f).toContain("SUM(D8:D9)");
+    expect(overview.G21.v).toBe(wealth);
+    expect(overview.D32.v).toBe(wealth);
   });
 
   it("preserves the calculated values and formula when written to an Excel file", () => {

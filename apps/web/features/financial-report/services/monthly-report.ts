@@ -157,8 +157,8 @@ export async function getMonthlyFinancialReport(
   report.warnings = report.warnings.filter(warning => !warning.startsWith('Persediaan akhir dan hutang pemasok:'));
   if (balances.openingInventoryBalance === null) report.warnings.push('Nilai inventaris akhir bulan sebelumnya belum tersedia dari riwayat.');
   if (balances.inventoryBalance === null) report.warnings.push('Nilai inventaris akhir periode belum tersedia dari riwayat.');
-  if ((balances.openingInventoryUnvaluedCount ?? 0) > 0) report.warnings.push(`Modal awal belum lengkap: HPP belum tersedia untuk ${balances.openingInventoryUnvaluedCount} produk.`);
-  if ((balances.inventoryUnvaluedCount ?? 0) > 0) report.warnings.push(`Nilai inventaris akhir belum lengkap: HPP belum tersedia untuk ${balances.inventoryUnvaluedCount} produk.`);
+  if ((balances.openingInventoryUnvaluedCount ?? 0) > 0) report.warnings.push(`Modal awal: ${balances.openingInventoryUnvaluedCount} stok tanpa HPP dihitung Rp0.`);
+  if ((balances.inventoryUnvaluedCount ?? 0) > 0) report.warnings.push(`Stok akhir: ${balances.inventoryUnvaluedCount} stok tanpa HPP dihitung Rp0.`);
   report.warnings.push('Saldo hutang mencakup hutang pemasok, belanja terdahulu, dan sisa giro yang riwayatnya telah diperiksa.');
   applyShoppingCorrectionReportPayments(report, scopedExpenses.flatMap(expense => {
     const purchase = expense.goodsPurchase;

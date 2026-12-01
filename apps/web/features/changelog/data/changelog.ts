@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "monthly-financial-excel-zero-hpp",
+    date: "2026-12-01",
+    revision: 1,
+    highlight: {
+      title: "Modal awal Excel terisi otomatis",
+      summary: "Modal awal dan stok akhir tetap dihitung saat sebagian stok belum punya HPP.",
+    },
+    title: "Modal awal Excel tetap terisi saat HPP belum lengkap",
+    summary: "Excel bulanan menghitung stok tanpa HPP sebagai Rp0 setelah konversi satuan. Pada periode tanpa riwayat inventaris, Excel menampilkan keterangan Belum tersedia.",
+    kind: "fix",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Buka ekspor", detail: "Buka Laporan Keuangan, lalu pilih Ekspor." },
+      { title: "Pilih bulan", detail: "Pilih Laporan bulanan, tentukan periode, lalu klik Unduh Excel." },
+      { title: "Periksa modal awal", detail: "Buka LAP KEU untuk melihat nilai dan keterangan stok tanpa HPP." },
+    ],
+  },
+  {
     id: "tempo-receipt-unpaid-status-2026-12-01",
     date: "2026-12-01",
     revision: 1,
