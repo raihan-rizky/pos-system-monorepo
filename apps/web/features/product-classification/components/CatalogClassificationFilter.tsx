@@ -63,13 +63,13 @@ export function CatalogClassificationFilter({ idPrefix, group, subcategoryId, on
     : "border-surface-200 bg-white text-surface-700 hover:border-brand-300 hover:bg-brand-50"}`;
   if (presentation === "pills") {
     return (
-      <div className="w-full space-y-3 border-b border-surface-100 bg-white px-3 py-3 md:px-6">
-        <div className="space-y-1">
-          <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-surface-500">
-            <span className="font-mono text-brand-700">01</span>
-            Kategori produk
-          </span>
-          <HorizontalScroll ariaLabel="Kategori produk" showScrollIndicators={false} className="gap-2 py-1">
+      <div className="w-full border-b border-surface-100 bg-white px-3 py-2 md:px-6">
+        <HorizontalScroll ariaLabel="Filter katalog produk" showScrollIndicators={false} className="gap-3 py-1">
+          <div role="group" aria-label="Kategori produk" className="flex shrink-0 items-center gap-2">
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-surface-500">
+              <span className="font-mono text-brand-700">01</span>
+              Kategori produk
+            </span>
             {[{ value: "", label: "Semua kategori" }, { value: "ATK", label: "ATK" }, { value: "PERCETAKAN", label: "PERCETAKAN" }].map((item) => {
               const selected = group === item.value;
               return (
@@ -80,14 +80,13 @@ export function CatalogClassificationFilter({ idPrefix, group, subcategoryId, on
                 </button>
               );
             })}
-          </HorizontalScroll>
-        </div>
-        <div className="space-y-1">
-          <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-surface-500">
-            <span className="font-mono text-brand-700">02</span>
-            Subkategori
-          </span>
-          <HorizontalScroll ariaLabel="Subkategori" showScrollIndicators={false} className="gap-2 py-1">
+          </div>
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-surface-200" />
+          <div role="group" aria-label="Subkategori" className="flex shrink-0 items-center gap-2">
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-surface-500">
+              <span className="font-mono text-brand-700">02</span>
+              Subkategori
+            </span>
             {groupSelected ? <>
               <button type="button" aria-pressed={!subcategoryId} className={pillClass(!subcategoryId)}
                 onClick={() => onChange(group, "")}>
@@ -109,9 +108,9 @@ export function CatalogClassificationFilter({ idPrefix, group, subcategoryId, on
                 Pilih kategori dahulu
               </button>
             )}
-          </HorizontalScroll>
-        </div>
-        {catalog.isError && <span role="status" className="text-sm text-danger-700">Daftar subkategori belum dapat dimuat.</span>}
+          </div>
+        </HorizontalScroll>
+        {catalog.isError && <span role="status" className="mt-1 block text-sm text-danger-700">Daftar subkategori belum dapat dimuat.</span>}
       </div>
     );
   }

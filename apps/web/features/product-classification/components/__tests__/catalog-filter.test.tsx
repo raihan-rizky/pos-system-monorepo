@@ -45,7 +45,7 @@ describe("catalog classification filter", () => {
     expect(html).not.toContain('value="UNCLASSIFIED"');
   });
 
-  it("shows two accessible pill rails and only the selected group's subcategories", () => {
+  it("shows category and subcategory pills in one horizontal row", () => {
     const client = new QueryClient();
     client.setQueryData(["product-classification", "catalog"], {
       subcategories: [
@@ -58,6 +58,9 @@ describe("catalog classification filter", () => {
         presentation="pills" onChange={vi.fn()} />
     </QueryClientProvider>);
 
+    expect(html).toContain('aria-label="Filter katalog produk"');
+    expect(html.match(/overflow-x-auto/g)).toHaveLength(1);
+    expect(html).not.toContain("space-y-3");
     expect(html).toContain('aria-label="Kategori produk"');
     expect(html).toContain('aria-label="Subkategori"');
     expect(html).toContain('aria-pressed="true"');
