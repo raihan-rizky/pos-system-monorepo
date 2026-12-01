@@ -139,6 +139,22 @@ describe('pembacaan data bulanan', () => {
     expect(guidance).toContain('belum tersedia dari riwayat');
     expect(guidance).not.toContain('Periksa satuan dasar');
   });
+  it('menjelaskan perlakuan HPP Rp0 dan mempertahankan nilai inventaris yang tersedia', async () => {
+    mocks.balances.mockResolvedValue({
+      openingInventoryBalance: 100,
+      inventoryBalance: 0,
+      openingInventoryUnvaluedCount: 2,
+      inventoryUnvaluedCount: 3,
+      supplierDebts: [],
+      supplierDebtBalance: 0,
+    });
+    const result = await getMonthlyFinancialReport('store-test', 2026, 9, new Date('2026-10-21T00:00:00Z'));
+    expect(result).toMatchObject({ openingInventoryBalance: 100, inventoryBalance: 0 });
+    expect(result.warnings).toEqual(expect.arrayContaining([
+      'Modal awal: 2 stok tanpa HPP dihitung Rp0.',
+      'Stok akhir: 3 stok tanpa HPP dihitung Rp0.',
+    ]));
+  });
   it('tidak menyajikan total hutang sebagai angka lengkap saat riwayat giro belum diketahui', async () => {
     mocks.expense.mockResolvedValue([{ id: 'giro-1', goodsPurchaseId: 'p1', shoppingRequestId: 's1', occurredAt: new Date('2026-08-01T03:00:00Z'), category: 'SUPPLIES', amount: 100, changeAmount: 0, description: 'Bahan', shoppingRequest: { status: 'APPROVED' }, goodsPurchase: { storeId: 'store-test', totalAmount: 100, number: 'PB-1', status: 'APPROVED', paymentMethod: 'GIRO', paymentDueDate: new Date('2026-09-30T00:00:00Z'), supplierNameSnapshot: 'Pemasok', supplierPayable: null } }]);
     mocks.balances.mockResolvedValue({ openingInventoryBalance: 100, inventoryBalance: 90, supplierDebts: [{ id: 'manual', date: '2026-09-01', dueDate: null, supplier: 'Lain', note: null, amount: 20 }], supplierDebtBalance: 20 });

@@ -151,7 +151,8 @@ function ReportExportControls({ previewSales, reportRange }: { previewSales: boo
                   <div className="space-y-2 text-xs leading-relaxed text-surface-600">
                     <p className="font-medium text-surface-800">Modal awal, stok akhir, dan hutang diambil otomatis dari data yang tersedia.</p>
                     <p>Buka PANDUAN untuk alur visual, contoh perhitungan, dan tautan ke bagian laporan.</p>
-                    <p>Riwayat inventaris sebelum pencatatan tersedia dibiarkan kosong. Catat hutang pemasok di halaman Keuangan.</p>
+                    <p>Stok tanpa HPP setelah konversi dihitung Rp0. Jika riwayat inventaris belum ada, Excel menampilkan keterangan Belum tersedia.</p>
+                    <p>Catat hutang pemasok di halaman Keuangan.</p>
                     <p>Penerimaan dan pengeluaran memakai basis kas. Data bulan berjalan sampai hari ini (WIB).</p>
                     <p>Ekspor bulanan memerlukan akses Riwayat, Produk, transaksi, pelanggan, pengeluaran, pemasok, utang, dan giro. Jika belum tersedia, minta pengelola hak akses melengkapinya.</p>
                   </div>

@@ -63,7 +63,7 @@ export function buildMonthlyGuide({ monthName, debtRow, period, followsKeuangan 
   block("A21:D22", "→ Lihat modal awal (D8)", input, { center: true, target: link("LAP KEU", "D8") });
   block("E21:H22", "→ Lihat nilai stok (D17)", input, { center: true, target: link("LAP KEU", "D17") });
   block("I21:L22", `→ Lihat hutang (D${debtRow})`, input, { center: true, target: link("PIUTANG & HUTANG", `D${debtRow}`) });
-  block("A24:L25", "Nilai inventaris memakai HPP tiap satuan dan stok bersama dihitung sekali. HPP kosong dikonversi otomatis. Riwayat atau HPP belum lengkap tetap kosong; jumlah harta menunggu data lengkap.", accent);
+  block("A24:L25", "Stok bersama dihitung sekali. HPP dikonversi otomatis. Stok tanpa HPP setelah konversi dihitung Rp0. Periode tanpa riwayat ditandai Belum tersedia.", accent);
 
   block("A27:L27", "03  Angka-angkanya dari mana?", brand, { solid: true, size: 13 });
   block("A29:D29", "RC = UANG MASUK", success, { solid: true, target: link(`RC ${monthName}`, "A7") });

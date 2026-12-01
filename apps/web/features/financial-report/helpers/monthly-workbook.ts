@@ -12,6 +12,7 @@ const EXPENSE: ExpenseGroup[] = ["CETAK_PLAT", "SPANDUK", "ATK", "OTHER", "SALAR
 const GROUP_LABELS: Record<ExpenseGroup, string> = { CETAK_PLAT: "Cetak / Plat", SPANDUK: "Spanduk", ATK: "ATK", OTHER: "Lain-lain", SALARY: "Gaji / Mingguan" };
 const COLORS = { ink: "0F172A", accent: "0079C7", muted: "64748B", line: "E2E8F0", stripe: "F8FAFC", soft: "E0EFFE", input: "FEF3C7", white: "FFFFFF" };
 const MONEY = '#,##0.00;[Red](#,##0.00);"-"';
+const INVENTORY_MONEY = "#,##0.00;[Red](#,##0.00);0.00";
 const dateSerial = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000 + 25569;
 const moneySum = (values: number[]) => values.reduce((total, value) => total + Math.round(value * 100), 0) / 100;
 const quote = (name: string) => `'${name.replace(/'/g, "''")}'`;
@@ -378,27 +379,44 @@ export function buildMonthlyWorkbook(report: MonthlyFinancialReport): WorkBook {
   const overview = makeSheet("LAPORAN KEUANGAN", report, [5, 19, 23, 19, 17, 20, 22]);
   put(overview, 5, 2, `PERIODE ${report.to.split("-").reverse().join(" ")} · ${month} ${report.year}`); merge(overview, 5, 2, 5, 7);
   [[8, "MODAL AWAL"], [9, "PIUTANG"], [13, "HUTANG"], [17, `INVENTORY AKHIR ${month}`], [24, "PENDAPATAN HARIAN"], [26, "PENGELUARAN HARIAN"]].forEach(([row, label]) => { put(overview, Number(row), 2, String(label)); merge(overview, Number(row), 2, Number(row), 3); });
-  const openingIncomplete = (report.openingInventoryUnvaluedCount ?? 0) > 0;
-  const closingIncomplete = (report.inventoryUnvaluedCount ?? 0) > 0;
-  const opening = openingIncomplete ? null : report.openingInventoryBalance ?? null;
-  const closing = closingIncomplete ? null : report.inventoryBalance;
+  const opening = report.openingInventoryBalance ?? null;
+  const closing = report.inventoryBalance;
+  const inventoryStatuses = [
+    [8, opening, report.openingInventoryUnvaluedCount ?? 0],
+    [17, closing, report.inventoryUnvaluedCount ?? 0],
+  ] as const;
+  for (const [row, balance, missingHpp] of inventoryStatuses) {
+    const status = balance === null ? "Belum tersedia" : missingHpp > 0 ? `${missingHpp} stok tanpa HPP dihitung Rp0` : "";
+    if (status) {
+      put(overview, row, 5, status);
+      merge(overview, row, 5, row, 7);
+    }
+  }
   const debt = report.supplierDebtBalance;
   const totalAssets = opening === null ? "" : moneySum([opening, totalReceivables]);
   const netAssets = typeof totalAssets !== "number" || debt === null || closing === null ? "" : moneySum([totalAssets, -debt, -closing]);
-  const capital = put(overview, 8, 4, opening ?? ""); capital.z = MONEY; comment(capital, openingIncomplete ? "Modal awal belum lengkap karena HPP belum tersedia untuk sebagian produk. Sel kosong bukan nol." : opening === null ? "Nilai inventaris HPP akhir bulan sebelumnya belum tersedia dari riwayat. Sel kosong bukan nol." : "Nilai inventaris akhir bulan sebelumnya dari HPP tiap satuan, dengan stok bersama dihitung sekali.");
+  const capital = put(overview, 8, 4, opening ?? "");
+  capital.z = INVENTORY_MONEY;
+  comment(capital, opening === null
+    ? "Nilai inventaris HPP akhir bulan sebelumnya belum tersedia dari riwayat."
+    : "Nilai inventaris akhir bulan sebelumnya dari HPP tiap satuan. Stok tanpa HPP setelah konversi dihitung Rp0.");
   put(overview, 9, 4, totalReceivables, `${quote(netName)}!F32`);
   put(overview, 11, 3, "TOTAL HARTA"); put(overview, 11, 6, totalAssets, 'IF(ISNUMBER(D8),SUM(D8:D9),"")');
   const debtRef = `${quote(netName)}!F34`;
   comment(put(overview, 13, 4, debt ?? "", `IF(ISNUMBER(${debtRef}),${debtRef},"")`), "Saldo hutang pemasok dan sisa giro yang diketahui hingga akhir periode.");
   put(overview, 15, 3, "TOTAL HUTANG"); put(overview, 15, 6, debt ?? "", 'IF(ISNUMBER(D13),D13,"")');
-  const inventory = put(overview, 17, 4, closing ?? ""); inventory.z = MONEY; comment(inventory, closingIncomplete ? "Nilai inventaris belum lengkap karena HPP belum tersedia untuk sebagian produk. Sel kosong bukan nol." : closing === null ? "Nilai inventaris HPP akhir periode belum tersedia dari riwayat. Sel kosong bukan nol." : "Nilai inventaris akhir periode dari HPP tiap satuan. Stok bersama diurai dari satuan terbesar ke terkecil dan dihitung sekali; HPP kosong dihitung lewat konversi dari satuan terkecil yang memiliki HPP.");
+  const inventory = put(overview, 17, 4, closing ?? "");
+  inventory.z = INVENTORY_MONEY;
+  comment(inventory, closing === null
+    ? "Nilai inventaris HPP akhir periode belum tersedia dari riwayat."
+    : "Nilai inventaris akhir periode dari HPP tiap satuan. Stok tanpa HPP setelah konversi dihitung Rp0.");
   put(overview, 19, 3, `TOTAL INVENTORY ${month}`); put(overview, 19, 6, closing ?? "", 'IF(ISNUMBER(D17),D17,"")');
   put(overview, 21, 3, "JUMLAH HARTA"); merge(overview, 21, 3, 21, 5); put(overview, 21, 7, netAssets, 'IF(COUNT(F11,F15,F19)=3,F11-F15-F19,"")');
   put(overview, 24, 5, totalIncome, `${quote(netName)}!F24`);
   put(overview, 26, 5, cashIncomplete ? "" : totalExpense, cashIncomplete ? '""' : `${quote(netName)}!F25`);
   put(overview, 29, 3, "PENGHASILAN BERSIH"); merge(overview, 29, 3, 29, 5); put(overview, 29, 7, cashIncomplete ? "" : netAmount, cashIncomplete ? '""' : "E24-E26"); band(overview, 29, 3, 7, COLORS.accent);
   put(overview, 32, 2, "KEKAYAAN BERSIH"); merge(overview, 32, 2, 33, 3); put(overview, 32, 4, typeof netAssets === "number" && !cashIncomplete ? moneySum([netAssets, netAmount]) : "", 'IF(COUNT(G21,G29)=2,G21+G29,"")'); merge(overview, 32, 4, 33, 7); band(overview, 32, 2, 7, COLORS.soft);
-  const notes = ["Modal awal dan stok akhir memakai HPP tiap satuan; stok bersama dihitung sekali. Hutang mencakup sisa giro.", "Riwayat HPP yang belum tersedia atau saldo dengan HPP belum lengkap dibiarkan kosong, bukan nol. HPP kosong dikonversi otomatis dari satuan terkecil yang memiliki HPP.", followsKeuangan ? "Pemasukan awal memakai tanggal nota. Pengeluaran giro mengikuti jatuh tempo, termasuk giro yang dibayar lebih awal." : "Kas memakai pembayaran aktual; nilai giro jatuh tempo adalah jadwal belanja.", ...(cashIncomplete ? ["Ringkasan kas belum lengkap karena riwayat belanja atau giro belum diketahui."] : []), ...report.warnings];
+  const notes = ["Modal awal dan stok akhir memakai HPP tiap satuan; stok bersama dihitung sekali. Hutang mencakup sisa giro.", "HPP dikonversi dari satuan terkecil yang punya HPP. Stok tanpa HPP setelah konversi dihitung Rp0. Periode tanpa riwayat ditandai Belum tersedia.", followsKeuangan ? "Pemasukan awal memakai tanggal nota. Pengeluaran giro mengikuti jatuh tempo, termasuk giro yang dibayar lebih awal." : "Kas memakai pembayaran aktual; nilai giro jatuh tempo adalah jadwal belanja.", ...(cashIncomplete ? ["Ringkasan kas belum lengkap karena riwayat belanja atau giro belum diketahui."] : []), ...report.warnings];
   notes.forEach((note, index) => { const row = 36 + index * 2; put(overview, row, 2, note); merge(overview, row, 2, row + 1, 7); overview["!rows"]![row - 1] = { hpt: 20 }; });
   finish(overview, 37 + notes.length * 2, 7);
 
