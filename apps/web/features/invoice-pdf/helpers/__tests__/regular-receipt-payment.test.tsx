@@ -39,6 +39,8 @@ describe.each(["preview", "PDF"])("regular receipt payment header in %s", output
   it.each([
     { name: "cash", fields: {}, expected: "TUNAI (LUNAS)" },
     { name: "split payment", fields: { payments: [{ method: "CASH", amount: 40000 }, { method: "TRANSFER", amount: 60000 }] }, expected: "TUNAI, TRANSFER (LUNAS)" },
+    { name: "unpaid Tempo", fields: { total: 100000, amountPaid: 25000, paymentMethod: "TEMPO", payments: [{ method: "CASH", amount: 25000 }] }, expected: "TUNAI (BELUM LUNAS)" },
+    { name: "fully paid Tempo", fields: { paymentMethod: "TEMPO", payments: [{ method: "CASH", amount: 100000 }] }, expected: "TUNAI (LUNAS)" },
     { name: "down payment", fields: { status: "DP", amountPaid: 25000 }, expected: "TUNAI (UANG MUKA (DP))" },
     { name: "pending unpaid", fields: { status: "PENDING_APPROVAL", amountPaid: 0 }, expected: "- (MENUNGGU PERSETUJUAN)" },
     { name: "voided", fields: { status: "VOIDED" }, expected: "TUNAI (DIBATALKAN)" },
@@ -57,6 +59,14 @@ describe.each(["preview", "PDF"])("regular receipt payment header in %s", output
       expect(content).not.toContain("Status:");
     }
   });
+});
+
+it("marks a zero-payment Tempo transaction as BELUM LUNAS in the regular receipt preview", () => {
+  const receipt = { ...transaction, amountPaid: 0, paymentMethod: "TEMPO", payments: [] } as Transaction;
+  const html = renderToStaticMarkup(<ReceiptModal open onClose={vi.fn()} transaction={receipt} />);
+  const row = html.match(/<div class="flex"><span class="w-24">Pembayaran<\/span>(.*?)<\/div>/)?.[1] ?? "";
+
+  expect(row.replace(/<[^>]*>/g, "")).toBe(":- (BELUM LUNAS)");
 });
 
 describe.each(["preview", "PDF"])("catatan transaksi terbaru di %s", output => {

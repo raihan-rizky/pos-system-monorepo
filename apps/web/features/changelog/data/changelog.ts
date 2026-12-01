@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "tempo-receipt-unpaid-status-2026-12-01",
+    date: "2026-12-01",
+    revision: 1,
+    highlight: {
+      title: "Status Tempo di nota lebih akurat",
+      summary: "Sisa tagihan Tempo kini ditandai BELUM LUNAS.",
+    },
+    title: "Status nota Tempo mengikuti sisa tagihan",
+    summary: "Nota Tempo dengan sisa tagihan kini menampilkan BELUM LUNAS. Status menjadi LUNAS setelah tagihan terbayar penuh.",
+    kind: "fix",
+    impact: "major",
+    area: "Riwayat Transaksi",
+    href: "/history",
+    visual: "receipt-audit",
+    steps: [
+      { title: "Buka Riwayat", detail: "Pilih transaksi dengan metode Tempo dari Riwayat." },
+      { title: "Periksa nota", detail: "Jika masih ada sisa tagihan, status nota menampilkan BELUM LUNAS." },
+      { title: "Cek setelah bayar", detail: "Buka kembali nota setelah seluruh tagihan terbayar untuk melihat LUNAS." },
+    ],
+  },
+  {
     id: "financial-monthly-customer-sales-snapshots",
     date: "2026-12-01",
     revision: 1,

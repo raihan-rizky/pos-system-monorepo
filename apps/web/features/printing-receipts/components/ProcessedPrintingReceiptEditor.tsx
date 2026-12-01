@@ -6,7 +6,7 @@ import { AlertTriangle, Link2, Plus, Trash2, X } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
 import { calculateTransactionTax, getTransactionTaxMethod, getTransactionTaxRate } from "@/features/transaction-tax/helpers/tax-calculation";
 import { readPrintingReceiptResponse } from "../receipt-api";
-import type { ProcessedInitialPaymentAllocation, ProcessedPaymentMethod, ProcessedPrintingReceiptReview, ProcessedPrintingReceiptTransactionInput } from "../processed-edit";
+import { getProcessedPrintingReceiptStatusLabel, type ProcessedInitialPaymentAllocation, type ProcessedPaymentMethod, type ProcessedPrintingReceiptReview, type ProcessedPrintingReceiptTransactionInput } from "../processed-edit";
 import { MAX_PRINTING_RECEIPT_AMOUNT } from "../domain";
 import type { PrintingReceipt, PrintingReceiptLine } from "../types";
 import { PrintingReceiptView } from "./PrintingReceiptView";
@@ -346,11 +346,11 @@ export function ProcessedPrintingReceiptEditor({ receipt, onClose, onSaved, canA
         <div className="overflow-x-auto rounded-lg border border-surface-200">
           <table className="w-full text-left text-sm"><caption className="sr-only">Nilai transaksi sebelum dan sesudah koreksi</caption>
             <thead className="bg-surface-50"><tr><th scope="col" className="p-3">Rincian</th><th scope="col" className="p-3">Sebelum</th><th scope="col" className="p-3">Sesudah</th></tr></thead>
-            <tbody>{([["Subtotal", "subtotal"], ["Total tagihan", "total"], ["Pembayaran bersih", "paid"], ["Sisa piutang", "debt"], ["Status transaksi", "status"]] as const).map(([label, key]) => <tr className="border-t border-surface-200" key={key}><th scope="row" className="p-3 font-medium">{label}</th><td className="whitespace-nowrap p-3">{key === "status" ? (review.before.status === "COMPLETED" ? "Lunas" : review.before.status === "PENDING_APPROVAL" ? "Menunggu persetujuan" : review.before.status) : formatRupiah(review.before[key])}</td><td className="whitespace-nowrap p-3 font-semibold">{key === "status" ? (review.after.status === "COMPLETED" ? "Lunas" : review.after.status === "PENDING_APPROVAL" ? "Menunggu persetujuan" : review.after.status) : formatRupiah(review.after[key])}</td></tr>)}</tbody>
+            <tbody>{([["Subtotal", "subtotal"], ["Total tagihan", "total"], ["Pembayaran bersih", "paid"], ["Sisa piutang", "debt"], ["Status transaksi", "status"]] as const).map(([label, key]) => <tr className="border-t border-surface-200" key={key}><th scope="row" className="p-3 font-medium">{label}</th><td className="whitespace-nowrap p-3">{key === "status" ? (getProcessedPrintingReceiptStatusLabel(review.before.status, review.before.debt)) : formatRupiah(review.before[key])}</td><td className="whitespace-nowrap p-3 font-semibold">{key === "status" ? (getProcessedPrintingReceiptStatusLabel(review.after.status, review.after.debt)) : formatRupiah(review.after[key])}</td></tr>)}</tbody>
           </table>
         </div>
         {review.after.status === "PENDING_APPROVAL" && <p className="text-sm text-surface-700">Transaksi tetap menunggu persetujuan. Stok dan piutang belum dibukukan sampai disetujui.</p>}
-        {review.before.status === "COMPLETED" && review.after.debt > 0 && <p className="font-semibold text-red-800">Transaksi yang sebelumnya lunas akan kembali memiliki piutang.</p>}
+        {getProcessedPrintingReceiptStatusLabel(review.before.status, review.before.debt) === "Lunas" && review.after.debt > 0 && <p className="font-semibold text-red-800">Transaksi yang sebelumnya lunas akan kembali memiliki piutang.</p>}
         <div className="space-y-2 text-sm text-surface-700"><h4 className="font-semibold text-surface-900">Pemakaian bahan sebelum → sesudah</h4>
           {review.materials.length ? review.materials.map(material => <p className="break-words" key={material.productId}>{material.name}: {material.before} → <strong>{material.after}</strong> {material.unit}</p>) : <p>Tidak ada bahan yang terhubung ke stok.</p>}
         </div>
