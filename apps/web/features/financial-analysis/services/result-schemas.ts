@@ -15,16 +15,17 @@ export const weeklyFindingsSchema = z.strictObject({
   }),
 });
 
+const period = z.strictObject({ dateFrom: z.iso.date(), dateTo: z.iso.date() });
+
 export const weeklyResultSchema = weeklyFindingsSchema.extend({
-  weeks: z.array(z.strictObject({
-    dateFrom: z.iso.date(),
-    dateTo: z.iso.date(),
+  comparison: period.optional(),
+  weeks: z.array(period.extend({
     grossProfit: z.number().nullable(),
     netCash: z.number().nullable(),
     receivables: z.number().nullable(),
     payables: z.number().nullable(),
-  })).length(7),
-});
+  })),
+}).refine(({ weeks, comparison }) => weeks.length === (comparison ? 2 : 7));
 
 // Keep the provider schema limited to supported structured-output keywords.
 // The validators above enforce Indonesian text length and result-size bounds locally.

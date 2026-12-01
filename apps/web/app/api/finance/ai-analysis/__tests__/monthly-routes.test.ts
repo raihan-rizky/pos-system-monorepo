@@ -96,3 +96,27 @@ describe("monthly finance routes", () => {
     expect(mocks.captureReceipts).not.toHaveBeenCalled();
   });
 });
+
+it("rechecks sources from an archived automatic review using its saved comparison dates", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2027-01-03T01:00:00Z"));
+    const { GET } = await import("../monthly/changes/route");
+    const comparison = {
+      current: { dateFrom: "2026-12-01", dateTo: "2026-12-02" },
+      previous: { dateFrom: "2026-11-01", dateTo: "2026-11-02" },
+    };
+    mocks.fingerprint.mockResolvedValue({
+      ...comparison.current, fingerprints: {}, comparison, hasComparison: true,
+    });
+    mocks.evidence.mockResolvedValue({ dateTo: "2026-12-02", metrics: {}, sources: {} });
+    const params = new URLSearchParams({ id, generatedAt });
+
+    expect((await GET(new Request(url + "/changes?" + params))).status).toBe(200);
+    expect(mocks.evidence).toHaveBeenCalledWith("authorized-store",
+      expect.objectContaining({ current: comparison.current, comparison }),
+      new Date("2026-12-02T23:59:59.999+07:00"));
+  } finally {
+    vi.useRealTimers();
+  }
+});

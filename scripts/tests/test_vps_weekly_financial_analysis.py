@@ -39,6 +39,17 @@ class WeeklyUnitsTests(unittest.TestCase):
             self.assertIn("/weekly_financial_analysis.py " + target, service["Service"]["ExecStart"])
             self.assertNotIn("Install", service)
 
+    def test_monthly_timer_runs_at_each_jakarta_day_close(self):
+        service = ConfigParser()
+        timer = ConfigParser()
+        self.assertTrue(service.read(DEPLOY / "pos-financial-analysis-monthly.service"))
+        self.assertTrue(timer.read(DEPLOY / "pos-financial-analysis-monthly.timer"))
+        self.assertEqual(timer["Timer"]["OnCalendar"], "*-*-* 00:25:00 Asia/Jakarta")
+        self.assertTrue(timer["Timer"].getboolean("Persistent"))
+        self.assertEqual(timer["Timer"]["Unit"], "pos-financial-analysis-monthly.service")
+        self.assertEqual(service["Service"]["Type"], "oneshot")
+        self.assertIn("weekly_financial_analysis.py prod monthly", service["Service"]["ExecStart"])
+
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd calendar parser unavailable")
     def test_calendar_repeats_at_midnight_utc_monday(self):
         timer = ConfigParser()
@@ -58,6 +69,26 @@ class WeeklyReleaseRunnerTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("weekly", DEPLOY / "weekly_financial_analysis.py")
         self.runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.runner)
+
+    def test_monthly_uses_production_profile_and_dispatches_monthly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            runtime = Path(temp).resolve()
+            (runtime / "packages/db").mkdir(parents=True)
+
+            def worker(args, **kwargs):
+                self.assertIn("--env-file=/etc/pos-system/production.env", args)
+                self.assertTrue(args[-2].endswith("run-weekly.ts"))
+                self.assertEqual(args[-1], "monthly")
+                return REAL_POPEN(
+                    [sys.executable, "-c", "print('saved=1 skipped=0 failed=0')"], **kwargs
+                )
+
+            output = io.StringIO()
+            with (mock.patch.object(self.runner, "resolve_runtime", return_value=runtime),
+                  mock.patch.object(self.runner.subprocess, "Popen", side_effect=worker),
+                  contextlib.redirect_stdout(output)):
+                self.assertEqual(self.runner.main(["prod", "monthly"]), 0)
+            self.assertEqual(output.getvalue(), "saved=1 skipped=0 failed=0\n")
 
     def test_uses_each_targets_current_web_release_and_rejects_a_release_switch(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -135,8 +166,7 @@ class WeeklyCliTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             runtime = Path(temp).resolve()
-            module = runtime / "services/monthly-service.ts"
-            module.parent.mkdir()
+            (runtime / "services").mkdir()
             db = runtime / "node_modules/@pos/db"
             db.mkdir(parents=True)
             (db / "index.js").write_text(
@@ -149,23 +179,31 @@ class WeeklyCliTests(unittest.TestCase):
                 ("return { saved: 2, skipped: 3, failed: 1 };", 1, "saved=2 skipped=3 failed=1"),
                 ("throw new Error('private detail');", 1, "saved=0 skipped=0 failed=1"),
             )
-            for behavior, code, counts in scenarios:
-                with self.subTest(counts=counts):
-                    (runtime / "closed").unlink(missing_ok=True)
-                    module.write_text(
-                        "export async function runMonthlyFinancialAnalysis() {\n"
-                        "  console.log('private model output'); console.error('private DB output');\n"
-                        f"  {behavior}\n}}\n",
-                        encoding="utf-8",
-                    )
-                    result = subprocess.run(
-                        ["node", f"--import={Path(loader.stdout.strip()).as_uri()}", str(entry)],
-                        cwd=runtime, capture_output=True, text=True, timeout=10,
-                    )
-                    self.assertEqual(result.returncode, code, result.stderr)
-                    self.assertEqual(result.stdout, counts + "\n")
-                    self.assertEqual(result.stderr, "")
-                    self.assertTrue((runtime / "closed").is_file())
+            jobs = (
+                ("analysis-service", "runWeeklyFinancialAnalysis", []),
+                ("monthly-service", "runMonthlyFinancialAnalysis", ["monthly"]),
+            )
+            for job, function, args in jobs:
+                for behavior, code, counts in scenarios:
+                    self.run_entrypoint(runtime, loader.stdout.strip(), entry, job, function, args, behavior, code, counts)
+
+    def run_entrypoint(self, runtime, loader, entry, job, function, args, behavior, code, counts):
+        with self.subTest(job=job, counts=counts):
+            (runtime / "closed").unlink(missing_ok=True)
+            (runtime / f"services/{job}.ts").write_text(
+                f"export async function {function}() {{\n"
+                "  console.log('private model output'); console.error('private DB output');\n"
+                f"  {behavior}\n}}\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["node", f"--import={Path(loader).as_uri()}", str(entry), *args],
+                cwd=runtime, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertEqual(result.stdout, counts + "\n")
+            self.assertEqual(result.stderr, "")
+            self.assertTrue((runtime / "closed").is_file())
 
 
 if __name__ == "__main__":

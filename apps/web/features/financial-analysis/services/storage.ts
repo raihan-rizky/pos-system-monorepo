@@ -57,12 +57,18 @@ export async function findChartReview(storeId: string, range: FinancialDateRange
   return { ...range, ...result.data, id: row.id, generatedAt: row.generatedAt.toISOString() };
 }
 
-export async function findLatestWeeklyReview(storeId: string, latestDateTo: string): Promise<WeeklyFinancialReview | null> {
-  const row = await db.financialAiAnalysis.findFirst({
-    where: { storeId, kind: "weekly", dateTo: { lte: latestDateTo }, generatedAt: { not: null } },
-    orderBy: [{ dateTo: "desc" }, { generatedAt: "desc" }],
-    select: reviewFields,
-  });
+export async function findLatestWeeklyReview(storeId: string, latestDateTo: string, sevenDays = false): Promise<WeeklyFinancialReview | null> {
+  const [row] = await db.$queryRaw<Array<{
+    id: string; dateFrom: string; dateTo: string; generatedAt: Date; result: unknown;
+  }>>`
+    SELECT "id", "dateFrom", "dateTo", "generatedAt", "result"
+    FROM "pos_financial_ai_analyses"
+    WHERE "storeId" = ${storeId} AND "kind" = 'weekly'
+      AND "dateTo" <= ${latestDateTo} AND "generatedAt" IS NOT NULL
+      AND ("result" ? 'comparison') = ${sevenDays}
+    ORDER BY "dateTo" DESC, "generatedAt" DESC
+    LIMIT 1
+  `;
   if (!row?.generatedAt) return null;
   const result = weeklyResultSchema.safeParse(row.result);
   if (!result.success) return null;

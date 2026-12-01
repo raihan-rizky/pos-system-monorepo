@@ -150,7 +150,7 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
   const [year, month] = current.dateFrom.split("-").map(Number);
   const [currentData, previousSales, cash, supplierSnapshots] = await Promise.all([
     reportWithSources(storeId, current, dates.map(day => day.dateTo)),
-    reportWithSources(storeId, comparison.previous),
+    comparison && reportWithSources(storeId, comparison.previous),
     cashSources(storeId, current, now),
     Promise.all(dates.map(point => getMonthlyFinancialReport(
       storeId, year, month, point.dateTo === current.dateTo ? now : endOfDay(point.dateTo), { basis: "supplier-closing" },
@@ -187,8 +187,8 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
       { label: "Pelanggan dengan beberapa nota", value: repeats.size, unit: "count" },
       { label: "Semua pelanggan bertransaksi", value: customers.size, unit: "count" },
     ], ["Pelanggan berulang memiliki minimal dua nota berbeda dalam periode yang sama."], "percent");
-  const previousCustomers = countCustomers(previousSales.rows.invoice);
-  if (previousCustomers.size) {
+  const previousCustomers = previousSales && countCustomers(previousSales.rows.invoice);
+  if (comparison && previousSales && previousCustomers?.size) {
     const currentComparable = through(customerInvoices, comparison.current.dateTo);
     const count = countCustomers(currentComparable).size;
     add("customerChange", "Perubahan jumlah pelanggan", round((count - previousCustomers.size) / previousCustomers.size * 100), [
@@ -245,12 +245,12 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
     add("manualIncome", "Pemasukan manual", details.sales.manual, [allSales[1]]);
   }
 
-  const comparedRows = {
+  const comparedRows = comparison ? {
     ...rows, invoice: through(rows.invoice, comparison.current.dateTo), manualIncome: through(rows.manualIncome, comparison.current.dateTo),
-  };
-  const earlier = previousSales.report.summary.revenue;
-  const comparableCurrent = total([...comparedRows.invoice, ...comparedRows.manualIncome].map(row => row.amount ?? 0));
-  if (earlier > 0) {
+  } : rows;
+  const earlier = previousSales?.report.summary.revenue ?? 0;
+  if (comparison && previousSales && earlier > 0) {
+    const comparableCurrent = total([...comparedRows.invoice, ...comparedRows.manualIncome].map(row => row.amount ?? 0));
     const delta = round(comparableCurrent - earlier);
     const percent = round(delta / earlier * 100);
     add("revenueChange", "Perubahan omzet", percent, [
@@ -269,7 +269,7 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
   const topCategory = largestMovement(rows.invoice.flatMap(row => row.salesAllocations ?? []), []);
   if (topCategory) add("topCategoryRevenue", "Omzet nota · " + topCategory.category, topCategory.current,
     [group("Nota kategori terbesar", buildCategoryRows(rows, topCategory.category), current)]);
-  if (earlier > 0) {
+  if (comparison && previousSales && earlier > 0) {
     const movement = largestMovement(
       comparedRows.invoice.flatMap(row => row.salesAllocations ?? []),
       previousSales.rows.invoice.flatMap(row => row.salesAllocations ?? []),
@@ -307,7 +307,7 @@ export async function loadMonthlyEvidence(storeId: string, ranges: Ranges, now: 
     }
   }
 
-  if (previousSales.rows.expense.length && !summary.incompleteExpenseCount && !summary.expenseRecognitionIncomplete
+  if (comparison && previousSales?.rows.expense.length && !summary.incompleteExpenseCount && !summary.expenseRecognitionIncomplete
     && !previousSales.report.summary.incompleteExpenseCount && !previousSales.report.summary.expenseRecognitionIncomplete) {
     const currentExpenses = through(rows.expense, comparison.current.dateTo);
     const previousExpenses = previousSales.rows.expense;

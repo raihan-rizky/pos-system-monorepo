@@ -1,10 +1,11 @@
 import { db } from "@pos/db";
 import { getLogger } from "@/lib/logger";
-import { getCompletedFinancialWeeks } from "../date-range";
+import { buildFinancialReportRange } from "@/features/financial-report/helpers/report-core";
+import { getLastCompletedFinancialDay, getPreviousFinancialRange } from "../date-range";
 import type { FinancialAnalysisFinding, FinancialDateRange, FinancialWeekPoint, WeeklyFinancialFindings } from "../contracts";
 import { loadChartEvidence, loadWeeklyEvidence } from "./evidence";
 import { generateChartFinding, generateWeeklyFindings } from "./generate";
-import { claimFinancialAnalysis, findLatestWeeklyReview, releaseFinancialAnalysis, saveFinancialAnalysis, type AnalysisScope } from "./storage";
+import { claimFinancialAnalysis, releaseFinancialAnalysis, saveFinancialAnalysis, type AnalysisScope } from "./storage";
 
 const log = getLogger("finance:weekly-ai");
 
@@ -40,10 +41,9 @@ export function generateSelectedChartReview(storeId: string, range: FinancialDat
 }
 
 export async function runWeeklyFinancialAnalysis(now = new Date()) {
-  const weeks = getCompletedFinancialWeeks(now);
-  const dateFrom = weeks[0].dateFrom;
-  const dateTo = weeks[weeks.length - 1].dateTo;
-  const previousDateTo = weeks[weeks.length - 2].dateTo;
+  const current = buildFinancialReportRange("7d", getLastCompletedFinancialDay(now));
+  const previous = getPreviousFinancialRange(current);
+  if (!previous) throw new Error("Periode pembanding tujuh hari belum valid.");
   const stores = await db.user.findMany({
     where: { isActive: true, storeId: { not: null } },
     distinct: ["storeId"],
@@ -54,12 +54,11 @@ export async function runWeeklyFinancialAnalysis(now = new Date()) {
   for (const { storeId } of stores) {
     if (!storeId) continue;
     try {
-      const result = await generateAndSave({ storeId, kind: "weekly", dateFrom, dateTo }, async () => {
-        const evidence = await loadWeeklyEvidence(storeId, weeks);
+      const result = await generateAndSave({ storeId, kind: "weekly", ...current }, async () => {
+        const evidence = await loadWeeklyEvidence(storeId, [previous, current]);
         if (!evidence.hasData) return null;
-        const previous = await findLatestWeeklyReview(storeId, previousDateTo);
-        const review = await generateWeeklyFindings(evidence.data, previous);
-        return { ...review, weeks: evidence.points };
+        const review = await generateWeeklyFindings(evidence.data, { current, previous });
+        return { ...review, weeks: evidence.points, comparison: previous };
       });
       if (result.status === "saved") totals.saved++;
       else totals.skipped++;

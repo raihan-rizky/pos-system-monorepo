@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@pos/db";
 import type { MonthlyMetricKey, MonthlyReview, MonthlySnapshot, MonthlySourceFingerprints, MonthlySourceResponse } from "../monthly-contracts";
+import type { FinancialComparison } from "../contracts";
 import type { AnalysisScope } from "./storage";
 import type { MonthlyReceipt } from "../monthly-receipt";
 import { FINANCIAL_ANALYSIS_MODEL } from "../contracts";
@@ -103,8 +104,12 @@ export async function saveMonthlySnapshot(scope: AnalysisScope, token: string, r
 }
 
 export async function findMonthlyFingerprint(storeId: string, { id, revisionId, generatedAt }: RevisionRef) {
-  const [row] = await db.$queryRaw<Array<{ dateFrom: string; dateTo: string; fingerprints: MonthlySourceFingerprints | null }>>`
-    SELECT a."dateFrom", r."result" ->> 'dateTo' AS "dateTo", r."result" -> 'sourceFingerprints' AS "fingerprints"
+  const [row] = await db.$queryRaw<Array<{
+    dateFrom: string; dateTo: string; fingerprints: MonthlySourceFingerprints | null;
+    comparison: FinancialComparison | null; hasComparison: boolean;
+  }>>`
+    SELECT a."dateFrom", r."result" ->> 'dateTo' AS "dateTo", r."result" -> 'sourceFingerprints' AS "fingerprints",
+           r."result" -> 'comparison' AS "comparison", r."result" ? 'comparison' AS "hasComparison"
     FROM "pos_financial_ai_analysis_revisions" r JOIN "pos_financial_ai_analyses" a ON a."id" = r."analysisId"
     WHERE a."id" = ${id} AND a."storeId" = ${storeId} AND a."kind" = 'monthly'
       AND r."generatedAt" = ${generatedAt}::timestamp

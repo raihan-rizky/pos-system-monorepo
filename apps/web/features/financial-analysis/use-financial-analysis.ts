@@ -30,15 +30,15 @@ export function useFinancialAnalysisAccess() {
   };
 }
 
-export function useWeeklyFinancialAnalysis(view?: "sales") {
+export function useWeeklyFinancialAnalysis(view?: "sales", scope?: "7d") {
   const access = useFinancialAnalysisAccess();
   const queryClient = useQueryClient();
   const allowed = view === "sales" ? access.salesPreview : access.weekly;
   const scopeKey = ["financial-analysis", "weekly", ...access.scope] as const;
-  const key = [...scopeKey, view ?? "report"] as const;
+  const key = [...scopeKey, view ?? "report", scope ?? "archive"] as const;
   const query = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => fetchWeeklyReview(signal, view),
+    queryFn: ({ signal }) => fetchWeeklyReview(signal, view, scope),
     enabled: allowed,
     retry: false,
     staleTime: 30_000,
@@ -46,7 +46,7 @@ export function useWeeklyFinancialAnalysis(view?: "sales") {
     refetchInterval: 5 * 60_000,
   });
   const mark = useMutation({
-    mutationFn: (id: string) => markWeeklyReviewRead(id, view),
+    mutationFn: (id: string) => markWeeklyReviewRead(id, view, scope),
     onMutate: (id) => ({ id, scopeKey }),
     onSuccess: (_, __, context) => queryClient.setQueriesData<WeeklyReviewResponse>({ queryKey: context.scopeKey }, (current) =>
       current?.review?.id === context.id ? { ...current, unread: false } : current),

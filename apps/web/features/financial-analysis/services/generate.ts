@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import type { ZodType } from "zod";
 import { getAssistantProviderConfig } from "@/lib/config/assistantProviderConfig";
 import { getLogger } from "@/lib/logger";
-import { FINANCIAL_ANALYSIS_MODEL, type FinancialDateRange, type FinancialWeekPoint, type WeeklyFinancialReview } from "../contracts";
+import { FINANCIAL_ANALYSIS_MODEL, type FinancialComparison, type FinancialWeekPoint } from "../contracts";
 import { chartFindingJsonSchema, chartFindingSchema, weeklyFindingsJsonSchema, weeklyFindingsSchema } from "./result-schemas";
 import { CURRENT_MONTHLY_AREAS, CURRENT_MONTHLY_AREA_METRICS, type CurrentMonthlyArea, type MonthlyMetrics } from "../monthly-contracts";
 import { currentMonthlyFindingsJsonSchema, currentMonthlyFindingsSchema } from "./monthly-result";
@@ -85,23 +85,23 @@ export function generateChartFinding(current: unknown, signal?: AbortSignal) {
   });
 }
 
-export function generateWeeklyFindings(current: unknown, previous: WeeklyFinancialReview | null, signal?: AbortSignal) {
-  const context = previous && {
-    dateTo: previous.dateTo,
-    conclusion: previous.conclusion,
-    areas: Object.fromEntries(Object.entries(previous.areas).map(([key, area]) => [
-      key, { status: area.status, finding: area.bullets[0] },
-    ])),
-  };
+const closedPeriodRules = [
+  "Bahas perubahan hanya jika metrik perubahan untuk dua rentang hari penuh pada comparison tersedia. Gunakan arah dan angka yang sudah dihitung aplikasi.",
+  "Jika pembanding kosong atau nol, jelaskan keterbatasannya dan utamakan angka periode berjalan yang tersedia. Bedakan nilai nol yang tercatat dari data yang belum tersedia.",
+  "Bedakan omzet, arus kas, dan saldo. Sebut tunggakan hanya saat jatuh tempo dan status belum lunas terkonfirmasi.",
+  "Gunakan status attention untuk risiko yang didukung data, misalnya arus kas bersih negatif dengan pencatatan lengkap.",
+];
+
+export function generateWeeklyFindings(current: unknown, comparison: FinancialComparison, signal?: AbortSignal) {
   return generate({
     prompt: [
-      "Analisis tujuh pekan lengkap untuk profitabilitas (profitability), arus kas (cashFlow), dan piutang serta utang (balances).",
-      "Beri status dan 1–2 butir per area serta kesimpulan. Analisis tiap grafik dengan menyorot perubahan atau titik penting.",
-      "Status kesimpulan mengikuti risiko terbesar. Pakai attention ketika ada risiko material walaupun area lain membaik.",
-      "Jika ada ringkasan sebelumnya, sebutkan satu temuan yang berlanjut, berbalik, atau tak lagi didukung jika relevan.",
+      "Kamu Pak Teladan. Jelaskan tujuh hari penuh terakhir kepada pemilik toko dengan bahasa ringkas dan konkret.",
+      ...closedPeriodRules,
+      "Bandingkan rentang current dengan previous pada comparison. Ambil angka perubahan dari change pada data laporan.",
+      "Tulis satu temuan utama dan tambahkan satu saran konkret jika didukung oleh metrik yang dibahas. Untuk tiap area, tulis satu atau dua temuan berbeda yang didukung data.",
       `Ikuti kunci dan hierarki JSON persis dengan bentuk ${weeklyFormat}. Pilih setiap status sesuai bukti.`,
     ].join(" "),
-    evidence: { current, ...(context ? { previous: context } : {}) },
+    evidence: { current, comparison },
     name: "weekly_financial_analysis",
     jsonSchema: weeklyFindingsJsonSchema,
     validate: weeklyFindingsSchema,
@@ -121,21 +121,23 @@ const monthlyFormat = JSON.stringify({
 export function generateMonthlyFindings(
   evidence: {
     asOf: string; metrics: MonthlyMetrics; limitedAreas: CurrentMonthlyArea[];
-    comparison: { current: FinancialDateRange; previous: FinancialDateRange };
-    trend: FinancialWeekPoint[]; previous: unknown;
+    comparison: FinancialComparison | null;
+    trend: FinancialWeekPoint[];
   },
   signal?: AbortSignal,
 ) {
   return generate({
     prompt: [
       "Kamu Pak Teladan. Jelaskan laporan ke pemilik toko dengan bahasa ringkas dan konkret.",
-      "Tulis satu kesimpulan dan tepat dua temuan berbeda untuk masing-masing dari enam area.",
+      ...closedPeriodRules,
+      "Tulis satu kalimat kesimpulan yang menyebut temuan paling berdampak. Tulis dua temuan berbeda untuk area yang datanya cukup. Satu temuan cukup untuk area dengan data terbatas.",
       `Contoh JSON: ${monthlyFormat}. Isi ulang semua temuan dan saran berdasarkan bukti.`,
+      "Total pada tanggal asOf bisa mencakup hari tambahan. Kaitkan perubahan dengan metrik pembanding dan sebut total berjalan secara terpisah jika cakupannya berbeda.",
       "Dalam temuan gunakan token seperti {{customerCount}} untuk angka dan rujuk hanya metrik area. Setiap poin normal harus punya rujukan berbeda. Kesimpulan juga harus punya rujukan. Jangan ketik digit, nilai uang, persen, atau bilangan dalam kata.",
-      "Jika tidak ada data pembanding, fokus pada periode berjalan. Status limited hanya untuk area yang tercantum di limitedAreas. Untuk area itu, sebutkan data yang belum tersedia memakai kata belum atau tidak dan rujuk angka yang tersedia.",
+      "Pakai status limited untuk area yang tercantum di limitedAreas. Sebut data yang belum tersedia dengan kata belum atau tidak, dan rujuk angka pada area itu jika ada.",
       "Bahas pelanggan unik dan belanja ulang, kontribusi Sales dan porsi nota dengan Sales, omzet dan komposisi, pengeluaran dan pos terbesar, arus kas, serta piutang dan utang.",
-      "Gunakan naik atau turun hanya untuk angka yang bertanda pada {{revenueChange}} atau {{customerChange}}, sesuai tandanya. Untuk selisih lain pakai kata selisih. Jangan menyimpulkan jatuh tempo tanpa bukti.",
-      "Berikan maksimal tiga saran. action adalah frasa tindakan diawali kata kerja seperti Prioritaskan, Susun, Cocokkan, Tinjau, atau Lengkapi. metric adalah satu nama metrik periode berjalan tanpa kurung kurawal. purpose berisi tujuan singkat tanpa kata untuk di awal. Jangan masukkan angka pada action dan purpose.",
+      "Gunakan naik atau turun hanya untuk angka yang bertanda pada {{revenueChange}} atau {{customerChange}}, sesuai tandanya. Untuk selisih lain pakai kata selisih.",
+      "Berikan maksimal tiga saran spesifik yang bisa dilakukan pemilik toko dan diurutkan menurut prioritas. action adalah frasa tindakan diawali kata kerja seperti Prioritaskan, Susun, Cocokkan, Tinjau, atau Lengkapi. metric adalah satu nama metrik periode berjalan tanpa kurung kurawal. purpose berisi tujuan singkat tanpa kata untuk di awal. Jangan masukkan angka pada action dan purpose.",
       "Gunakan high hanya bila metriknya netCash dan nilai kas bersih negatif. Untuk saran lain gunakan medium atau low. Pakai advice kosong bila tidak ada tindakan yang didukung.",
       "Tulis teks biasa. Angka dan penekanan akan dirender oleh aplikasi.",
     ].join(" "),

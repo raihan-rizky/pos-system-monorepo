@@ -494,9 +494,9 @@ Di baki pemindahan, pilih **ATK** atau **PERCETAKAN**, lalu subkategori; di pons
 2. Ketik balasan dan pilih **Kirim balasan**. Aplikasi menampilkan **Mengirim** selama menunggu jawaban, lalu **Diterima WAHA** setelah layanan menerima pesan.
 3. Jika pengiriman gagal, gunakan **Coba lagi**. Untuk status **Belum terkonfirmasi**, pilih **Periksa percakapan** bila riwayat belum tersedia. Cek riwayat sebelum memilih **Kirim ulang**.
 
-### Q59: Bagaimana cara membuka Analisis Keuangan Bulan Ini?
+### Q59: Bagaimana cara membuka Analisis Keuangan 7 Hari atau Bulan Ini?
 
-1. Buka **Laporan Keuangan** atau pilih **Analisis Keuangan Bulan Ini** di Pak Teladan.
-2. Baca kesimpulan, status tiap area, dan saran. Klik judul kartu untuk melipat atau membukanya.
-3. Klik angka tebal untuk melihat cara hitung dan sumbernya. Klik nomor nota untuk membuka rincian item.
-4. Jika punya izin membuat analisis, pilih **Analisis AI Keseluruhan** untuk menyimpan hasil terbaru.
+1. Buka **Laporan Keuangan** dan pilih **7 hari** atau **Bulan ini**. Analisis bulanan juga tersedia di Pak Teladan.
+2. Cek tanggal pembanding. Analisis 7 hari membandingkan dua rentang tujuh hari penuh. Analisis bulanan memakai jumlah hari penuh yang sama sejak tanggal 1 di kedua bulan.
+3. Pilih **Analisis grafik** untuk memeriksa periode mingguan. Di analisis bulanan, klik angka tebal untuk melihat cara hitung dan sumbernya, lalu klik nomor nota untuk membuka rincian item.
+4. Jika punya izin, pilih **Analisis AI Keseluruhan** untuk memperbarui analisis bulanan. Untuk persentase, analisis manual memakai hari WIB yang sudah selesai.

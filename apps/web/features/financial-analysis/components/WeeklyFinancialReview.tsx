@@ -14,6 +14,7 @@ import { WEEKLY_METRIC_LABEL, WeeklyTrendPlot, type WeeklyMetric } from "./Weekl
 import styles from "./financial-review.module.css";
 
 const TITLE = "Ringkasan Keuangan 7 Minggu";
+const SEVEN_DAY_TITLE = "Analisis Keuangan 7 Hari";
 const AREAS = {
   profitability: { label: "Profitabilitas", Icon: TrendingUp, metrics: ["grossProfit"] },
   cashFlow: { label: "Arus Kas", Icon: Banknote, metrics: ["netCash"] },
@@ -107,8 +108,9 @@ export function WeeklyReviewContent({ review, requestedArea, requestedOpen, onRe
   return <section className={styles.review} aria-labelledby={`${id}-title`}>
     <header className={styles.reviewHeading}>
       <div>
-        <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{TITLE}</h2>
+        <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{review.comparison ? SEVEN_DAY_TITLE : TITLE}</h2>
         <p className={styles.meta}><CalendarDays size={16} aria-hidden="true" /> {financialRangeLabel(review)}</p>
+        {review.comparison && <p className={styles.meta}>Pembanding {financialRangeLabel(review.comparison)}</p>}
       </div>
       <p className={styles.meta}><CircleCheck size={16} aria-hidden="true" /><FinancialSavedTime dateTime={review.generatedAt} /></p>
     </header>
@@ -125,14 +127,14 @@ export function WeeklyReviewContent({ review, requestedArea, requestedOpen, onRe
       {latest && latest.netCash !== null && <dl className={styles.conclusionMetric}>
         <dt>Arus kas bersih · {financialRangeLabel(latest, false)}</dt>
         <dd>{compactFinancialRupiah(latest.netCash)}</dd>
-        {previous && previous.netCash !== null && <dd>Pekan lalu {compactFinancialRupiah(previous.netCash)}</dd>}
+        {previous && previous.netCash !== null && <dd>{review.comparison ? "Periode pembanding" : "Pekan lalu"} {compactFinancialRupiah(previous.netCash)}</dd>}
       </dl>}
     </section>
 
     <section aria-labelledby={`${id}-areas`}>
       <header className={styles.areaHeading}>
         <h3 id={`${id}-areas`}>Analisis per area</h3>
-        {latest && <p className={styles.meta}>{financialRangeLabel(latest, false)} dibandingkan pekan sebelumnya</p>}
+        {!review.comparison && latest && <p className={styles.meta}>{financialRangeLabel(latest, false)} dibandingkan pekan sebelumnya</p>}
       </header>
       <div className={styles.areaGrid}>
         {FINANCIAL_AREAS.map((area) => {
@@ -171,49 +173,51 @@ export function WeeklyReviewInAssistant({ review, headingRef, onRead, onNavigate
 }) {
   const localHeading = useRef<HTMLHeadingElement>(null);
   const heading = headingRef ?? localHeading;
+  const scope = review.comparison ? "7d" : undefined;
   const id = useId();
   useReadWhenVisible(heading, review.id, onRead);
 
   return <article className={styles.assistantReview} aria-labelledby={id}>
     <header className={styles.cardHeading}>
-      <h3 id={id} ref={heading} tabIndex={-1}><ChartNoAxesCombined size={17} aria-hidden="true" />{TITLE}</h3>
+      <h3 id={id} ref={heading} tabIndex={-1}><ChartNoAxesCombined size={17} aria-hidden="true" />{scope ? SEVEN_DAY_TITLE : TITLE}</h3>
       <FinancialStatusBadge status={review.conclusion.status} />
     </header>
     <p className={styles.meta}><CalendarDays size={15} aria-hidden="true" />{financialRangeLabel(review)}</p>
     <FinancialFindingList bullets={review.conclusion.bullets} />
     <ul className={styles.assistantAreaList}>
       {FINANCIAL_AREAS.map((area) => <li key={area}>
-        <Link href={weeklyReviewHref(area)} scroll={false} prefetch={false} className={styles.action} onClick={onNavigate}
+        <Link href={weeklyReviewHref(area, scope)} scroll={false} prefetch={false} className={styles.action} onClick={onNavigate}
           aria-label={`Buka analisis grafik ${AREAS[area].label}`}>
           <ChartNoAxesCombined size={16} aria-hidden="true" /> {AREAS[area].label}
         </Link>
         <FinancialStatusBadge status={review.areas[area].status} />
       </li>)}
     </ul>
-    <Link href={weeklyReviewHref()} scroll={false} prefetch={false} className={styles.action} onClick={onNavigate}>
+    <Link href={weeklyReviewHref(undefined, scope)} scroll={false} prefetch={false} className={styles.action} onClick={onNavigate}>
       Buka laporan <ArrowUpRight size={16} aria-hidden="true" />
     </Link>
   </article>;
 }
 
-type WeeklyReportProps = { requestedArea?: FinancialArea; requestedOpen?: boolean; view?: "sales" };
+type WeeklyReportProps = { requestedArea?: FinancialArea; requestedOpen?: boolean; view?: "sales"; scope?: "7d" };
 
-function WeeklyReportQuery({ requestedArea, requestedOpen, view }: WeeklyReportProps) {
-  const weekly = useWeeklyFinancialAnalysis(view);
+function WeeklyReportQuery({ requestedArea, requestedOpen, view, scope }: WeeklyReportProps) {
+  const weekly = useWeeklyFinancialAnalysis(view, scope);
+  const title = scope ? SEVEN_DAY_TITLE : TITLE;
   if (weekly.denied || (view === "sales" && !weekly.verified)) return null;
   if (weekly.review) return <WeeklyReviewContent key={weekly.review.id} review={weekly.review} onRead={weekly.unread ? weekly.markRead : undefined}
     requestedArea={requestedArea} requestedOpen={requestedOpen} />;
 
-  return <section className={styles.review} aria-label={TITLE}>
-    <header className={styles.reviewHeading}><h2>{TITLE}</h2></header>
+  return <section className={styles.review} aria-label={title}>
+    <header className={styles.reviewHeading}><h2>{title}</h2></header>
     {weekly.loading ? <p role="status">Memuat ringkasan tersimpan…</p>
       : weekly.failed ? <p role="alert">Gagal memuat ringkasan. {" "}<button type="button" className={styles.action} onClick={() => void weekly.retry()}>Coba lagi</button></p>
-        : <p>Ringkasan mingguan belum tersedia.</p>}
+        : <p>{scope ? "Analisis 7 hari belum tersedia." : "Ringkasan mingguan belum tersedia."}</p>}
   </section>;
 }
 
 export function WeeklyFinancialReportSection(props: WeeklyReportProps) {
   const access = useFinancialAnalysisAccess();
   const allowed = props.view === "sales" ? access.salesPreview : access.weekly;
-  return allowed ? <WeeklyReportQuery key={JSON.stringify([access.scope, props.view])} {...props} /> : null;
+  return allowed ? <WeeklyReportQuery key={JSON.stringify([access.scope, props.view, props.scope])} {...props} /> : null;
 }

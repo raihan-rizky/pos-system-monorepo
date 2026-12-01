@@ -188,12 +188,17 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
     setSelected({ metric, revision: review, changes: query.changes });
   };
   const Heading = surface === "chat" ? "h3" : "h2";
+  const comparison = review?.version === 2 ? review.comparison : undefined;
 
   return <section className={`${reviewStyles.review} ${styles.panel}`} data-surface={surface} aria-labelledby={titleId}>
     <header className={styles.heading}>
       <div>
         <Heading id={titleId} ref={heading} tabIndex={-1}>{MONTHLY_REVIEW_TITLE}</Heading>
         {review && <p className={styles.meta}><CalendarDays size={14} aria-hidden="true" /> {financialRangeLabel(review)}</p>}
+        {comparison && <p className={styles.meta}>
+          Pembanding {financialRangeLabel(comparison.current)} dengan {financialRangeLabel(comparison.previous)}
+        </p>}
+        {comparison === null && <p className={styles.meta}>Pembanding tersedia mulai tanggal 2.</p>}
       </div>
       <button type="button" className={styles.secondary} aria-expanded={expanded} aria-controls={contentId}
         onClick={() => { setForceOpen(false); save({ ...preference, expanded: !expanded }); }}>

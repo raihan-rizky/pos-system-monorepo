@@ -61,6 +61,21 @@ describe("financial AI routes", () => {
     expect(mock.generateChart).not.toHaveBeenCalled();
   });
 
+  it("loads the new seven-day analysis through the scoped weekly endpoint", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+      expect((await weeklyGet(new Request(`${weeklyUrl}?scope=7d`))).status).toBe(200);
+      expect(mock.getWeekly).toHaveBeenCalledWith("store-1", "2026-12-06", true);
+
+      mock.user.mockResolvedValueOnce(null);
+      expect((await weeklyGet(new Request(`${weeklyUrl}?scope=7d`))).status).toBe(401);
+      expect(mock.getWeekly).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reads and marks a weekly review for the authenticated user and store only", async () => {
     const response = await weeklyGet(new Request(weeklyUrl));
     expect(await response.json()).toEqual({ review: { id: weeklyId }, unread: true });

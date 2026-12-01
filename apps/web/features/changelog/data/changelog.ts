@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "finance-analysis-matched-periods",
+    date: "2026-12-01",
+    revision: 1,
+    highlight: {
+      title: "Pembanding keuangan setara",
+      summary: "Analisis 7 hari dan bulanan membandingkan jumlah hari penuh yang sama.",
+    },
+    title: "Analisis keuangan dengan pembanding setara",
+    summary: "Analisis 7 hari membandingkan dua rentang tujuh hari penuh. Analisis bulanan diperbarui setiap dini hari dan membandingkan akumulasi sejak tanggal satu dengan rentang setara bulan lalu.",
+    kind: "improvement",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    steps: [
+      { title: "Buka laporan", detail: "Buka Laporan Keuangan, lalu pilih Laporan Lengkap." },
+      { title: "Pilih periode", detail: "Pilih filter cepat 7 hari atau Bulan ini." },
+      { title: "Cek pembanding", detail: "Baca tanggal pembanding di atas kesimpulan untuk melihat cakupan perubahan." },
+    ],
+  },
+  {
     id: "monthly-financial-excel-zero-hpp",
     date: "2026-12-01",
     revision: 1,
