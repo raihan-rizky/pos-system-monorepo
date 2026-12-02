@@ -379,6 +379,7 @@ export async function GET(request: Request) {
                 printingServiceId: true,
                 rawMaterialProductId: true,
                 productName: true,
+                receiptDocumentName: true,
                 size: true,
                 material: true,
                 serviceNote: true,

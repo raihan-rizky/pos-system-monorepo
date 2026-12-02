@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TransactionCartEditor } from "@/app/(main)/history/components/TransactionCartEditor";
 
-vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: () => ["contoh", vi.fn()] }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(),
+  useState: (initial: unknown) => [initial === "" ? "contoh" : initial, vi.fn()],
+  useRef: (initial: unknown) => ({ current: initial }),
+}));
 vi.mock("@/hooks/useProducts", () => ({ useProducts: () => ({ data: [{ id: "contoh", name: "Produk contoh", sku: "CONTOH", price: 4050 }], isLoading: false }) }));
 vi.mock("@/features/product-price-rounding/hooks/usePriceRoundingSettings", () => ({ usePriceRoundingSettings: () => ({ data: { enabled: true, increment: 500, threshold: 50 } }) }));
 

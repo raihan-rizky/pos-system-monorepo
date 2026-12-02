@@ -3,6 +3,31 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "edit-main-receipt-from-delivery-note",
+    date: "2026-12-03",
+    revision: 1,
+    highlight: {
+      title: "Edit Struk Utama dari Surat Jalan",
+      summary: "Koreksi struk sekaligus memperbarui Surat Jalan yang terkait.",
+    },
+    title: "Edit Struk Utama dari Surat Jalan",
+    summary: "Ubah barang atau rincian transaksi dari pilihan Dokumen. Surat Jalan yang terkait ikut diperbarui, termasuk yang sudah disetujui.",
+    kind: "improvement",
+    impact: "major",
+    area: "Surat Jalan",
+    href: "/history",
+    visual: "history-table",
+    screenshot: {
+      src: "/images/changelog/edit-struk-utama-surat-jalan-2026-12-02.png",
+      alt: "Pilihan Struk Utama pada dropdown Dokumen beserta tombol Edit Struk Utama.",
+    },
+    steps: [
+      { title: "Buka Struk Utama", detail: "Di Surat Jalan, pilih Dokumen → Struk Utama." },
+      { title: "Ubah isi struk", detail: "Klik Edit Struk Utama, ubah rincian yang diperlukan, lalu klik Simpan perubahan." },
+      { title: "Perbarui pengiriman", detail: "Tinjau daftar Surat Jalan, konfirmasi simpan, lalu buka kembali dokumen untuk mencetak ulang." },
+    ],
+  },
+  {
     id: "history-receipt-customer-name-selection",
     date: "2026-12-02",
     revision: 1,

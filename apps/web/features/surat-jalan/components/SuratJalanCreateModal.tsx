@@ -48,6 +48,14 @@ function SuratJalanCreateModalContent({ transactionId, initialRecordId, onClose 
     store={{ name: store?.name || "TOKO TELADAN", address: store?.address || "Jl. Temu Putih No.30 Cilegon", phone: store?.phone || "0254 393022" }}
     canCreate={canPerform("surat_jalan", "create")}
     canUpdate={canPerform("surat_jalan", "update")}
+    canReadMain={canPerform("transaction", "read")}
+    canEditMain={canPerform("transaction", "update")}
+    onRefreshMain={async () => {
+      for (const queryKey of [["surat-jalans"], ["transaction", transactionId], ["transaction-history"], ["transactions"], ["products"], ["inventory-management"], ["inventory-movements"], ["product-stock-groups"], ["customers"]]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      await refetch({ throwOnError: true });
+    }}
     onClose={onClose}
     onSave={async (record, changes) => {
       if (record) {

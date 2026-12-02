@@ -43,7 +43,7 @@ export async function captureReceiptSnapshot(
   const items = row.items.map((item) => ({
     productId: item.productId,
     productName: item.productName,
-    documentName: item.documentName,
+    documentName: item.receiptDocumentName ?? item.documentName,
     quantity: item.quantity,
     unit: item.product?.unit || item.printingService?.unit || item.rawMaterialUnit || "pcs",
     unitPrice: Number(item.unitPrice),

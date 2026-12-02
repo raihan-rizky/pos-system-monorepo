@@ -97,7 +97,7 @@ export const AUDITED_HELP_STEP_TARGETS: Record<string, readonly AuditedHelpStepT
 
   "sales-draft": [["pos", "pos-primary"], ["pos", "pos-products"], ["pos", "pos-cart"]],
   "sales-invoice": [["history", "history-primary"], ["history", "history-table"], ["history", "history-print-button"]],
-  "sales-sj": [["history", "history-action-menu"], ["history", "history-surat-jalan-action"], ["history", "history-surat-jalan-action"], ["history", "history-print-button"]],
+  "sales-sj": [["history", "history-action-menu"], ["history", "history-surat-jalan-action"], ["history", "history-surat-jalan-action"], ["history", "history-surat-jalan-action"], ["history", "history-print-button"]],
   "sales-alur-kerja": [["customers", "customers-table"], ["pos", "pos-products"], ["pos", "pos-pay-button"], ["history", "history-print-button"], ["history", "history-print-button"], ["history", "history-debt-payment"]],
 
   "inventory-stock": [["inventory", "inventory-primary"], ["inventory", "inventory-stock-log-tab"]],
