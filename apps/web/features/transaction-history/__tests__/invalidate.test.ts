@@ -34,6 +34,12 @@ describe("invalidateTransactionViews", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["transactions"] });
   });
 
+  it("invalidates customer queries so receivable balances refresh after transaction updates", () => {
+    const { client, invalidateQueries } = createFakeQueryClient();
+    invalidateTransactionViews(client as any);
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["customers"] });
+  });
+
   it("invalidates products because approve mutates stock", () => {
     const { client, invalidateQueries } = createFakeQueryClient();
     invalidateTransactionViews(client as any);

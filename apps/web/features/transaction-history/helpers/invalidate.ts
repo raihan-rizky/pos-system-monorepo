@@ -24,6 +24,7 @@ type PaginatedTransactionResult<T extends TransactionLike> = {
 export function invalidateTransactionViews(queryClient: QueryClient): void {
   queryClient.invalidateQueries({ queryKey: ["transaction-history"] });
   queryClient.invalidateQueries({ queryKey: ["transactions"] });
+  queryClient.invalidateQueries({ queryKey: ["customers"] });
   queryClient.invalidateQueries({ queryKey: ["products"] });
   queryClient.invalidateQueries({ queryKey: ["job-orders"] });
   queryClient.invalidateQueries({ queryKey: ["surat-jalans"] });

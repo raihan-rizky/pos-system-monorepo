@@ -23,6 +23,7 @@ const productFindFirstMock = vi.hoisted(() => vi.fn());
 const productStockGroupUpdateManyMock = vi.hoisted(() => vi.fn());
 const productStockGroupFindFirstMock = vi.hoisted(() => vi.fn());
 const customerUpdateManyMock = vi.hoisted(() => vi.fn());
+const debtPaymentLogCreateManyMock = vi.hoisted(() => vi.fn());
 const transactionRowLockMock = vi.hoisted(() => vi.fn());
 const stockRowLockMock = vi.hoisted(() => vi.fn(async (_strings: TemplateStringsArray, id: string) => [{ id }]));
 
@@ -229,6 +230,90 @@ describe("PATCH /api/transactions/[id]", () => {
         }),
       }),
     );
+  });
+
+  it("settles an unpaid Tempo invoice when its payment method changes to CASH", async () => {
+    transactionFindFirstMock.mockResolvedValue({
+      id: "tx-1",
+      status: "COMPLETED",
+      paymentMethod: "TEMPO",
+      payments: [{ id: "payment-1" }],
+    });
+    transactionFindFirstOrThrowMock
+      .mockResolvedValueOnce({ customerId: "customer-1" })
+      .mockResolvedValueOnce({
+        customerId: "customer-1",
+        customerName: "MADRASAH BULAKAN",
+        total: 13_500,
+        amountPaid: 0,
+        paymentMethod: "TEMPO",
+        status: "COMPLETED",
+        note: null,
+        printingSubcategory: null,
+        printingReceipt: null,
+        suratJalan: [],
+      });
+    transactionUpdateMock.mockImplementation(({ data }) => ({
+      id: "tx-1",
+      total: 13_500,
+      amountPaid: data.amountPaid ?? 0,
+      paymentMethod: data.paymentMethod ?? "TEMPO",
+      status: data.status ?? "COMPLETED",
+      items: [],
+      cashier: { name: "Owner One" },
+    }));
+    customerUpdateManyMock.mockResolvedValue({ count: 1 });
+    debtPaymentLogCreateManyMock.mockResolvedValue({ count: 1 });
+    dbTransactionMock.mockImplementation((callback) => callback({
+      $queryRaw: stockRowLockMock,
+      transaction: {
+        findFirstOrThrow: transactionFindFirstOrThrowMock,
+        update: transactionUpdateMock,
+      },
+      customer: { updateMany: customerUpdateManyMock },
+      debtPaymentLog: { createMany: debtPaymentLogCreateManyMock },
+    }));
+
+    const response = await PATCH(
+      new Request("http://localhost/api/transactions/tx-1", {
+        method: "PATCH",
+        body: JSON.stringify({ paymentMethod: "CASH" }),
+      }),
+      { params: Promise.resolve({ id: "tx-1" }) },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual(expect.objectContaining({
+      amountPaid: 13_500,
+      paymentMethod: "CASH",
+      status: "COMPLETED",
+    }));
+    expect(transactionUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ amountPaid: 13_500, paymentMethod: "CASH" }),
+    }));
+    expect(customerUpdateManyMock).toHaveBeenCalledWith({
+      where: {
+        id: "customer-1",
+        storeId: "store-main",
+        totalDebt: { gte: 13_500 },
+      },
+      data: {
+        totalDebt: { decrement: 13_500 },
+        totalSpent: { increment: 13_500 },
+        lastVisitAt: expect.any(Date),
+      },
+    });
+    expect(debtPaymentLogCreateManyMock).toHaveBeenCalledWith({
+      data: [{
+        transactionId: "tx-1",
+        customerId: "customer-1",
+        storeId: "store-main",
+        amount: 13_500,
+        paymentMethod: "CASH",
+        note: null,
+      }],
+    });
   });
 });
 

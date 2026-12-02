@@ -3,6 +3,7 @@ import { db, type Prisma } from "@pos/db";
 import { requirePermission, handleAuthError, canAuthenticatedUserPerform } from "@/lib/rbac/guard";
 import { requireReceivableChangePermission } from "@/features/customer-debt/server/receivable-permission";
 import { ReceivableAuthorizationError } from "@/features/customer-debt/helpers/receivable-authorization";
+import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
 import { z } from "zod";
 import { containsTransactionNoteAnnotations, mergeTransactionUserNote } from "@/app/(main)/history/helpers/transaction-note";
 
@@ -156,6 +157,12 @@ export async function GET(
 class TransactionNoteConflictError extends Error {
   constructor() {
     super("Catatan transaksi sudah berubah. Tutup dan buka kembali transaksi sebelum mencoba lagi.");
+  }
+}
+
+class ReceivableSettlementConflictError extends Error {
+  constructor() {
+    super("Saldo piutang pelanggan berubah. Muat ulang transaksi sebelum mencoba lagi.");
   }
 }
 
@@ -395,8 +402,23 @@ export async function PATCH(
           });
           if (current.customerId !== owner.customerId || current.status !== existingTransaction.status) throw new TransactionNoteConflictError();
           const before = { ...current, total: Number(current.total), amountPaid: Number(current.amountPaid) };
+          const nextStatus = status ?? current.status;
+          const nextPaymentMethod = paymentMethod ?? current.paymentMethod;
+          const remainingBalance = before.total - before.amountPaid;
+          const settlementAmount =
+            nextStatus === "COMPLETED" &&
+            nextPaymentMethod !== "TEMPO" &&
+            isActiveDebt(before) &&
+            Number.isFinite(remainingBalance) &&
+            remainingBalance > 0
+              ? remainingBalance
+              : 0;
+          if (settlementAmount > 0) updateData.amountPaid = before.total;
           await requireReceivableChangePermission(before, {
-            ...before, status: status ?? current.status, paymentMethod: paymentMethod ?? current.paymentMethod,
+            ...before,
+            status: nextStatus,
+            paymentMethod: nextPaymentMethod,
+            ...(settlementAmount > 0 ? { amountPaid: before.total } : {}),
             customerName: customerName === undefined ? current.customerName : customerName || null,
           });
           if (note !== undefined) {
@@ -407,6 +429,35 @@ export async function PATCH(
             ? await captureReceiptSnapshot(tx, storeId, id)
             : null;
           const result = await persistUpdate(tx);
+          if (settlementAmount > 0) {
+            if (current.customerId) {
+              const customerUpdate = await tx.customer.updateMany({
+                where: {
+                  id: current.customerId,
+                  storeId,
+                  totalDebt: { gte: settlementAmount },
+                },
+                data: {
+                  totalDebt: { decrement: settlementAmount },
+                  totalSpent: { increment: settlementAmount },
+                  lastVisitAt: new Date(),
+                },
+              });
+
+              if (customerUpdate.count !== 1) throw new ReceivableSettlementConflictError();
+            }
+
+            await tx.debtPaymentLog.createMany({
+              data: [{
+                transactionId: id,
+                customerId: current.customerId,
+                storeId,
+                amount: settlementAmount,
+                paymentMethod: nextPaymentMethod,
+                note: null,
+              }],
+            });
+          }
           if (receiptBefore) {
             await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
           }
@@ -419,7 +470,7 @@ export async function PATCH(
     const authErr = handleAuthError(error);
     if (authErr) return authErr;
 
-    if (error instanceof TransactionReversalConflictError || error instanceof TransactionNoteConflictError) {
+    if (error instanceof TransactionReversalConflictError || error instanceof TransactionNoteConflictError || error instanceof ReceivableSettlementConflictError) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
     if (error instanceof ReceivableAuthorizationError) return NextResponse.json({ message: error.message }, { status: 403 });
