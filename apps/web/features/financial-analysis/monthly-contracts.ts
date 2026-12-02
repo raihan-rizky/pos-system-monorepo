@@ -86,8 +86,11 @@ export type MonthlyReviewData = {
   dateTo: string;
   metrics: MonthlyMetrics;
   points: FinancialWeekPoint[];
-} & ({ version?: 1; findings: MonthlyFindings; partialProfit: boolean }
-  | { version: 2; findings: CurrentMonthlyFindings; comparison?: FinancialComparison | null; closedThrough?: string });
+} & ({ version?: 1; findings: MonthlyFindings; partialProfit: boolean; summaryStatus?: undefined }
+  | ({ version: 2; comparison?: FinancialComparison | null; closedThrough?: string } & (
+    { findings: CurrentMonthlyFindings; summaryStatus?: undefined }
+    | { findings: null; summaryStatus: "retrying" | "unavailable" }
+  )));
 export type MonthlyReview = MonthlyReviewData & { id: string; dateFrom: string; generatedAt: string; revisionId?: string };
 export type MonthlySourceFingerprints = Partial<Record<MonthlyMetricKey, string>>;
 export type MonthlySourceChanges = {
@@ -99,9 +102,14 @@ export type MonthlySnapshot = MonthlyReviewData & {
   sources: MonthlySources;
   sourceFingerprints?: MonthlySourceFingerprints;
   receiptSnapshots?: import("./monthly-receipt").MonthlyReceipts;
+  summaryRetry?: { dueAt: string; limitedAreas: CurrentMonthlyArea[] };
 };
-export type MonthlyReviewResponse = {
+export type MonthlyHistoryPage = {
   review: MonthlyReview | null;
+  newer: string | null;
+  older: string | null;
+};
+export type MonthlyReviewResponse = MonthlyHistoryPage & {
   unread: boolean;
   canGenerate: boolean;
 };

@@ -21,10 +21,40 @@ const review: MonthlyReview = {
 };
 const query: ReturnType<typeof useMonthlyFinancialAnalysis> = {
   scope: ["store", "owner", "OWNER", "rbac"],
+  historyReview: undefined, newer: false, older: false, goNewer: vi.fn(), goOlder: vi.fn(),
   changes: undefined,
   allowed: true, canGenerate: true, review, unread: false, loading: false, failed: false, generating: false,
   generationFailed: false, generationStatus: null, retry: vi.fn(), generate: vi.fn(), markRead: vi.fn(),
 };
+
+it("shows saved customer figures and inline page controls while retrying the summary", () => {
+  const fallback: MonthlyReview = {
+    version: 2, id: "fallback", generatedAt: review.generatedAt, dateFrom: review.dateFrom, dateTo: review.dateTo,
+    metrics: {
+      customerCount: { label: "Pelanggan bertransaksi", unit: "count", value: 12 },
+      repeatCustomerRate: { label: "Pelanggan beli ulang", unit: "percent", value: 25 },
+    },
+    points: review.points, findings: null, summaryStatus: "retrying",
+  };
+  const html = renderToStaticMarkup(<MonthlyReviewPanel query={{ ...query, review: fallback, older: true }} />);
+  expect(html).toContain("Ringkasan AI sedang dicoba ulang");
+  expect(html).toContain("Pelanggan beli ulang");
+  expect(html).toContain("Lebih baru");
+  expect(html).toContain("Lebih lama");
+  expect(html).not.toContain("Profitabilitas");
+});
+
+it("shows only the selected result and its timestamp when browsing across months", () => {
+  const archived = {
+    ...review, dateFrom: "2026-10-01", dateTo: "2026-10-31", generatedAt: "2026-11-01T00:00:00.000Z",
+    metrics: { grossProfit: { label: "Laba kotor parsial", unit: "IDR" as const, value: 1_250_000 } },
+  };
+  const html = renderToStaticMarkup(<MonthlyReviewPanel query={{ ...query, historyReview: archived, newer: true }} />);
+  expect(html).toContain("2026-11-01T00:00:00.000Z");
+  expect(html).toMatch(/1\.250\.000/);
+  expect(html).not.toMatch(/29\.400\.000/);
+  expect(html).not.toContain(review.generatedAt);
+});
 
 describe("monthly financial analysis presentation", () => {
   it.each(["report", "chat"] as const)("shows all areas and grounded popup triggers in %s", surface => {

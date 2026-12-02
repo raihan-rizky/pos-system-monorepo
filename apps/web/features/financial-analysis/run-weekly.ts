@@ -15,12 +15,18 @@ async function main() {
 
   try {
     const job = process.argv[2] ?? "weekly";
-    if (job !== "weekly" && job !== "monthly") throw new Error("Job analisis keuangan belum valid.");
+    if (job !== "weekly" && job !== "monthly" && job !== "monthly-retry") {
+      throw new Error("Job analisis keuangan belum valid.");
+    }
     const { db } = await import("@pos/db");
     try {
-      const result = job === "monthly"
-        ? await (await import("./services/monthly-service")).runMonthlyFinancialAnalysis()
-        : await (await import("./services/analysis-service")).runWeeklyFinancialAnalysis();
+      let result;
+      if (job === "weekly") {
+        result = await (await import("./services/analysis-service")).runWeeklyFinancialAnalysis();
+      } else {
+        const monthly = await import("./services/monthly-service");
+        result = job === "monthly" ? await monthly.runMonthlyFinancialAnalysis() : await monthly.runMonthlySummaryRetries();
+      }
       ({ saved, skipped, failed } = result);
     } finally {
       await db.$disconnect();

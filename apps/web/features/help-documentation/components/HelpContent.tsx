@@ -1101,12 +1101,12 @@ const PRINTING_RECEIPT_GUIDE: Omit<AccordionItem, "id"> = {
 const MONTHLY_FINANCIAL_AI_GUIDE: AccordionItem = {
   id: "monthly-financial-analysis",
   title: "Analisis Keuangan Bulanan",
-  description: "Baca temuan Penjualan & Pemasukan, Pengeluaran, Arus Kas, Piutang & Hutang, Pelanggan, dan Sales. Satu temuan cukup saat data area terbatas. Pelanggan menghitung pelanggan terdaftar yang bertransaksi dan yang membeli lagi. Sales melihat penetapan Sales pada nota dan kontribusi Sales teratas terhadap omzet nota.",
+  description: "Baca temuan Penjualan & Pemasukan, Pengeluaran, Arus Kas, Piutang & Utang, Pelanggan, dan Sales. Kartu Pelanggan menghitung pelanggan terdaftar dengan nota sah dan persentase yang punya sedikitnya dua nota sah dalam periode. Kartu Sales menunjukkan penetapan Sales pada nota dan kontribusi Sales teratas terhadap omzet nota.",
   icon: <TrendingUp className="w-5 h-5 text-brand-600" />,
   steps: [
-    { title: "Buka analisis bulan ini", description: "Pilih Bulan ini di Laporan Keuangan atau buka Analisis Keuangan Bulan Ini di Pak Teladan. Hasil otomatis diperbarui pukul 00.25 WIB, dari tanggal satu sampai hari yang baru selesai, lalu dibandingkan dengan jumlah hari yang sama di bulan lalu.", icon: <TrendingUp className="w-8 h-8" /> },
-    { title: "Telusuri angka dan nota", description: "Klik angka untuk membuka Sumber angka. Nomor nota membuka pratinjau struk. Untuk transfer dan catatan manual, buka rincian sumbernya.", icon: <FileText className="w-8 h-8" /> },
-    { title: "Periksa sumber yang berubah", description: "Analisis tersimpan tersedia saat dibuka kembali. Jika badge Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan angka tersimpan dengan angka terkini. Buat analisis baru bila diperlukan dan izin tersedia.", icon: <History className="w-8 h-8" /> },
+    { title: "Buka analisis bulan ini", description: "Pilih Bulan ini di Laporan Keuangan atau buka Analisis Keuangan Bulan Ini di Pak Teladan. Hasil terbaru tampil dulu. Pilih Lebih lama atau Lebih baru untuk membuka satu hasil per halaman, termasuk dari bulan sebelumnya.", icon: <TrendingUp className="w-8 h-8" /> },
+    { title: "Telusuri angka dan nota", description: "Periksa periode, tanggal pembanding, dan waktu simpan. Klik angka untuk membuka sumber dan nomor nota untuk melihat struk. Jika muncul Sumber berubah, pilih Lihat perubahan untuk membandingkan angka tersimpan dan terkini.", icon: <FileText className="w-8 h-8" /> },
+    { title: "Periksa status ringkasan", description: "Analisis terjadwal dibuat pukul 00.25 WIB dengan data sampai hari yang baru selesai. Angka dan sumber langsung tersedia jika ringkasan AI dicoba ulang. Pengguna berizin dapat memilih Analisis AI Keseluruhan jika ringkasan belum tersedia.", icon: <History className="w-8 h-8" /> },
   ]
 };
 

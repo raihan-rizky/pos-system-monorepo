@@ -97,13 +97,13 @@ function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId, c
   const definition = AREAS[area];
   const { Icon, label, scope, metrics } = definition;
   const trend = "trend" in definition ? definition.trend : undefined;
-  const finding = (review.findings.areas as Partial<Record<MonthlyArea, MonthlyAreaFinding>>)[area];
-  if (!finding) return null;
+  const finding = (review.findings?.areas as Partial<Record<MonthlyArea, MonthlyAreaFinding>> | undefined)?.[area];
   const figures = metrics.filter(key => review.metrics[key]);
+  if (!finding && (!review.summaryStatus || figures.length === 0)) return null;
   return <article className={styles.area} data-area={area}>
     <h4><button type="button" className={styles.areaToggle} aria-expanded={expanded} aria-controls={id} onClick={toggle}>
       <span className={styles.areaTitle}><ChevronDown size={15} aria-hidden="true" /><Icon size={17} aria-hidden="true" />{label}</span>
-      <span className={styles.areaBadges}><span className={styles.scopeBadge}>{scope}</span><FinancialStatusBadge status={finding.status} /></span>
+      <span className={styles.areaBadges}><span className={styles.scopeBadge}>{scope}</span>{finding && <FinancialStatusBadge status={finding.status} />}</span>
     </button></h4>
     <div id={id} className={styles.areaBody} hidden={!expanded}>
       {figures.length > 0 && <dl className={styles.figures}>{figures.map(key => <div key={key}>
@@ -114,9 +114,9 @@ function MonthlyAreaCard({ area, review, expanded, toggle, onSelect, dialogId, c
         {trend.length > 1 && <figcaption className={styles.legend}><span>Saldo piutang</span><span>Saldo utang</span></figcaption>}
       </figure>}
       {area === "profitability" && review.version !== 2 && review.partialProfit && <p className={styles.partial}>Sebagian penjualan ATK belum punya HPP atau rincian item.</p>}
-      <ol className={styles.areaFindings} role="list">{finding.points.map(point => (
+      {finding && <ol className={styles.areaFindings} role="list">{finding.points.map(point => (
         <li key={point}><FindingText text={point} review={review} dialogId={dialogId} onSelect={onSelect} /></li>
-      ))}</ol>
+      ))}</ol>}
     </div>
   </article>;
 }
@@ -154,7 +154,9 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
   const [forceOpen, setForceOpen] = useState(false);
   const [storeId, userId] = query.scope;
   const { preference, save } = useReviewPreference(`pos:finance:monthly-preferences:v1:${storeId ?? ""}:${userId ?? ""}`);
-  const { allowed, review, unread, markRead } = query;
+  const { allowed, unread, markRead } = query;
+  const browsingHistory = query.historyReview !== undefined;
+  const review = browsingHistory ? query.historyReview : query.review;
   const expanded = forceOpen || preference.expanded;
   const changedMetric = MONTHLY_METRICS.find(key => query.changes?.changes[key]);
 
@@ -167,7 +169,7 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
 
   useEffect(() => {
     const node = conclusion.current;
-    if (!node || !review || !unread || !expanded) return;
+    if (!node || !review || !unread || !expanded || browsingHistory) return;
     const mark = () => markRead({ id: review.id, generatedAt: review.generatedAt });
     if (typeof IntersectionObserver === "undefined") { mark(); return; }
     const observer = new IntersectionObserver(entries => {
@@ -175,7 +177,7 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [expanded, markRead, review, unread]);
+  }, [browsingHistory, expanded, markRead, review, unread]);
 
   if (!allowed) return null;
   const generationMessage = query.generationStatus === 422 ? "Belum ada data yang cukup untuk dianalisis bulan ini."
@@ -194,7 +196,7 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
     <header className={styles.heading}>
       <div>
         <Heading id={titleId} ref={heading} tabIndex={-1}>{MONTHLY_REVIEW_TITLE}</Heading>
-        {review && <p className={styles.meta}><CalendarDays size={14} aria-hidden="true" /> {financialRangeLabel(review)}</p>}
+        {review && <p className={styles.meta} aria-live="polite"><CalendarDays size={14} aria-hidden="true" /> {financialRangeLabel(review)}</p>}
         {comparison && <p className={styles.meta}>
           Pembanding {financialRangeLabel(comparison.current)} dengan {financialRangeLabel(comparison.previous)}
         </p>}
@@ -206,12 +208,16 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
       </button>
     </header>
     <div id={contentId} className={styles.content} hidden={!expanded}>
-      {review && <section className={reviewStyles.conclusion} ref={conclusion} aria-label="Kesimpulan">
+      {review && <section className={reviewStyles.conclusion} ref={conclusion} aria-label={review.findings ? "Kesimpulan" : "Status ringkasan AI"}>
         <div>
-          <div className={reviewStyles.conclusionHeading}>
-            <h3>Kesimpulan</h3><FinancialStatusBadge status={review.findings.conclusion.status} />
-          </div>
-          <p className={reviewStyles.lead}><FindingText text={review.findings.conclusion.text} review={review} dialogId={dialogId} onSelect={openMetric} /></p>
+          {review.findings ? <>
+            <div className={reviewStyles.conclusionHeading}>
+              <h3>Kesimpulan</h3><FinancialStatusBadge status={review.findings.conclusion.status} />
+            </div>
+            <p className={reviewStyles.lead}><FindingText text={review.findings.conclusion.text} review={review} dialogId={dialogId} onSelect={openMetric} /></p>
+          </> : <p className={reviewStyles.lead} role="status">
+            {review.summaryStatus === "retrying" ? "Ringkasan AI sedang dicoba ulang. Angka terverifikasi sudah tersedia." : "Ringkasan AI belum tersedia. Angka terverifikasi sudah tersedia."}
+          </p>}
         </div>
       </section>}
       <div className={styles.actions}>
@@ -220,10 +226,14 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
           <ChartNoAxesCombined size={16} aria-hidden="true" /> {query.generating ? "Sedang menganalisis…" : "Analisis AI Keseluruhan"}
         </button>}
       </div>
+      {(browsingHistory || query.older) && <nav className={styles.actions} aria-label="Riwayat analisis bulanan">
+        <button type="button" className={styles.secondary} onClick={query.goNewer} disabled={!query.newer}>Lebih baru</button>
+        <button type="button" className={styles.secondary} onClick={query.goOlder} disabled={!query.older}>Lebih lama</button>
+      </nav>}
       {query.generationFailed && <p role="alert" className={styles.note}>{generationMessage}{review ? " Hasil terakhir tetap bisa dibuka." : ""}</p>}
       {query.loading && !review ? <p role="status">Memuat analisis tersimpan…</p>
         : query.failed ? <p role="alert">Analisis belum bisa dimuat. <button type="button" onClick={() => void query.retry()}>Coba lagi</button></p>
-          : !review && <p>Belum ada analisis tersimpan untuk bulan ini.</p>}
+          : !review && <p>Belum ada analisis bulanan tersimpan.</p>}
       {review && <>
         {changedMetric && query.changes && <section className={styles.changedNotice} aria-label="Perubahan sumber angka">
           <History size={17} aria-hidden="true" />
@@ -233,7 +243,7 @@ export function MonthlyReviewPanel({ query, surface = "report", requestedOpen = 
             setSelected({ metric: changedMetric, revision: review, changes: query.changes, compare: true });
           }}>Lihat perubahan</button>
         </section>}
-        {review.findings.advice.length > 0 && <section aria-label="Saran buat kamu" className={styles.advice}>
+        {review.findings && review.findings.advice.length > 0 && <section aria-label="Saran buat kamu" className={styles.advice}>
           <h3><ListChecks size={17} aria-hidden="true" /> Saran buat kamu</h3>
           {review.version === 2 ? <MonthlyAdviceList entries={review.findings.advice} review={review} dialogId={dialogId} onSelect={openMetric} />
             : <ol>{review.findings.advice.map((text, index) => <li key={index}>

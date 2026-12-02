@@ -5,13 +5,14 @@ import { getMonthlyAnalysisRanges, type MonthlyReview, type MonthlySnapshot } fr
 import { getLastCompletedFinancialDay } from "../date-range";
 import { generateMonthlyFindings } from "./generate";
 import { loadMonthlyEvidence } from "./monthly-evidence";
-import { findMonthlyReview, saveMonthlySnapshot } from "./monthly-storage";
+import { claimMonthlySummaryRetry, findMonthlyReview, finishMonthlySummaryRetry, saveMonthlySnapshot } from "./monthly-storage";
 import { claimFinancialAnalysis, releaseFinancialAnalysis, type AnalysisScope } from "./storage";
 
 import { fingerprintMonthlySources } from "./monthly-source-fingerprint";
 import { captureMonthlyReceipts } from "./monthly-receipts";
 
 const log = getLogger("finance:monthly-analysis");
+const SUMMARY_RETRY_DELAY_MS = 5 * 60_000;
 
 export async function generateMonthlyReview(storeId: string, {
   now = new Date(), automatic = false, signal,
@@ -42,24 +43,53 @@ export async function generateMonthlyReview(storeId: string, {
       source.groups.flatMap(group => group.rows.flatMap(row => row.invoiceId ? [row.invoiceId] : []))));
     const receiptSnapshots = await captureMonthlyReceipts(storeId, [...ids]);
     signal?.throwIfAborted();
-    const findings = await generateMonthlyFindings({
-      asOf: dateTo, metrics, limitedAreas,
-      comparison: ranges.comparison, trend: points,
-    }, signal);
+    let findings;
+    try {
+      findings = await generateMonthlyFindings({
+        asOf: dateTo, metrics, limitedAreas, comparison: ranges.comparison, trend: points,
+      }, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      log.warn("finance.monthly.summary.failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    }
+    const summary = findings ? { findings } : { findings: null, summaryStatus: "retrying" as const };
+    const summaryRetry = findings ? undefined : { dueAt: new Date(Date.now() + SUMMARY_RETRY_DELAY_MS).toISOString(), limitedAreas };
+    const review = { version: 2 as const, dateTo, metrics, points, comparison: ranges.comparison, closedThrough, ...summary };
     const snapshot: MonthlySnapshot = {
-      version: 2, metrics, sources, points, dateTo, findings, receiptSnapshots, comparison: ranges.comparison, closedThrough,
-      sourceFingerprints: fingerprintMonthlySources(metrics, sources),
+      ...review, sources, receiptSnapshots, summaryRetry, sourceFingerprints: fingerprintMonthlySources(metrics, sources),
     };
     signal?.throwIfAborted();
     const saved = await saveMonthlySnapshot(scope, token, snapshot);
     if (!saved) return { status: "skipped" };
     return { status: "saved", review: {
       id: saved.id, revisionId: saved.revisionId, dateFrom: scope.dateFrom, generatedAt: saved.generatedAt,
-      version: 2, dateTo, metrics, findings, points, comparison: ranges.comparison, closedThrough,
+      ...review,
     } };
   } finally {
     await releaseFinancialAnalysis(scope, token).catch(() => log.warn("finance.monthly.claim_release_failed"));
   }
+}
+
+export async function runMonthlySummaryRetries() {
+  const total = { saved: 0, skipped: 0, failed: 0 };
+  for (let retry = await claimMonthlySummaryRetry(); retry; retry = await claimMonthlySummaryRetry()) {
+    const { dateTo, metrics, points, limitedAreas, comparison } = retry;
+    let findings;
+    try {
+      findings = await generateMonthlyFindings({ asOf: dateTo, metrics, trend: points, limitedAreas, comparison: comparison ?? null });
+    } catch (error) {
+      log.warn("finance.monthly.summary.retry_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    }
+    const summary = findings ? { findings } : { findings: null, summaryStatus: "unavailable" as const };
+    try {
+      if (await finishMonthlySummaryRetry(retry, summary)) total.saved++;
+      else total.skipped++;
+    } catch (error) {
+      total.failed++;
+      log.warn("finance.monthly.summary.save_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    }
+  }
+  return total;
 }
 
 export async function runMonthlyFinancialAnalysis(now = new Date()) {

@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getMonthlyAnalysisRanges } from "@/features/financial-analysis/monthly-contracts";
 import { requireAnalysisAccess } from "@/features/financial-analysis/services/authorization";
 import { generateMonthlyReview } from "@/features/financial-analysis/services/monthly-service";
-import { findMonthlyReview, isMonthlyReviewUnread, markMonthlyReviewRead } from "@/features/financial-analysis/services/monthly-storage";
+import { findMonthlyHistoryPage, isMonthlyReviewUnread, markMonthlyReviewRead } from "@/features/financial-analysis/services/monthly-storage";
 import { apiError } from "@/lib/api/responses";
 import { getLogger } from "@/lib/logger";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -13,14 +12,17 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const log = getLogger("api:finance:ai-analysis:monthly");
 const readRequest = z.strictObject({ id: z.uuid(), generatedAt: z.iso.datetime() });
-const currentMonth = () => getMonthlyAnalysisRanges(new Date()).current.dateFrom;
+const historyCursor = z.string().regex(/^[a-z0-9-]{1,64}$/i).nullable();
 
 export async function GET(request: Request) {
   try {
     const { storeId, userId, canGenerate } = await requireAnalysisAccess(request, "weekly");
-    const review = await findMonthlyReview(storeId, currentMonth());
-    const unread = review ? await isMonthlyReviewUnread(review, userId) : false;
-    return NextResponse.json({ review, unread, canGenerate }, { headers });
+    const revision = historyCursor.safeParse(new URL(request.url).searchParams.get("revision"));
+    if (!revision.success) return apiError("Analisis yang dipilih tidak valid.", 422, { code: "ValidationError" });
+    const page = await findMonthlyHistoryPage(storeId, revision.data ?? undefined);
+    if (revision.data && !page.review) return apiError("Analisis tersimpan tidak ditemukan.", 404, { code: "NotFound" });
+    const unread = !revision.data && page.review ? await isMonthlyReviewUnread(page.review, userId) : false;
+    return NextResponse.json({ ...page, unread, canGenerate }, { headers });
   } catch (error) {
     return handleAuthError(error) ?? apiError("Analisis tersimpan belum bisa dibuka.", 503, { code: "ServiceUnavailable" });
   }
@@ -54,7 +56,7 @@ export async function PATCH(request: Request) {
     const { storeId, userId } = await requireAnalysisAccess(request, "weekly");
     const parsed = readRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return apiError("Analisis yang dipilih tidak valid.", 422, { code: "ValidationError" });
-    const review = await findMonthlyReview(storeId, currentMonth());
+    const { review } = await findMonthlyHistoryPage(storeId);
     if (!review || review.id !== parsed.data.id || review.generatedAt !== parsed.data.generatedAt) {
       return apiError("Analisis sudah berubah. Muat ulang hasilnya.", 409, { code: "Conflict" });
     }

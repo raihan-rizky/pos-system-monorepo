@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@pos/db";
-import type { MonthlyMetricKey, MonthlyReview, MonthlySnapshot, MonthlySourceFingerprints, MonthlySourceResponse } from "../monthly-contracts";
+import type { CurrentMonthlyArea, CurrentMonthlyFindings, MonthlyHistoryPage, MonthlyMetricKey, MonthlyReview, MonthlySnapshot, MonthlySourceFingerprints, MonthlySourceResponse } from "../monthly-contracts";
 import type { FinancialComparison } from "../contracts";
 import type { AnalysisScope } from "./storage";
 import type { MonthlyReceipt } from "../monthly-receipt";
@@ -9,11 +9,12 @@ import { monthlyReviewSchema, monthlySourceSchema } from "./monthly-result";
 
 type SavedRow = { revisionId?: string; id: string; dateFrom: string; generatedAt: Date; result: unknown };
 const SOURCE_PAGE_SIZE = 25;
+const SUMMARY_RETRY_EXPIRY_MS = 2 * 60_000;
 
 export async function findMonthlyReview(storeId: string, month: string, includePrevious = false): Promise<MonthlyReview | null> {
   const [row] = await db.$queryRaw<SavedRow[]>`
     SELECT a."id", a."dateFrom", a."generatedAt", r."id" AS "revisionId",
-           a."result" - 'sources' - 'sourceFingerprints' - 'receiptSnapshots' AS "result"
+           a."result" - 'sources' - 'sourceFingerprints' - 'receiptSnapshots' - 'summaryRetry' AS "result"
     FROM "pos_financial_ai_analyses" a
     LEFT JOIN "pos_financial_ai_analysis_revisions" r
       ON r."analysisId" = a."id" AND r."generatedAt" = a."generatedAt"
@@ -27,6 +28,114 @@ export async function findMonthlyReview(storeId: string, month: string, includeP
   return result.success ? {
     ...result.data, revisionId: row.revisionId ?? undefined, id: row.id, dateFrom: row.dateFrom, generatedAt: row.generatedAt.toISOString(),
   } : null;
+}
+
+export async function findMonthlyHistoryPage(storeId: string, revision?: string): Promise<MonthlyHistoryPage> {
+  const [row] = await db.$queryRaw<Array<SavedRow & { newer: string | null; older: string | null; claimedAt: string | null }>>`
+    WITH snapshots AS (
+      SELECT a."id", a."dateFrom", r."id" AS "revisionId", r."generatedAt"
+      FROM "pos_financial_ai_analyses" a
+      JOIN "pos_financial_ai_analysis_revisions" r ON r."analysisId" = a."id"
+      WHERE a."storeId" = ${storeId} AND a."kind" = 'monthly'
+      UNION ALL
+      SELECT a."id", a."dateFrom", NULL, a."generatedAt"
+      FROM "pos_financial_ai_analyses" a
+      WHERE a."storeId" = ${storeId} AND a."kind" = 'monthly' AND a."generatedAt" IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "pos_financial_ai_analysis_revisions" r
+          WHERE r."analysisId" = a."id" AND r."generatedAt" = a."generatedAt"
+        )
+    ), pages AS (
+      SELECT *,
+        LAG(COALESCE("revisionId", "id")) OVER newest AS newer,
+        LEAD(COALESCE("revisionId", "id")) OVER newest AS older
+      FROM snapshots
+      WINDOW newest AS (ORDER BY "generatedAt" DESC, "id" DESC)
+    )
+    SELECT p.*, COALESCE(r."result", a."result") - 'sources' - 'sourceFingerprints' - 'receiptSnapshots' - 'summaryRetry' AS "result",
+      CASE WHEN a."generatedAt" = p."generatedAt" THEN a."result" #>> '{summaryRetry,claimedAt}' END AS "claimedAt"
+    FROM pages p
+    JOIN "pos_financial_ai_analyses" a ON a."id" = p."id"
+    LEFT JOIN "pos_financial_ai_analysis_revisions" r ON r."id" = p."revisionId"
+    WHERE CASE WHEN ${revision ?? null}::text IS NULL THEN p.newer IS NULL
+      ELSE COALESCE(p."revisionId", p."id") = ${revision ?? null} END
+  `;
+  if (!row) return { review: null, newer: null, older: null };
+  const parsed = monthlyReviewSchema.safeParse(row.result);
+  const { newer, older } = row;
+  if (!parsed.success) return { review: null, newer, older };
+  const review: MonthlyReview = {
+    ...parsed.data, revisionId: row.revisionId ?? undefined, id: row.id, dateFrom: row.dateFrom, generatedAt: row.generatedAt.toISOString(),
+  };
+  const expired = row.claimedAt && Date.now() >= Date.parse(row.claimedAt) + SUMMARY_RETRY_EXPIRY_MS;
+  if (review.summaryStatus === "retrying" && (newer || expired)) review.summaryStatus = "unavailable";
+  return { review, newer, older };
+}
+
+type SummaryRetry = Pick<MonthlySnapshot, "dateTo" | "metrics" | "points"> & {
+  id: string; revisionId: string; storeId: string; generatedAt: Date;
+  limitedAreas: CurrentMonthlyArea[]; comparison?: FinancialComparison | null;
+};
+
+export async function claimMonthlySummaryRetry() {
+  const now = new Date().toISOString();
+  const [retry] = await db.$queryRaw<SummaryRetry[]>`
+    WITH candidate AS (
+      SELECT a."id", r."id" AS "revisionId"
+      FROM "pos_financial_ai_analyses" a
+      JOIN "pos_financial_ai_analysis_revisions" r
+        ON r."analysisId" = a."id" AND r."generatedAt" = a."generatedAt"
+      WHERE a."kind" = 'monthly' AND a."result" ->> 'summaryStatus' = 'retrying'
+        AND a."result" #>> '{summaryRetry,claimedAt}' IS NULL
+        AND (a."result" #>> '{summaryRetry,dueAt}')::timestamp <= ${now}::timestamp
+        AND NOT EXISTS (
+          SELECT 1 FROM "pos_financial_ai_analyses" n
+          WHERE n."storeId" = a."storeId" AND n."kind" = 'monthly'
+            AND (n."generatedAt", n."id") > (a."generatedAt", a."id")
+        )
+      ORDER BY (a."result" #>> '{summaryRetry,dueAt}')::timestamp
+      LIMIT 1 FOR UPDATE OF a SKIP LOCKED
+    )
+    UPDATE "pos_financial_ai_analyses" a
+    SET "result" = jsonb_set(a."result", '{summaryRetry,claimedAt}', to_jsonb(${now}::text))
+    FROM candidate
+    WHERE a."id" = candidate."id"
+    RETURNING a."id", a."storeId", a."generatedAt", candidate."revisionId",
+      a."result" ->> 'dateTo' AS "dateTo", a."result" -> 'metrics' AS "metrics",
+      a."result" -> 'points' AS "points", a."result" -> 'comparison' AS "comparison",
+      a."result" #> '{summaryRetry,limitedAreas}' AS "limitedAreas"
+  `;
+  return retry ?? null;
+}
+
+export async function finishMonthlySummaryRetry(
+  { id, storeId, revisionId, generatedAt }: SummaryRetry,
+  summary: { findings: CurrentMonthlyFindings } | { findings: null; summaryStatus: "unavailable" },
+) {
+  const patch = JSON.stringify(summary);
+  const timestamp = generatedAt.toISOString();
+  const count = await db.$executeRaw`
+    WITH updated AS (
+      UPDATE "pos_financial_ai_analyses" a
+      SET "result" = (a."result" - 'summaryRetry' - 'summaryStatus') || ${patch}::jsonb
+      FROM "pos_financial_ai_analysis_revisions" r
+      WHERE a."id" = ${id} AND a."storeId" = ${storeId} AND a."kind" = 'monthly'
+        AND a."generatedAt" = ${timestamp}::timestamp
+        AND r."id" = ${revisionId} AND r."analysisId" = a."id" AND r."generatedAt" = a."generatedAt"
+        AND a."result" #>> '{summaryRetry,claimedAt}' IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "pos_financial_ai_analyses" n
+          WHERE n."storeId" = a."storeId" AND n."kind" = 'monthly'
+            AND (n."generatedAt", n."id") > (a."generatedAt", a."id")
+        )
+      RETURNING a."id"
+    )
+    UPDATE "pos_financial_ai_analysis_revisions" r
+    SET "result" = (r."result" - 'summaryRetry' - 'summaryStatus') || ${patch}::jsonb
+    FROM updated
+    WHERE r."id" = ${revisionId} AND r."analysisId" = updated."id"
+  `;
+  return count === 1;
 }
 
 export async function isMonthlyReviewUnread(review: MonthlyReview, userId: string) {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for due POS monthly summary retries every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+Unit=pos-financial-analysis-monthly-retry.service
+
+[Install]
+WantedBy=timers.target

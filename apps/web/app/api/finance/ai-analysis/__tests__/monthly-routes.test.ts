@@ -10,6 +10,7 @@ vi.mock("@/features/financial-analysis/services/monthly-evidence", () => ({ load
 vi.mock("@/features/financial-analysis/services/monthly-receipts", () => ({ captureMonthlyReceipts: mocks.captureReceipts }));
 vi.mock("@/features/financial-analysis/services/monthly-storage", () => ({
   findMonthlyReview: mocks.review, isMonthlyReviewUnread: mocks.unread, markMonthlyReviewRead: mocks.mark, findMonthlySource: mocks.source,
+  findMonthlyHistoryPage: mocks.review,
   findMonthlyFingerprint: mocks.fingerprint, findArchivedReceipt: mocks.archivedReceipt,
 }));
 vi.mock("@/lib/rbac/guard", () => ({ handleAuthError: () => undefined }));
@@ -34,17 +35,27 @@ describe("monthly finance routes", () => {
 
   it("returns only the public review from the authorized store", async () => {
     const { GET } = await import("../monthly/route");
-    mocks.review.mockResolvedValue({ id, generatedAt });
+    mocks.review.mockResolvedValue({ review: { id, generatedAt }, older: null, newer: null });
     mocks.unread.mockResolvedValue(true);
     const response = await GET(new Request(url + "?storeId=other"));
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ review: { id, generatedAt }, unread: true, canGenerate: false });
-    expect(mocks.review).toHaveBeenCalledWith("authorized-store", expect.stringMatching(/-01$/));
+    expect(await response.json()).toEqual({ review: { id, generatedAt }, older: null, newer: null, unread: true, canGenerate: false });
+    expect(mocks.review).toHaveBeenCalledWith("authorized-store", undefined);
+  });
+
+  it("opens one archived revision with its own dates without marking the latest result read", async () => {
+    const { GET } = await import("../monthly/route");
+    const archived = { id, generatedAt, dateFrom: "2026-10-01", dateTo: "2026-10-31" };
+    mocks.review.mockResolvedValue({ review: archived, older: null, newer: id });
+    const response = await GET(new Request(url + "?revision=" + id + "&storeId=other"));
+    expect(await response.json()).toEqual({ review: archived, older: null, newer: id, unread: false, canGenerate: false });
+    expect(mocks.review).toHaveBeenCalledExactlyOnceWith("authorized-store", id);
+    expect(mocks.unread).not.toHaveBeenCalled();
   });
 
   it("does not mark a newer generation read from an older version", async () => {
     const { PATCH } = await import("../monthly/route");
-    mocks.review.mockResolvedValue({ id, generatedAt });
+    mocks.review.mockResolvedValue({ review: { id, generatedAt }, older: null, newer: null });
     const response = await PATCH(new Request(url, {
       method: "PATCH", body: JSON.stringify({ id, generatedAt: "2026-11-29T05:00:00.000Z" }),
     }));
@@ -55,10 +66,11 @@ describe("monthly finance routes", () => {
   it("looks up source records by the authenticated store and exact saved revision", async () => {
     const { GET } = await import("../monthly/source/route");
     mocks.source.mockResolvedValue(null);
-    const params = new URLSearchParams({ id, generatedAt, metric: "grossProfit", group: "1", offset: "25", storeId: "other" });
+    const revisionId = "c4137f3a-c12c-431c-8b6b-ff40818f4c64";
+    const params = new URLSearchParams({ id, generatedAt, revisionId, metric: "grossProfit", group: "1", offset: "25", storeId: "other" });
     const response = await GET(new Request(url + "/source?" + params));
     expect(response.status).toBe(404);
-    expect(mocks.source).toHaveBeenCalledWith("authorized-store", { id, generatedAt, metric: "grossProfit", group: 1, offset: 25 });
+    expect(mocks.source).toHaveBeenCalledWith("authorized-store", { id, generatedAt, revisionId, metric: "grossProfit", group: 1, offset: 25 });
   });
 
   it("reports a newly available metric without triggering a new AI review", async () => {
