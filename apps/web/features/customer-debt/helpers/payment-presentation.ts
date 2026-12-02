@@ -32,3 +32,30 @@ export function getPaymentPresentation(
     settled: active && hasValidAmounts && remaining === 0,
   };
 }
+
+export interface CustomerTransactionStatusLabelInput {
+  status?: string | null;
+  paymentMethod?: string | null;
+  total: number;
+  amountPaid?: number | null;
+}
+
+export function getCustomerTransactionStatusLabel(
+  input: CustomerTransactionStatusLabelInput,
+): string {
+  const status = input.status ?? "";
+  if (!status || input.paymentMethod !== "TEMPO" || input.amountPaid == null) {
+    return status;
+  }
+
+  const payment = getPaymentPresentation({
+    status,
+    paymentMethod: input.paymentMethod,
+    total: input.total,
+    amountPaid: input.amountPaid,
+  });
+
+  if (payment.badge !== "TEMPO/TAGIHAN") return status;
+
+  return payment.settled ? "LUNAS" : "BELUM LUNAS";
+}

@@ -51,6 +51,7 @@ import {
   shouldShowUpdateAction,
 } from "@/features/rbac/helpers/rbac-ui";
 import { CUSTOMER_TYPES, CUSTOMER_TYPE_LABELS } from "@/lib/customers";
+import { getCustomerTransactionStatusLabel } from "@/features/customer-debt/helpers/payment-presentation";
 import {
   getDebtQuickPaymentAmount,
   getTransactionDebtRemaining,
@@ -1282,7 +1283,10 @@ function CustomerDetailPanel({
                       {formatCurrency(Number(transaction.total))}
                     </p>
                     <p className="mt-1 break-words text-xs font-semibold text-slate-500">
-                      {[transaction.paymentMethod, transaction.status].join(" · ")}
+                      {[
+                        transaction.paymentMethod,
+                        getCustomerTransactionStatusLabel(transaction),
+                      ].join(" · ")}
                     </p>
                   </div>
                 </div>
