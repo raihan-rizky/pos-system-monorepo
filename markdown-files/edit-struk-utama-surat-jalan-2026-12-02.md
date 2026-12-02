@@ -20,4 +20,4 @@ Izin baca transaksi diperlukan untuk membuka Struk Utama. Izin ubah transaksi di
 
 Migrasi `20261202000000_surat_jalan_receipt_revisions` menambahkan riwayat koreksi dan mengizinkan arsip baris Surat Jalan tetap tersedia bila baris transaksi sumber dihapus. Migrasi `20261202010000_transaction_receipt_document_name` menyimpan nama cetak struk final secara terpisah dari nama di faktur sementara.
 
-Kedua migrasi diterapkan dan diverifikasi pada database development di `pos-vps` tanggal 2 Desember 2026 (WIB).
+Migrasi `20261202020000_surat_jalan_receipt_audit_access` membatasi akses tabel audit kepada koneksi database aplikasi.
