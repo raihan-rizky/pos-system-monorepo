@@ -14,11 +14,21 @@ const loadConfig = require("tailwindcss/loadConfig");
 
 const fixtures = {
   "next/dynamic": "export default () => () => null;",
-  "@/components/providers/RoleProvider": "export const useRole = () => ({ role: window.exampleRole, canPerform: (resource, action) => resource === 'transaction' && action === 'update' });",
+  "@/components/providers/RoleProvider": `export const useRole = () => ({ role: window.exampleRole, canPerform: (resource, action) =>
+    (resource === 'transaction' && action === 'update') ||
+    (resource === 'customer' && action === 'read' && window.exampleRole !== 'SALES') ||
+    (resource === 'customer' && action === 'create' && window.exampleRole === 'OWNER') });`,
   "@/hooks/useProducts": "export const useCategories = () => ({ data: [] });",
   "@/hooks/useTransactions": `export const useTransactionHistory = () => ({ data: { data: window.exampleTransactions, pagination: { total: 1, totalPages: 1 } }, isLoading: false });
     export const useTransaction = (id) => { window.selectedTransaction = id; return { data: null }; };
-    export const useUpdateTransaction = () => ({ mutateAsync: async () => ({}) });
+    export const useUpdateTransaction = () => ({ mutateAsync: async (payload) => {
+      window.receiptUpdates.push(payload);
+      if (window.failNextReceiptSave) {
+        window.failNextReceiptSave = false;
+        throw new Error('Gagal menyimpan transaksi');
+      }
+      return { ...payload, customerName: payload.customerName || null };
+    } });
     export const useUpdateTransactionInvoiceDate = () => ({ mutateAsync: async () => ({}) });
     export const useDeleteTransaction = () => ({ mutateAsync: async () => ({}) });
     export const useRejectTransaction = () => ({ mutateAsync: async () => ({}) });`,
@@ -39,15 +49,22 @@ const bundle = await esbuild.build({
     contents: `import React from 'react'; import { createRoot } from 'react-dom/client';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       import HistoryClientPage from './app/(main)/history/HistoryClientPage';
-      window.exampleTransactions = [{ id:'tx-example', invoiceNumber:'INV-CONTOH', draftNumber:null,
+      window.receiptUpdates = [];
+      const transaction = { id:'tx-example', invoiceNumber:'INV-CONTOH', draftNumber:null,
         subtotal:81000, discount:0, tax:0, total:81000, paymentMethod:'CASH', amountPaid:81000,
-        change:0, cashierId:'cashier', customerName:'Pelanggan Contoh', salesName:null,
-        salespersonId:null, note:null, status:'COMPLETED', createdAt:'2026-10-29T03:00:00Z', items:[] }];
-      createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><HistoryClientPage /></QueryClientProvider>);`,
+        change:0, cashierId:'cashier', customerId:'customer-original', customerName:'Pelanggan Contoh', salesName:null,
+        salespersonId:null, note:null, status:'COMPLETED', createdAt:'2026-10-29T03:00:00Z', items:[] };
+      window.exampleTransactions = [transaction, { ...transaction, id:'tx-legacy', invoiceNumber:'INV-LAMA',
+        customerId:null, status:'DP', amountPaid:10000 }];
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(['transaction', transaction.id], transaction);
+      window.cachedReceipt = () => queryClient.getQueryData(['transaction', transaction.id]);
+      createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><HistoryClientPage /></QueryClientProvider>);`,
     resolveDir: web,
     loader: "tsx",
   },
   bundle: true, write: false, jsx: "automatic", outdir: "bundle", platform: "browser", format: "iife",
+  define: { "process.env": "{}", "process.env.NODE_ENV": '"development"' },
   tsconfig: path.join(web, "tsconfig.json"),
   plugins: [{ name: "fixtures", setup(build) {
     build.onResolve({ filter: /.*/ }, args => fixtures[args.path] ? { path: args.path, namespace: "fixture" } : undefined);
@@ -59,7 +76,9 @@ const source = await readFile(path.join(web, "app/(main)/history/HistoryClientPa
 const menuSource = await readFile(path.join(web, "app/(main)/history/TransactionActionMenu.tsx"), "utf8");
 const config = loadConfig(path.join(web, "tailwind.config.ts"));
 const css = await postcss([tailwind({ ...config, content: [
-  { raw: source + menuSource, extension: "tsx" }, path.join(root, "packages/ui/src/**/*.{ts,tsx}"),
+  { raw: source + menuSource, extension: "tsx" },
+  path.join(web, "app/(main)/history/components/*.tsx"),
+  path.join(root, "packages/ui/src/**/*.{ts,tsx}"),
 ] })]).process("@tailwind base;@tailwind components;@tailwind utilities;", { from: undefined });
 const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><style>html,body{margin:0}${css.css}</style></head><body><div id="root"></div><script>${bundle.outputFiles.find(file => file.path.endsWith(".js")).text}</script></body></html>`;
 
@@ -70,18 +89,38 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.addInitScript((role) => { window.exampleRole = role; }, role);
     const errors = [];
+    const customerSearches = [];
+    const customerCreations = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: html });
       if (url.pathname === "/api/salespersons") return route.fulfill({ contentType: "application/json", body: '{"data":[]}' });
+      if (url.pathname === "/api/customers") {
+        if (route.request().method() === "POST") {
+          const input = route.request().postDataJSON();
+          customerCreations.push(input);
+          if (customerCreations.length === 1) {
+            return route.fulfill({ status: 409, json: { message: "Nomor HP sudah terdaftar" } });
+          }
+          return route.fulfill({ status: 201, json: { id: "customer-new", name: input.name } });
+        }
+        const search = url.searchParams.get("search") ?? "";
+        customerSearches.push(search);
+        const customer = { id: "customer-registered", name: "Toko Sinar", company: "Toko Contoh" };
+        const data = customer.name.toLowerCase().includes(search.toLowerCase()) ? [customer] : [];
+        return route.fulfill({ json: { data, pagination: { total: data.length } } });
+      }
       return route.fulfill({ status: 404, body: "" });
     });
     await page.goto("http://history-edit.test");
-    const entry = width >= 768 ? page.locator("tbody tr").first() : page.locator('div[role="button"]').filter({ hasText: "INV-CONTOH" }).first();
+    const entry = width >= 768 ? page.locator("tbody tr").filter({ hasText: "INV-CONTOH" }) : page.locator('div[role="button"]').filter({ hasText: "INV-CONTOH" }).first();
     const view = entry.getByRole("button", { name: "Lihat Struk", exact: true });
     const edit = entry.getByRole("button", { name: "Ubah", exact: true });
-    await edit.waitFor();
+    await edit.waitFor({ timeout: 5000 }).catch(async error => {
+      console.error({ role, width, errors, body: (await page.locator("body").innerText()).slice(0, 1600) });
+      throw error;
+    });
     assert.equal(await view.evaluate(button => button.nextElementSibling?.textContent), "Ubah");
     const viewBox = await view.boundingBox();
     const editBox = await edit.boundingBox();
@@ -95,6 +134,83 @@ try {
     await page.getByRole("heading", { name: "Ubah Transaksi", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Void", exact: true }).last().isEnabled(), role === "OWNER", `${role}: hanya Owner/Admin boleh mengubah status dari formulir edit`);
     assert.equal(await page.evaluate(() => window.selectedTransaction), null, "editing must not also open the receipt");
+    const receiptName = page.getByLabel("Nama pelanggan di nota", { exact: true });
+    assert.equal(await receiptName.inputValue({ timeout: 3000 }), "Pelanggan Contoh");
+    const pickCustomer = page.getByRole("button", { name: "Pilih pelanggan terdaftar" });
+    const addCustomer = page.getByRole("button", { name: "Tambah pelanggan baru" });
+    assert.equal(await pickCustomer.count(), role === "SALES" ? 0 : 1);
+    assert.equal(await addCustomer.count(), role === "OWNER" ? 1 : 0);
+
+    if (role === "OWNER" && width < 768) {
+      await addCustomer.click();
+      const newName = page.getByLabel("Nama pelanggan baru", { exact: true });
+      const newPhone = page.getByLabel("No. WhatsApp (opsional)", { exact: true });
+      await newName.fill(" Toko Baru ");
+      await newPhone.fill(" 081200001234 ");
+      assert.equal(await page.getByRole("button", { name: "Simpan Perubahan", exact: true }).isEnabled(), false);
+      await page.getByRole("button", { name: "Simpan pelanggan baru" }).click();
+      await page.getByText("Nomor HP sudah terdaftar", { exact: true }).waitFor();
+      assert.equal(await newName.inputValue(), " Toko Baru ");
+      assert.equal(await receiptName.inputValue(), "Pelanggan Contoh");
+      await newPhone.fill(" 081200001235 ");
+      await page.getByRole("button", { name: "Simpan pelanggan baru" }).click();
+      await newName.waitFor({ state: "hidden" });
+      assert.equal(await receiptName.inputValue(), "Toko Baru");
+      assert.deepEqual(customerCreations.map(customer => customer.name), ["Toko Baru", "Toko Baru"]);
+      assert.deepEqual(customerCreations.map(customer => customer.phone), ["081200001234", "081200001235"]);
+      assert.deepEqual(await page.evaluate(() => window.receiptUpdates), []);
+    } else if (role !== "SALES") {
+      await pickCustomer.focus();
+      await pickCustomer.press("Enter");
+      await page.getByLabel("Cari pelanggan terdaftar").fill("sinar");
+      await page.waitForFunction(() => performance.getEntriesByType("resource").some(entry => entry.name.includes("search=sinar")));
+      const customer = page.getByRole("button", { name: /Toko Sinar/ });
+      if (role === "OWNER" && process.env.CAPTURE_RECEIPT_CUSTOMER_CHANGELOG === "1") {
+        await customer.waitFor();
+        await receiptName.locator("xpath=..").screenshot({
+          path: path.join(web, "public/images/changelog/riwayat-nama-pelanggan-2026-12-02.png"),
+        });
+      }
+      await customer.focus();
+      await customer.press("Enter");
+      assert.equal(await receiptName.inputValue(), "Toko Sinar");
+      assert.ok(customerSearches.includes("sinar"));
+      assert.deepEqual(customerCreations, []);
+    } else {
+      await receiptName.fill("Nama ketikan");
+      assert.deepEqual(customerSearches, []);
+    }
+
+    const saveReceipt = page.getByRole("button", { name: "Simpan Perubahan", exact: true });
+    if (role === "OWNER" && width < 768) {
+      await page.evaluate(() => { window.failNextReceiptSave = true; });
+      await saveReceipt.click();
+      await page.getByText("Gagal menyimpan transaksi", { exact: true }).waitFor();
+      assert.equal(await receiptName.inputValue(), "Toko Baru");
+    }
+    await saveReceipt.click();
+    await page.getByRole("heading", { name: "Ubah Transaksi" }).waitFor({ state: "hidden" });
+    const updates = await page.evaluate(() => window.receiptUpdates);
+    assert.equal(updates.length, role === "OWNER" && width < 768 ? 2 : 1);
+    const update = updates.at(-1);
+    const expectedName = role === "SALES" ? "Nama ketikan" : role === "OWNER" && width < 768 ? "Toko Baru" : "Toko Sinar";
+    assert.equal(update.customerName, expectedName);
+    assert.equal(Object.hasOwn(update, "customerId"), false);
+    const cachedReceipt = await page.evaluate(() => window.cachedReceipt());
+    assert.equal(cachedReceipt.customerName, expectedName);
+    assert.equal(cachedReceipt.customerId, "customer-original");
+    assert.equal(customerCreations.length, role === "OWNER" && width < 768 ? 2 : 0);
+
+    if (role === "OWNER" && width >= 768) {
+      await page.locator("tbody tr").filter({ hasText: "INV-LAMA" }).getByRole("button", { name: "Ubah", exact: true }).click();
+      assert.equal(await receiptName.isEditable(), false);
+      assert.equal(await pickCustomer.count(), 0);
+      assert.equal(await addCustomer.count(), 0);
+      await page.getByRole("button", { name: "Simpan Perubahan", exact: true }).click();
+      await page.getByRole("heading", { name: "Ubah Transaksi" }).waitFor({ state: "hidden" });
+      const legacyUpdate = await page.evaluate(() => window.receiptUpdates.at(-1));
+      assert.equal(Object.hasOwn(legacyUpdate, "customerName"), false);
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

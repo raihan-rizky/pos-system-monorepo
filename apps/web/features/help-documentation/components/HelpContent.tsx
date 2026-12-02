@@ -812,7 +812,7 @@ const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
     {
       id: "sales-invoice",
       title: "Mencetak Invoice / Struk",
-      description: "Cetak invoice atau nota tagihan belanja untuk diserahkan ke pembeli sebagai bukti transaksi.",
+      description: "Cetak invoice atau nota tagihan belanja untuk diserahkan ke pembeli sebagai bukti transaksi. Pada transaksi reguler, klik Ubah untuk mengisi Nama pelanggan di nota. Dengan izin yang sesuai, Anda bisa mencari pelanggan terdaftar atau menambah profil baru lalu langsung memakai namanya. Klik Simpan Perubahan untuk menerapkan nama pada nota. Piutang tetap tercatat pada pelanggan semula. Kolom nama terkunci jika piutang nota lama masih dicocokkan lewat nama.",
       icon: <FileText className="w-5 h-5 text-brand-600" />,
       steps: [
         { title: "Buka Riwayat Transaksi", description: "Buka menu samping (sidebar) sebelah kiri, pilih kategori 'Operasi', dan klik menu 'Riwayat'. Gunakan filter Metode pembayaran untuk mencari transaksi yang memuat Tunai, Transfer, QRIS, Debit, Kartu Kredit, atau Tempo/Tagihan. Transaksi dengan lebih dari satu metode berbeda menampilkan badge Multi-payment dan badge setiap metodenya.", icon: <History className="w-8 h-8" /> },
