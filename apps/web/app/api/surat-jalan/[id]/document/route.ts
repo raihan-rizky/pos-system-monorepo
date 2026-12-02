@@ -45,7 +45,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (record.updatedAt.toISOString() !== parsed.data.expectedUpdatedAt) throw new SuratJalanDocumentError("Surat jalan sudah diubah pengguna lain. Muat data terbaru sebelum menyimpan kembali.", 409);
 
       const needsProof = record.transaction.stockDeductionSource === "SURAT_JALAN" && record.status === "CONFIRMED" &&
-        record.items.some(item => (parsed.data.quantities[item.transactionItemId] ?? item.quantity) !== item.quantity);
+        record.items.some(item => item.transactionItemId && (parsed.data.quantities[item.transactionItemId] ?? item.quantity) !== item.quantity);
       const stockProof = needsProof ? await tx.inventoryLog.findMany({
         where: { suratJalanId: id, transactionId: record.transactionId, status: "APPROVED", product: { storeId } },
         select: { productId: true, type: true, quantity: true, stockBaseDelta: true, stockGroupIdSnapshot: true, unitMultiplierSnapshot: true },

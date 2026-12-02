@@ -861,6 +861,7 @@ model TransactionItem {
   productId            String?
   productName          String
   documentName         String?
+  receiptDocumentName  String?
   quotationUnit        String?                      @db.VarChar(40)
   quotationPosition    Int?
   quantity             Int
@@ -1148,6 +1149,7 @@ model SuratJalan {
   store           Store                   @relation(fields: [storeId], references: [id])
   transaction     Transaction             @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   items           SuratJalanItem[]
+  receiptRevisions SuratJalanReceiptRevision[]
 
   @@unique([transactionId, sequence])
   @@index([transactionId, status])
@@ -1160,7 +1162,7 @@ model SuratJalan {
 model SuratJalanItem {
   id                String          @id @default(cuid())
   suratJalanId      String
-  transactionItemId String
+  transactionItemId String?
   productId         String
   productName       String
   quantity          Float
@@ -1172,12 +1174,26 @@ model SuratJalanItem {
   updatedAt         DateTime        @updatedAt
   product           Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   suratJalan        SuratJalan      @relation(fields: [suratJalanId], references: [id], onDelete: Cascade)
-  transactionItem   TransactionItem @relation(fields: [transactionItemId], references: [id])
+  transactionItem   TransactionItem? @relation(fields: [transactionItemId], references: [id], onDelete: SetNull)
 
   @@index([suratJalanId])
   @@index([transactionItemId])
   @@index([productId])
   @@map("pos_surat_jalan_items")
+}
+
+model SuratJalanReceiptRevision {
+  id          String     @id @default(cuid())
+  suratJalanId String
+  actorId     String
+  actorName   String?
+  before      Json
+  after       Json
+  createdAt   DateTime   @default(now())
+  suratJalan  SuratJalan @relation(fields: [suratJalanId], references: [id], onDelete: Cascade)
+
+  @@index([suratJalanId, createdAt])
+  @@map("pos_surat_jalan_receipt_revisions")
 }
 
 model ShoppingRequest {

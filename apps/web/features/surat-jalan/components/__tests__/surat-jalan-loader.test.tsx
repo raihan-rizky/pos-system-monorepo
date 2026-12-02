@@ -28,6 +28,10 @@ describe("Surat Jalan receipt loading and persistence", () => {
     expect(state.create).not.toHaveBeenCalled();
     expect(state.update).not.toHaveBeenCalled();
   });
+  it("enables the main receipt option when the transaction can be read", () => {
+    render();
+    expect(state.editor.canReadMain).toBe(true);
+  });
   it("keeps the mounted editor when a background refresh fails", () => {
     state.query.error = new Error("Jaringan terputus");
     expect(render()).toContain("Editor struk");

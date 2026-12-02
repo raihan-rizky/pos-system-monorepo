@@ -35,6 +35,26 @@ function textContent(node: React.ReactNode): string {
   ).join("");
 }
 
+it("uses the revised Struk Utama item name in the regular receipt and PDF", () => {
+  const receipt = { ...transaction, items: [{
+    id: "line", productName: "Nama katalog", documentName: "Nama faktur sementara", receiptDocumentName: "Nama pada Struk Utama",
+    quantity: 1, unitPrice: 100000, subtotal: 100000,
+  }] } as Transaction;
+  expect(renderToStaticMarkup(<ReceiptModal open onClose={vi.fn()} transaction={receipt} />))
+    .toContain("Nama pada Struk Utama");
+  expect(buildInvoicePdfData(receipt, store).items[0].productName).toBe("Nama pada Struk Utama");
+});
+
+it("keeps temporary invoice aliases out of a regular finalized receipt and PDF", () => {
+  const receipt = { ...transaction, items: [{
+    id: "line", productName: "Nama katalog", documentName: "Nama faktur sementara", quotationUnit: null,
+    quantity: 1, unitPrice: 100000, subtotal: 100000,
+  }] } as Transaction;
+  expect(renderToStaticMarkup(<ReceiptModal open onClose={vi.fn()} transaction={receipt} />))
+    .not.toContain("Nama faktur sementara");
+  expect(buildInvoicePdfData(receipt, store).items[0].productName).toBe("Nama katalog");
+});
+
 describe.each(["preview", "PDF"])("regular receipt payment header in %s", output => {
   it.each([
     { name: "cash", fields: {}, expected: "TUNAI (LUNAS)" },

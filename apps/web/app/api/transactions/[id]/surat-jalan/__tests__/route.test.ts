@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const requirePermissionMock = vi.hoisted(() => vi.fn());
+const canAuthenticatedUserPerformMock = vi.hoisted(() => vi.fn(async () => true));
 const handleAuthErrorMock = vi.hoisted(() => vi.fn());
 const canRolePerformActionMock = vi.hoisted(() => vi.fn());
 const getGlobalRolePermissionsMock = vi.hoisted(() => vi.fn());
@@ -15,6 +16,7 @@ const queryRawMock = vi.hoisted(() => vi.fn());
 const inventoryLogCreateManyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/rbac/guard", () => ({
+  canAuthenticatedUserPerform: canAuthenticatedUserPerformMock,
   requirePermission: requirePermissionMock,
   handleAuthError: handleAuthErrorMock,
 }));

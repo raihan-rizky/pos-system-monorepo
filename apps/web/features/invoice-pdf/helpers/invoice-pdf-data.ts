@@ -9,6 +9,7 @@
 import type { Transaction } from "@/hooks/useTransactions";
 import { formatTaxRate, getTransactionTaxRate } from "@/features/transaction-tax/helpers/tax-calculation";
 import { formatDraftNumberForDisplay } from "@/features/transactions-draft/helpers/draft-number";
+import { getFinalReceiptDocumentName } from "@/features/transaction-history/helpers/receipt-item-name";
 import {
   buildReceiptPaymentLines,
   type ReceiptPaymentLine,
@@ -185,7 +186,7 @@ export function buildInvoicePdfData(
     const unit = item.quotationUnit ?? (item.product?.unit || item.printingService?.unit || item.rawMaterialUnit || "pcs");
     return {
       no: index + 1,
-      productName: item.quotationUnit != null ? item.documentName ?? item.productName : item.productName,
+      productName: getFinalReceiptDocumentName(item) || item.productName,
       size: formatReceiptSize(item.size) || "-",
       quantity: item.quantity,
       unit,

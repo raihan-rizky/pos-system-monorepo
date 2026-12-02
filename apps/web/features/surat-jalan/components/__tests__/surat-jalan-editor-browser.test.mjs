@@ -8,19 +8,21 @@ const { chromium } = require("@playwright/test");
 const bundle = await bundleReactHarness(`
   import React,{useState} from 'react';
   import {createRoot} from 'react-dom/client';
+  import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
   import {SuratJalanReceiptEditor} from './features/surat-jalan/components/SuratJalanReceiptEditor';
   import {createSuratJalan,updateSuratJalanDocument} from './features/surat-jalan/api/surat-jalan-api';
   import './components/receipt-print.css';
   import './components/draft-receipt-print.css';
   const transaction={id:'txn-1',invoiceNumber:'INV-CONTOH',customerName:'Pelanggan Contoh',status:'COMPLETED',stockDeductionSource:'TRANSACTION',items:[{id:'line-1',productId:'paper',printingServiceId:null,productName:'Kertas HVS A4',quantity:10,unit:'rim'},{id:'line-2',productId:'pen',printingServiceId:null,productName:'Pulpen',quantity:5,unit:'pak'}]};
   const initial={transaction,suratJalan:[],remainingItems:[],eligibility:{eligible:true},progress:{totalQuantity:15,deliveredQuantity:0,pendingQuantity:0,remainingQuantity:15}};
-  function Harness(){const [data,setData]=useState(initial);const [open,setOpen]=useState(true);const [canUpdate,setCanUpdate]=useState(true);window.setCanUpdate=setCanUpdate;window.setBundle=setData;window.setEditorOpen=setOpen;
+  function Harness(){const [data,setData]=useState(initial);const [open,setOpen]=useState(true);const [canUpdate,setCanUpdate]=useState(true);const [canReadMain,setCanReadMain]=useState(false);window.setCanUpdate=setCanUpdate;window.setBundle=setData;window.setEditorOpen=setOpen;window.enableMain=setCanReadMain;
     async function save(record,changes){const saved=record?await updateSuratJalanDocument(record.id,{...changes,expectedUpdatedAt:record.updatedAt}):await createSuratJalan({transactionId:'txn-1',...changes});setData(current=>({...current,suratJalan:[saved]}));return saved;}
-    return <><button onClick={()=>setOpen(true)}>Buka surat jalan</button>{open&&<SuratJalanReceiptEditor bundle={data} canCreate={true} canUpdate={canUpdate} store={{name:'TOKO TELADAN',address:'Jl. Temu Putih No.30 Cilegon',phone:'0254 393022'}} onSave={save} onClose={()=>setOpen(false)}/>}</>;
+    async function refreshMain(){const response=await fetch('/bundle'); setData(await response.json());}
+    return <><button onClick={()=>setOpen(true)}>Buka surat jalan</button>{open&&<SuratJalanReceiptEditor bundle={data} canCreate={true} canUpdate={canUpdate} canReadMain={canReadMain} canEditMain={canReadMain} onRefreshMain={refreshMain} store={{name:'TOKO TELADAN',address:'Jl. Temu Putih No.30 Cilegon',phone:'0254 393022'}} onSave={save} onClose={()=>setOpen(false)}/>}</>;
   }
   window.prints=[];window.print=()=>window.prints.push(document.getElementById('surat-jalan-print').innerText);
-  createRoot(document.getElementById('root')).render(<Harness/>);
-`, ["features/surat-jalan/components/SuratJalanReceiptEditor.tsx", "features/surat-jalan/components/SuratJalanDocument.tsx", "components/PrintItemTable.tsx", "../../packages/ui/src/Modal.tsx"]);
+  createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><Harness/></QueryClientProvider>);
+`, ["features/surat-jalan/components/SuratJalanReceiptEditor.tsx", "features/surat-jalan/components/SuratJalanMainReceipt.tsx", "features/surat-jalan/components/SuratJalanDocument.tsx", "app/(main)/history/components/TransactionCartEditor.tsx", "components/PrintItemTable.tsx", "../../packages/ui/src/Modal.tsx"]);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
@@ -31,12 +33,35 @@ try {
   let saved;
   let releaseSave;
   let holdSave = false;
+  let mainBundle;
+  const receiptRequests = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("http://localhost:3004/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/fixture") return route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="id"><body><div id="root"></div></body></html>' });
+    if (url.pathname === "/fixture") return route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="id"><body><script>window.process={env:{NODE_ENV:"production"}};</script><div id="root"></div></body></html>' });
     if (url.pathname === "/images/logo_teladan.png") return route.fulfill({ contentType: "image/png", body: await readFile(path.join(web,"public/images/logo_teladan.png")) });
     if (url.pathname.startsWith("/fonts/print/")) return route.fulfill({ contentType: "font/woff2", body: await readFile(path.join(web, "public/fonts/print", path.basename(url.pathname))) });
+    if (url.pathname === "/api/products") return route.fulfill({ json: {
+      data: url.searchParams.get("search") === "Akrilik" ? [
+        { id: "paint", sku: "CAT-01", name: "Cat Akrilik", price: 7500, unit: "kaleng", imageUrl: "/images/logo_teladan.png" },
+      ] : [],
+    } });
+    if (url.pathname === "/api/settings/price-rounding") return route.fulfill({ json: {} });
+    if (url.pathname === "/bundle") return route.fulfill({ json: mainBundle });
+    if (url.pathname === "/api/transactions/txn-1/items") {
+      const body = route.request().postDataJSON();
+      receiptRequests.push(body);
+      const shipment = mainBundle.suratJalan[0];
+      if (!body.receiptEdit.preview) {
+        const [line] = body.items;
+        mainBundle.transaction = { ...mainBundle.transaction, receiptVersion: "revised", items: [{ ...line, id: line.sourceItemId }] };
+        mainBundle.suratJalan = [{
+          ...shipment, updatedAt: "2026-12-02T06:00:00.000Z",
+          items: [{ ...shipment.items[0], quantity: line.quantity, productId: line.productId, productName: line.productName, unit: line.unit }],
+        }];
+      }
+      return route.fulfill({ json: { success: true, shipments: [{ id: shipment.id, number: shipment.number, status: shipment.status, cancelled: false }] } });
+    }
     if (route.request().method() === "POST" || route.request().method() === "PATCH") {
       const body = route.request().postDataJSON(); requests.push({ method: route.request().method(), body });
       await new Promise(resolve => setTimeout(resolve, 70));
@@ -51,7 +76,11 @@ try {
   await page.addStyleTag({content:bundle.css});
   await page.addScriptTag({content:bundle.script});
   const recipient=page.getByLabel("Penerima",{exact:true});
-  await recipient.waitFor();
+  try {
+    await recipient.waitFor();
+  } catch (error) {
+    throw new Error(`Editor Surat Jalan gagal dimuat. Browser: ${errors.join("; ") || "tanpa error JavaScript"}`, { cause: error });
+  }
   assert.equal(await recipient.inputValue(),"Pelanggan Contoh");
   assert.equal(await page.getByRole("button",{name:"Buat Surat Jalan",exact:true}).count(),0);
   assert.equal(await page.getByText("TOTAL INVOICE",{exact:true}).count(),0);
@@ -222,6 +251,48 @@ try {
   assert.equal(requests.length,beforeRefreshedPrint);
   await page.emulateMedia({media:"print"});
   assert.match(await page.locator("#surat-jalan-print").innerText(),/Nama dari pengguna lain/);
+  await page.emulateMedia({media:"screen"});
+  await page.getByRole("button",{name:"Tutup",exact:true}).click();
+  const receiptItem = { id: "line-1", productId: "paper", productName: "Kertas HVS A4", quantity: 4, unit: "rim", unitPrice: 7500, subtotal: 30000, printingServiceId: null };
+  mainBundle = {
+    transaction: { id: "txn-1", receiptVersion: "v1", invoiceNumber: "INV-CONTOH", customerName: "Pelanggan Contoh", total: 30000, amountPaid: 30000, status: "COMPLETED", stockDeductionSource: "TRANSACTION", items: [receiptItem] },
+    eligibility: { eligible: false }, remainingItems: [], progress: {},
+    suratJalan: [{ ...saved, id: "approved", status: "CONFIRMED", number: "SJ-CONTOH-002", items: [{ ...receiptItem, transactionItemId: receiptItem.id, id: "sj-line" }] }],
+  };
+  await page.evaluate(bundle => { window.setBundle(bundle); window.enableMain(true); }, mainBundle);
+  await page.getByRole("button",{name:"Buka surat jalan",exact:true}).click();
+  const documents = page.getByLabel("Pilih dokumen", {exact:true});
+  await documents.selectOption("main");
+  const editMain = page.getByRole("button", {name:"Edit Struk Utama",exact:true});
+  await editMain.waitFor();
+  if (output) await page.getByRole("dialog").screenshot({ path: path.join(output, "edit-struk-utama-surat-jalan.png") });
+  await editMain.click();
+  await page.getByRole("button", {name:"Kurangi Kertas HVS A4",exact:true}).click();
+  await documents.selectOption("approved");
+  await page.getByRole("button", {name:"Lanjut edit",exact:true}).click();
+  await page.getByRole("button", {name:"Simpan perubahan",exact:true}).click();
+  await page.getByText("SJ-CONTOH-002 · Disetujui", {exact:true}).waitFor();
+  assert.equal(receiptRequests.length, 1);
+  await page.getByRole("button", {name:"Simpan dan perbarui Surat Jalan",exact:true}).click();
+  await page.getByRole("button", {name:"Edit Struk Utama",exact:true}).waitFor();
+  assert.deepEqual(receiptRequests.map(body => [body.receiptEdit.preview, body.items[0].quantity]), [[true, 3], [false, 3]]);
+  await documents.selectOption("approved");
+  assert.equal(await page.getByLabel("Jumlah barang 1",{exact:true}).inputValue(),"3");
+  await page.getByRole("button",{name:"Cetak",exact:true}).click();
+  assert.match((await page.evaluate(() => window.prints)).at(-1), /SJ-CONTOH-002/);
+  await documents.selectOption("main");
+  await editMain.click();
+  await page.getByRole("button", {name:"Ganti Kertas HVS A4",exact:true}).click();
+  await page.getByPlaceholder("Cari barang pengganti...").fill("Akrilik");
+  await page.getByRole("button", {name:/Cat Akrilik/}).click();
+  await page.getByRole("button", {name:"Simpan perubahan",exact:true}).click();
+  await page.getByRole("button", {name:"Simpan dan perbarui Surat Jalan",exact:true}).click();
+  await editMain.waitFor();
+  const replacement = receiptRequests.at(-1).items[0];
+  assert.equal(replacement.sourceItemId, "line-1");
+  assert.equal(replacement.productId, "paint");
+  await documents.selectOption("approved");
+  assert.equal(await page.getByLabel("Nama barang 1",{exact:true}).inputValue(),"Cat Akrilik");
   assert.deepEqual(errors,[]);
-  process.stdout.write("PASS: direct receipt, inline payload, one save, canonical print, reprint, conflict retention, dirty close/switch, Escape, read-only access, refresh retention, unmount safety, mobile and long-document print\n");
+  process.stdout.write("PASS: Surat Jalan inline editing, print, mobile, conflicts, and approved shipment refresh after the main receipt changes\n");
 } finally { await browser.close(); }

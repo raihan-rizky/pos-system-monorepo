@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { hasAuditedVoidStockReturns } from "@/features/transactions-stock/helpers/audited-void-stock-returns";
 import { db } from "@pos/db";
 import { discountedLineSubtotal } from "@/features/pos-checkout/helpers/item-discount";
 import { calculateTaxPaymentState, calculateTransactionTax, getTransactionTaxMethod, getTransactionTaxRate } from "@/features/transaction-tax/helpers/tax-calculation";
 import { handleAuthError, requirePermission } from "@/lib/rbac/guard";
 import { requireReceivableChangePermission } from "@/features/customer-debt/server/receivable-permission";
+import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
 import { z } from "zod";
 import {
   applyProductStockDeltas,
@@ -11,7 +14,11 @@ import {
 } from "@/features/product-stock-groups/stock-mutations";
 import { isStockMutationConflict, lockStockMutationRows } from "@/features/product-stock-groups/stock-group-lock";
 import { captureReceiptSnapshot, recordReceiptChange, shouldRecordReceiptChange } from "@/features/receipt-changes/server/receipt-change-audit";
-import { hasAuditedVoidStockReturns } from "@/features/transactions-stock/helpers/audited-void-stock-returns";
+import { planReceiptShipmentSync } from "@/features/surat-jalan/helpers/receipt-shipment-sync";
+import { getReceiptShipmentVersion, persistReceiptShipmentChanges } from "@/features/surat-jalan/server/receipt-shipment-sync";
+import { SuratJalanDocumentError } from "@/features/surat-jalan/helpers/surat-jalan-document";
+import { mergeTransactionUserNote } from "@/app/(main)/history/helpers/transaction-note";
+import { getFinalReceiptDocumentName } from "@/features/transaction-history/helpers/receipt-item-name";
 
 const patchItemsSchema = z.object({
   items: z.array(
@@ -25,8 +32,16 @@ const patchItemsSchema = z.object({
       originalUnitPrice: z.number().nonnegative(),
       subtotal: z.number().nonnegative(),
       discount: z.number().finite().nonnegative().multipleOf(0.01).optional(),
+      documentName: z.string().trim().max(300).nullable().optional(),
     })
   ),
+  receiptEdit: z.object({
+    expectedVersion: z.string().regex(/^[a-f0-9]{64}$/),
+    preview: z.boolean().optional(),
+    customerName: z.string().trim().max(200).optional(),
+    salesName: z.string().trim().max(200).optional(),
+    note: z.string().trim().max(2000).optional(),
+  }).optional(),
 });
 
 // Statuses whose stock was already moved at creation and must therefore be
@@ -56,7 +71,14 @@ export async function PATCH(
       return NextResponse.json({ message: "Invalid payload", errors: result.error.issues }, { status: 400 });
     }
 
-    const { items } = result.data;
+    const { items, receiptEdit } = result.data;
+    if (receiptEdit) {
+      await requirePermission("transaction", "read");
+      await requirePermission("surat_jalan", "read");
+      if (items.length === 0) {
+        return NextResponse.json({ message: "Struk utama harus berisi minimal satu barang." }, { status: 422 });
+      }
+    }
 
     const existingTx = await db.transaction.findFirst({
       where: { id, storeId },
@@ -64,6 +86,7 @@ export async function PATCH(
         id: true,
         status: true,
         printingSubcategory: true,
+        printingReceipt: { select: { id: true } },
         subtotal: true,
         discount: true,
         tax: true,
@@ -84,7 +107,7 @@ export async function PATCH(
       return NextResponse.json({ message: "Transaction not found" }, { status: 404 });
     }
 
-    if (existingTx.printingSubcategory) {
+    if (existingTx.printingSubcategory || existingTx.printingReceipt) {
       return NextResponse.json({ message: "Isi nota Percetakan yang sudah diproses tersimpan sebagai dokumen tetap." }, { status: 409 });
     }
 
@@ -129,7 +152,7 @@ export async function PATCH(
         ? Math.min(gross, Math.max(0, Number(source?.discount ?? 0)))
         : item.discount;
       if (gross > 9_999_999_999.99 || discount > gross) throw new Error("ITEM_DISCOUNT_INVALID");
-      return { ...item, sourceItemId: source?.id ?? null, discount, subtotal: discountedLineSubtotal(item.appliedUnitPrice, item.quantity, discount) };
+      return { ...item, id: source?.id ?? randomUUID(), sourceItemId: source?.id ?? null, discount, subtotal: discountedLineSubtotal(item.appliedUnitPrice, item.quantity, discount) };
     });
     const subtotal = normalizedItems.reduce((sum, item) => sum + item.subtotal, 0);
     const discount = Number(existingTx.discount ?? 0);
@@ -145,7 +168,7 @@ export async function PATCH(
     // full old quantities and deduct the full new quantities; applyProductStockDeltas
     // merges per product, so a quantity bump nets to just the difference.
     const stockDeltas = new Map<string, number>();
-    if (STOCK_APPLIED_STATUSES.has(existingTx.status)) {
+    if (STOCK_APPLIED_STATUSES.has(existingTx.status) && existingTx.stockDeductionSource !== "SURAT_JALAN") {
       for (const old of existingTx.items) {
         if (!old.productId) continue;
         stockDeltas.set(old.productId, (stockDeltas.get(old.productId) ?? 0) + old.quantity);
@@ -159,7 +182,7 @@ export async function PATCH(
       .filter(([, delta]) => delta !== 0)
       .map(([productId, delta]) => ({ productId, delta }));
 
-    await db.$transaction(async (tx) => {
+    const outcome = await db.$transaction(async (tx) => {
       // Match the lock order used by payment and tax corrections.
       if (existingTx.customerId) {
         await tx.$queryRaw`SELECT "id" FROM "pos_customers" WHERE "id" = ${existingTx.customerId} AND "storeId" = ${storeId} FOR UPDATE`;
@@ -173,7 +196,11 @@ export async function PATCH(
       `;
       const current = await tx.transaction.findFirst({
         where: { id, storeId },
-        select: { status: true, customerId: true, customerName: true, paymentMethod: true, total: true, amountPaid: true, change: true, discount: true, tax: true, taxRate: true, taxMethod: true, stockDeductionSource: true, items: true },
+        select: {
+          status: true, customerId: true, customerName: true, salesName: true, note: true, paymentMethod: true,
+          total: true, amountPaid: true, change: true, discount: true, tax: true, taxRate: true, taxMethod: true,
+          stockDeductionSource: true, items: true, suratJalan: { orderBy: { sequence: "asc" }, include: { items: true } },
+        },
       });
       const previousIds = new Set(existingTx.items.map(item => item.id));
       if (!current || current.status !== existingTx.status || current.customerId !== existingTx.customerId ||
@@ -192,46 +219,56 @@ export async function PATCH(
           })) {
         throw new Error("TRANSACTION_ITEMS_CHANGED");
       }
+      const documents = current.suratJalan ?? [];
+      if (receiptEdit && getReceiptShipmentVersion(current, documents) !== receiptEdit.expectedVersion) {
+        throw new Error("TRANSACTION_ITEMS_CHANGED");
+      }
       const receiptBefore = shouldRecordReceiptChange(user, current.status)
         ? await captureReceiptSnapshot(tx, storeId, id)
         : null;
-      const currentNames = new Map(current.items.map(item => [item.id, item.documentName]));
+      const currentItemsById = new Map(current.items.map(item => [item.id, item]));
       const payment = calculateTaxPaymentState({
         status: existingTx.status, paymentMethod: existingTx.paymentMethod,
         amountPaid: Number(existingTx.amountPaid), change: Number(existingTx.change),
         total, previousTotal: Number(existingTx.total),
       });
+      const nextCustomerName = receiptEdit?.customerName === undefined ? current.customerName : receiptEdit.customerName || null;
+      if (nextCustomerName !== current.customerName && !current.customerId && isActiveDebt({
+        ...current, total: Number(current.total), amountPaid: Number(current.amountPaid),
+      })) {
+        throw new SuratJalanDocumentError("Nama pelanggan terkunci karena piutang nota ini masih terhubung melalui nama.", 409);
+      }
       if (!existingTx.customerId && payment.remaining > 0 && total > Number(existingTx.total)) {
         throw new Error("ITEM_CUSTOMER_REQUIRED");
       }
       await requireReceivableChangePermission(
         { ...current, total: Number(current.total), amountPaid: Number(current.amountPaid) },
-        { ...current, total, amountPaid: payment.amountPaid, status: payment.status },
+        { ...current, customerName: nextCustomerName, total, amountPaid: payment.amountPaid, status: payment.status },
       );
-      const unitChanges = normalizedItems.flatMap(item => {
+      const productChanges = normalizedItems.flatMap(item => {
         const source = existingTx.items.find(old => old.id === item.sourceItemId);
         return source?.productId && item.productId && source.productId !== item.productId
-          ? [{ from: source.productId, to: item.productId }]
+          ? [{ from: source.productId, to: item.productId, allowReplacement: Boolean(receiptEdit && !source.rawMaterialProductId && !source.printingServiceId) }]
           : [];
       });
-      const shipmentItems = await tx.suratJalanItem.findMany({
-        where: { transactionItemId: { in: [...previousIds] } },
-        select: { transactionItemId: true },
-      });
-      for (const shipmentItem of shipmentItems) {
-        const previous = existingTx.items.find(item => item.id === shipmentItem.transactionItemId);
-        const next = normalizedItems.find(item => item.sourceItemId === shipmentItem.transactionItemId);
-        if (!previous || !next || previous.productId !== next.productId || previous.quantity !== next.quantity) {
-          throw new Error("ITEM_HAS_SHIPMENT");
-        }
-      }
       const newProductIds = normalizedItems.flatMap(item => !item.sourceItemId && item.productId ? [item.productId] : []);
+      const activeDocuments = documents.filter(document => document.status === "PENDING" || document.status === "CONFIRMED");
+      const recordedProducts = new Map(current.items.map(item => [item.id, item.productId]));
+      if (activeDocuments.some(document => document.items.some(item =>
+        !item.transactionItemId || recordedProducts.get(item.transactionItemId) !== item.productId))) {
+        throw new SuratJalanDocumentError("Barang pada Surat Jalan tidak cocok dengan struk utama. Periksa dokumen sebelum menyimpan.", 409);
+      }
+      const shipmentProductIds = activeDocuments.length ? [
+        ...current.items.flatMap(item => item.productId ? [item.productId] : []),
+        ...normalizedItems.flatMap(item => item.productId ? [item.productId] : []),
+        ...activeDocuments.flatMap(document => document.items.map(item => item.productId)),
+      ] : [];
       if (STOCK_APPLIED_STATUSES.has(existingTx.status) && existingTx.items.some(old =>
         old.rawMaterialProductId && !normalizedItems.some(item => item.sourceItemId === old.id),
       )) throw new Error("ITEM_MATERIAL_LINKED");
       const changedProducts = new Map<string, { costPrice: (typeof existingTx.items)[number]["unitCost"]; size: string | null; material: string | null }>();
-      if (unitChanges.length > 0 || stockDeltaItems.length > 0 || newProductIds.length > 0) {
-        if (stockDeltaItems.length > 0 && existingTx.stockDeductionSource === "SURAT_JALAN") throw new Error("ITEM_STOCK_HISTORY_REQUIRED");
+      let shipmentProducts: Array<{ id: string; stockGroupId: string | null; unitMultiplierToBase: number | null; unit: string }> = [];
+      if (productChanges.length > 0 || stockDeltaItems.length > 0 || newProductIds.length > 0 || shipmentProductIds.length > 0) {
         const expectedStock = new Map<string, number>();
         if (stockDeltaItems.length > 0) {
           for (const old of existingTx.items) {
@@ -245,11 +282,12 @@ export async function PATCH(
             type: true, reason: true, quantity: true, note: true },
         }) : [];
         const productIds = [...new Set([
-          ...unitChanges.flatMap(change => [change.from, change.to]),
+          ...productChanges.flatMap(change => [change.from, change.to]),
           ...stockDeltaItems.map(item => item.productId),
           ...newProductIds,
           ...expectedStock.keys(),
           ...journal.map(row => row.productId),
+          ...shipmentProductIds,
         ])];
         const hints = await tx.product.findMany({
           where: { storeId, id: { in: productIds } },
@@ -260,17 +298,26 @@ export async function PATCH(
           storeId, productIds,
           stockGroupIds: hints.flatMap(product => product.stockGroupId ? [product.stockGroupId] : []),
         });
-        if (locks.lockedProductIds.length !== productIds.length) throw new Error("ITEM_UNIT_INVALID");
+        if (locks.lockedProductIds.length !== productIds.length ||
+            locks.lockedStockGroupIds.length !== new Set(hints.flatMap(product => product.stockGroupId ? [product.stockGroupId] : [])).size) {
+          throw new Error("ITEM_UNIT_INVALID");
+        }
         const products = await tx.product.findMany({
           where: { storeId, id: { in: productIds } },
-          select: { id: true, stockGroupId: true, unitMultiplierToBase: true, conversionNeedsReview: true, isActive: true, costPrice: true, size: true, material: true },
+          select: { id: true, unit: true, stockGroupId: true, unitMultiplierToBase: true, conversionNeedsReview: true, isActive: true, costPrice: true, size: true, material: true },
         });
         const byId = new Map(products.map(product => [product.id, product]));
         if (hints.some(hint => byId.get(hint.id)?.stockGroupId !== hint.stockGroupId)) throw new Error("ITEM_UNIT_INVALID");
-        for (const change of unitChanges) {
+        for (const change of productChanges) {
           const from = byId.get(change.from);
           const to = byId.get(change.to);
-          if (!from?.stockGroupId || !to?.isActive || to.stockGroupId !== from.stockGroupId) throw new Error("ITEM_UNIT_INVALID");
+          const sameStockGroup = Boolean(from?.stockGroupId && to?.stockGroupId === from.stockGroupId);
+          const validConversion = [from?.unitMultiplierToBase, to?.unitMultiplierToBase]
+            .every(value => Number.isFinite(value) && Number(value) > 0);
+          if (!from || !to?.isActive || (!sameStockGroup && !change.allowReplacement) ||
+              (sameStockGroup && (from.conversionNeedsReview || to.conversionNeedsReview || !validConversion))) {
+            throw new Error("ITEM_UNIT_INVALID");
+          }
           changedProducts.set(to.id, to);
         }
         for (const productId of newProductIds) {
@@ -316,7 +363,50 @@ export async function PATCH(
             if (legacy) throw new Error("ITEM_STOCK_HISTORY_REQUIRED");
           }
         }
+        shipmentProducts = products;
       }
+      const productsForShipment = new Map(shipmentProducts.map(product => [product.id, product]));
+      const getShipmentLine = (item: {
+        id: string; productId?: string | null; productName: string; quantity: number; documentName?: string | null;
+      }) => {
+        if (!item.productId) return [];
+        const product = productsForShipment.get(item.productId);
+        return [{
+          ...item, productId: item.productId, unit: product?.unit ?? null, stockGroupId: product?.stockGroupId,
+          multiplier: product?.stockGroupId ? Number(product.unitMultiplierToBase) : 1,
+        }];
+      };
+      const getReceiptName = (item: typeof normalizedItems[number]) => {
+        if (receiptEdit && item.documentName !== undefined) return item.documentName || null;
+        if (!item.sourceItemId || receiptEdit && recordedProducts.get(item.sourceItemId) !== item.productId) return null;
+        return currentItemsById.get(item.sourceItemId)?.receiptDocumentName ?? null;
+      };
+      const shipmentChanges = planReceiptShipmentSync({
+        before: current.items.flatMap(item => getShipmentLine({ ...item, documentName: getFinalReceiptDocumentName(item) })),
+        after: normalizedItems.flatMap(item => {
+          const source = item.sourceItemId ? currentItemsById.get(item.sourceItemId) : undefined;
+          return getShipmentLine({
+            ...item,
+            documentName: getFinalReceiptDocumentName({
+              documentName: source?.documentName,
+              quotationUnit: source?.quotationUnit,
+              receiptDocumentName: getReceiptName(item),
+            }),
+          });
+        }),
+        beforeCustomer: current.customerName,
+        afterCustomer: nextCustomerName,
+        documents: activeDocuments,
+      });
+      if (shipmentChanges.length > 0) await requirePermission("surat_jalan", "update");
+      const shipments = shipmentChanges.map(change => ({
+        id: change.id,
+        number: documents.find(document => document.id === change.id)!.number,
+        status: change.status,
+        cancelled: change.cancelled,
+      }));
+      if (receiptEdit?.preview) return { shipments };
+
       if (stockDeltaItems.length > 0) {
         // Return the old unit before deducting the replacement, so a swap can
         // use stock released by the same edit even when the group was empty.
@@ -346,7 +436,8 @@ export async function PATCH(
           data: {
             productId: item.productId,
             productName: item.productName,
-            documentName: item.sourceItemId ? currentNames.get(item.sourceItemId) ?? null : null,
+            documentName: item.sourceItemId ? currentItemsById.get(item.sourceItemId)?.documentName ?? null : null,
+            receiptDocumentName: getReceiptName(item),
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             appliedUnitPrice: item.appliedUnitPrice,
@@ -375,24 +466,35 @@ export async function PATCH(
         };
       });
       const retainedIds = itemWrites.flatMap(item => item.sourceItemId ? [item.sourceItemId] : []);
+      // Keep existing rows until shipment links are reconciled, including rows about to be removed.
       await tx.transaction.update({
         where: { id },
         data: {
           subtotal,
           tax,
           total,
+          ...(receiptEdit?.customerName !== undefined ? { customerName: nextCustomerName } : {}),
+          ...(receiptEdit?.salesName !== undefined ? { salesName: receiptEdit.salesName || null } : {}),
+          ...(receiptEdit?.note !== undefined ? { note: mergeTransactionUserNote(current.note, receiptEdit.note) } : {}),
           ...(total !== Number(existingTx.total) ? {
             amountPaid: payment.amountPaid,
             change: payment.change,
             status: payment.status as "COMPLETED" | "DP" | "PENDING_APPROVAL" | "DRAFT",
           } : {}),
           items: {
-            deleteMany: { id: { notIn: retainedIds } },
             update: itemWrites.filter(item => item.sourceItemId).map(item => ({ where: { id: item.sourceItemId! }, data: item.data })),
-            create: itemWrites.filter(item => !item.sourceItemId).map(item => item.data),
+            create: itemWrites.flatMap((item, index) => item.sourceItemId ? [] : [{ id: normalizedItems[index].id, ...item.data }]),
           },
         },
       });
+      if (shipmentChanges.length) {
+        await persistReceiptShipmentChanges(tx, {
+          storeId, transactionId: id, stockDeductionSource: current.stockDeductionSource,
+          actor: user, changes: shipmentChanges, documents, products: shipmentProducts,
+        });
+      }
+      const removedIds = [...previousIds].filter(itemId => !retainedIds.includes(itemId));
+      if (removedIds.length) await tx.transactionItem.deleteMany({ where: { transactionId: id, id: { in: removedIds } } });
       if (existingTx.customerId && STOCK_APPLIED_STATUSES.has(existingTx.status) && total !== Number(existingTx.total)) {
         const oldPaid = Math.min(Number(existingTx.total), Math.max(0, Number(existingTx.amountPaid) - Number(existingTx.change)));
         const oldDebt = existingTx.status === "DP" || existingTx.paymentMethod === "TEMPO"
@@ -410,12 +512,17 @@ export async function PATCH(
       if (receiptBefore) {
         await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
       }
-    });
+      return { shipments };
+    }, { maxWait: 5000, timeout: 20000 });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, ...outcome });
   } catch (error) {
     const authError = handleAuthError(error);
     if (authError) return authError;
+    if (error instanceof SuratJalanDocumentError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if ((error as { code?: string })?.code === "P2025") {
+      return NextResponse.json({ message: "Struk atau Surat Jalan sudah berubah. Muat ulang dokumen lalu coba lagi." }, { status: 409 });
+    }
 
     if (error instanceof Error && error.message === "TRANSACTION_ITEMS_CHANGED") {
       return NextResponse.json({ message: "Item atau status transaksi sudah berubah. Muat ulang transaksi lalu coba lagi." }, { status: 409 });
@@ -434,9 +541,6 @@ export async function PATCH(
     }
     if (error instanceof Error && error.message === "ITEM_STOCK_HISTORY_REQUIRED") {
       return NextResponse.json({ message: "Riwayat stok transaksi perlu diperiksa sebelum jumlah atau satuan diubah." }, { status: 409 });
-    }
-    if (error instanceof Error && error.message === "ITEM_HAS_SHIPMENT") {
-      return NextResponse.json({ message: "Produk yang sudah tercantum pada Surat Jalan tidak dapat dihapus atau diubah jumlah dan satuannya." }, { status: 409 });
     }
     if (error instanceof Error && error.message === "ITEM_MATERIAL_LINKED") {
       return NextResponse.json({ message: "Item yang memakai stok bahan tidak dapat dihapus melalui formulir ini." }, { status: 409 });

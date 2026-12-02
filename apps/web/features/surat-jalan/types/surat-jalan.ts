@@ -39,7 +39,7 @@ export interface SuratJalanTransactionItem {
 
 export interface SuratJalanItemRecord {
   id: string;
-  transactionItemId: string;
+  transactionItemId: string | null;
   productId: string;
   productName: string;
   quantity: number;
@@ -55,6 +55,8 @@ export interface SuratJalanReceiptTransactionItem {
   printingServiceId: string | null;
   rawMaterialProductId?: string | null;
   productName: string;
+  documentName?: string | null;
+  receiptDocumentName?: string | null;
   size: string | null;
   material: string | null;
   serviceNote?: string | null;
@@ -63,6 +65,9 @@ export interface SuratJalanReceiptTransactionItem {
   quantity: number;
   unit: string | null;
   unitPrice: number;
+  originalUnitPrice?: number | null;
+  appliedUnitPrice?: number | null;
+  discount?: number;
   subtotal: number;
   product?: {
     unit: string;
@@ -74,6 +79,7 @@ export interface SuratJalanReceiptTransactionItem {
 
 export interface SuratJalanReceiptTransaction {
   id: string;
+  receiptVersion?: string;
   invoiceNumber: string | null;
   draftNumber?: string | null;
   subtotal?: number;
@@ -123,6 +129,7 @@ export interface SuratJalanRecord {
   markingNote: string | null;
   createdAt: string;
   confirmedAt: string | null;
+  rejectionReason?: string | null;
   items: SuratJalanItemRecord[];
   transaction?: SuratJalanReceiptTransaction;
 }

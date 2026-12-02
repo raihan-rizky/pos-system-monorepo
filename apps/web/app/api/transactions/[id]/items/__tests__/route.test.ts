@@ -120,12 +120,12 @@ describe("PATCH /api/transactions/[id]/items", () => {
     transactionLockMock.mockResolvedValue([{ id: "tx-1" }]);
     transactionFindLockedMock.mockImplementation(async () => transactionFindFirstMock.mock.results.at(-1)?.value);
     applyProductStockDeltasMock.mockResolvedValue([]);
-    lockStockMutationRowsMock.mockImplementation(async (_tx, input) => ({ lockedProductIds: input.productIds }));
+    lockStockMutationRowsMock.mockImplementation(async (_tx, input) => ({ lockedProductIds: input.productIds, lockedStockGroupIds: input.stockGroupIds }));
     dbTransactionMock.mockImplementation(async (callback) =>
       callback({
         $queryRaw: transactionLockMock,
         transaction: { update: transactionUpdateMock, findFirst: transactionFindLockedMock },
-        suratJalanItem: { findMany: vi.fn().mockResolvedValue([]) },
+        transactionItem: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
         product: { findMany: vi.fn().mockImplementation(async ({ where }) => where.id.in.map((id: string) => ({
           id, stockGroupId: null, unitMultiplierToBase: 1, conversionNeedsReview: false,
           isActive: true, costPrice: 500, size: null, material: null,

@@ -72,6 +72,7 @@ export interface Transaction {
     rawMaterialProductId?: string | null;
     productName: string;
     documentName?: string | null;
+    receiptDocumentName?: string | null;
     quotationUnit?: string | null;
     size: string | null;
     material: string | null;

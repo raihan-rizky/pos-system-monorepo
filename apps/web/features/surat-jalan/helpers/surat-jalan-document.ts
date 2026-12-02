@@ -7,7 +7,7 @@ export interface SuratJalanDocumentChanges {
   keterangan: Record<string, string>;
 }
 
-type Delivery = { id: string; status: string; items: ReadonlyArray<{ transactionItemId: string; quantity: number }> };
+type Delivery = { id: string; status: string; items: ReadonlyArray<{ transactionItemId: string | null; quantity: number }> };
 type InvoiceLine = { id: string; productId?: string | null; productName: string; quantity: number };
 export interface DocumentStockProof {
   productId: string;
@@ -66,14 +66,15 @@ export function planSuratJalanDocumentUpdate(input: {
   const limits = getDocumentQuantityLimits(input.invoiceItems, input.otherRecords, input.record.id);
   const items: SuratJalanItemRecord[] = [];
   for (const item of input.record.items) {
-    const invoiceItem = input.invoiceItems.find(line => line.id === item.transactionItemId && line.productId === item.productId);
-    if (!invoiceItem) throw new SuratJalanDocumentError("Barang surat jalan tidak ditemukan pada invoice.");
-    const quantity = input.changes.quantities[item.transactionItemId] ?? item.quantity;
+    const itemId = item.transactionItemId;
+    const invoiceItem = input.invoiceItems.find(line => line.id === itemId && line.productId === item.productId);
+    if (!itemId || !invoiceItem) throw new SuratJalanDocumentError("Barang surat jalan tidak ditemukan pada invoice.");
+    const quantity = input.changes.quantities[itemId] ?? item.quantity;
     if (!Number.isFinite(quantity) || quantity < 0) throw new SuratJalanDocumentError("Jumlah barang harus berupa angka nol atau lebih.");
-    if (quantity > (limits[item.transactionItemId] ?? 0) + 1e-8) throw new SuratJalanDocumentError(`Jumlah ${invoiceItem.productName} melebihi sisa barang yang dapat dikirim.`);
+    if (quantity > (limits[itemId] ?? 0) + 1e-8) throw new SuratJalanDocumentError(`Jumlah ${invoiceItem.productName} melebihi sisa barang yang dapat dikirim.`);
     if (quantity === 0) continue;
-    const productName = (input.changes.documentNames[item.transactionItemId] ?? item.productName).trim();
-    const keterangan = (input.changes.keterangan[item.transactionItemId] ?? item.keterangan ?? "").trim();
+    const productName = (input.changes.documentNames[itemId] ?? item.productName).trim();
+    const keterangan = (input.changes.keterangan[itemId] ?? item.keterangan ?? "").trim();
     if (!productName || productName.length > 300) throw new SuratJalanDocumentError("Nama barang wajib diisi, maksimal 300 karakter.");
     if (keterangan.length > 500) throw new SuratJalanDocumentError("Keterangan maksimal 500 karakter.");
     items.push({ ...item, quantity, productName, keterangan });
@@ -101,7 +102,7 @@ function totalsByProduct(items: ReadonlyArray<SuratJalanItemRecord>): Map<string
   return totals;
 }
 
-function assertDocumentStockProof(productId: string, quantity: number, proof: ReadonlyArray<DocumentStockProof>, products: ReadonlyArray<DocumentStockProduct>): void {
+export function assertDocumentStockProof(productId: string, quantity: number, proof: ReadonlyArray<DocumentStockProof>, products: ReadonlyArray<DocumentStockProduct>): void {
   const invalid = () => new SuratJalanDocumentError("Riwayat stok lama belum dapat diverifikasi. Jumlah belum bisa diubah; isi teks dan cetak ulang tetap tersedia.", 409);
   const product = products.find(row => row.id === productId);
   const rows = proof.filter(row => row.productId === productId);

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Search, Plus, Minus, Trash2, Check } from "lucide-react";
+import { useRef, useState } from "react";
+import { Search, Plus, Minus, Trash2, Check, ArrowLeftRight } from "lucide-react";
 import { useProducts, type Product } from "@/hooks/useProducts";
 import { PriceRoundingBadge } from "@/features/product-price-rounding/components/PriceRoundingBadge";
 import { usePriceRoundingSettings } from "@/features/product-price-rounding/hooks/usePriceRoundingSettings";
@@ -56,42 +56,52 @@ export function TransactionCartEditor({
   readOnly,
   priceDetails,
   editableDetails = false,
+  allowProductReplacement = false,
 }: {
   items: CartEditorItem[];
   onChange: (items: CartEditorItem[]) => void;
   readOnly?: boolean;
   priceDetails?: ApprovalPriceDetails[];
   editableDetails?: boolean;
+  allowProductReplacement?: boolean;
 }) {
   const { data: roundingSettings = DEFAULT_PRICE_ROUNDING_SETTINGS } = usePriceRoundingSettings();
   const [search, setSearch] = useState("");
+  const [replacementId, setReplacementId] = useState<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const replacement = replacementId ? items.find(item => item.sourceItemId === replacementId) : undefined;
   const { data: products = [], isLoading } = useProducts(search, undefined, {
     limit: 5,
   });
 
   const handleAddProduct = (p: Product) => {
     const existingIndex = items.findIndex((item) => item.productId === p.id);
-    if (existingIndex >= 0) {
+    if (!replacement && existingIndex >= 0) {
       handleUpdateQuantity(existingIndex, items[existingIndex].quantity + 1);
-    } else {
+    } else if (replacement?.productId !== p.id) {
       const rounding = roundSellingPrice(Number(p.price), roundingSettings, p.category?.id);
+      const quantity = replacement?.quantity ?? 1;
       const newItem: CartEditorItem = {
         priceIntent: "AUTOMATIC",
         priceRounding: rounding,
         productId: p.id,
+        sourceItemId: replacement?.sourceItemId,
         productName: p.name,
-        quantity: 1,
+        quantity,
         unitPrice: rounding.roundedPrice,
         originalUnitPrice: Number(p.price),
         appliedUnitPrice: rounding.roundedPrice,
-        subtotal: rounding.roundedPrice,
+        subtotal: rounding.roundedPrice * quantity,
         unit: p.unit,
         imageUrl: p.imageUrl,
         categoryName: p.category?.name,
         discount: 0,
       };
-      onChange([...items, newItem]);
+      onChange(replacement
+        ? items.map(item => item.sourceItemId === replacement.sourceItemId ? newItem : item)
+        : [...items, newItem]);
     }
+    setReplacementId(null);
     setSearch("");
   };
 
@@ -116,6 +126,10 @@ export function TransactionCartEditor({
       <label className="block text-xs font-semibold text-surface-600 mb-1.5">
         Produk dalam Transaksi
       </label>
+      {replacement && <div className="flex items-center justify-between gap-2 text-sm">
+        <span>Mengganti {replacement.productName}</span>
+        <button type="button" className="text-brand-700" onClick={() => { setReplacementId(null); setSearch(""); }}>Batal ganti barang</button>
+      </div>}
       
       {!readOnly && (
         <div className="relative mb-3">
@@ -123,9 +137,10 @@ export function TransactionCartEditor({
             <Search className="h-4 w-4 text-surface-400" />
           </div>
           <input
+            ref={searchInput}
             type="text"
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-surface-200 bg-surface-50 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all"
-            placeholder="Cari SKU atau nama produk..."
+            placeholder={replacement ? "Cari barang pengganti..." : "Cari SKU atau nama produk..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -220,6 +235,20 @@ export function TransactionCartEditor({
                     </div>
                   )}
 
+                  {!readOnly && (
+                    allowProductReplacement && item.productId && item.sourceItemId && !item.rawMaterialProductId && !item.printingServiceId && (
+                      <button type="button"
+                        aria-label={`Ganti ${item.productName}`}
+                        title="Ganti barang"
+                        className="rounded-lg p-1.5 text-brand-700 hover:bg-brand-50"
+                        onClick={() => {
+                          setReplacementId(item.sourceItemId ?? null);
+                          setSearch("");
+                          searchInput.current?.focus();
+                        }}
+                      ><ArrowLeftRight size={16} /></button>
+                    )
+                  )}
                   {!readOnly && (
                     <button
                       onClick={() => handleRemoveItem(index)}

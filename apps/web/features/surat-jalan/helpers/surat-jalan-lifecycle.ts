@@ -43,7 +43,7 @@ export interface SuratJalanCreationPlan {
   shouldMarkTransactionManaged: boolean;
   invoiceReversalMovements: StockMovementPlan[];
   deliveryStockMovements: StockMovementPlan[];
-  items: Omit<SuratJalanItemRecord, "id">[];
+  items: Array<Omit<SuratJalanItemRecord, "id" | "transactionItemId"> & { transactionItemId: string }>;
 }
 
 export function planSuratJalanCreation(input: {
@@ -121,7 +121,7 @@ export function planSuratJalanCreation(input: {
         stockAfter,
       };
     })
-    .filter((item): item is Omit<SuratJalanItemRecord, "id"> =>
+    .filter((item): item is SuratJalanCreationPlan["items"][number] =>
       Boolean(item),
     );
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@pos/db";
 import { z } from "zod";
 import {
+  canAuthenticatedUserPerform,
   handleAuthError,
   requirePermission,
 } from "@/lib/rbac/guard";
@@ -24,6 +25,8 @@ import { lockTransactionForStockMutation } from "@/features/transactions-stock/s
 import { canRolePerformAction } from "@/features/rbac/helpers/rbac-core";
 import { getGlobalRolePermissions } from "@/features/rbac/helpers/rbac-server";
 import { getDocumentQuantityLimits } from "@/features/surat-jalan/helpers/surat-jalan-document";
+import { getReceiptShipmentVersion } from "@/features/surat-jalan/server/receipt-shipment-sync";
+import { getFinalReceiptDocumentName } from "@/features/transaction-history/helpers/receipt-item-name";
 import type { Role } from "@/lib/rbac/permissions";
 
 const log = getLogger("api:transactions:surat-jalan");
@@ -46,6 +49,7 @@ export async function GET(
 ) {
   try {
     const user = await requirePermission("surat_jalan", "read");
+    const canReadReceipt = await canAuthenticatedUserPerform(user, "transaction", "read");
     const storeId = user.storeId || "store-main";
     const { id: transactionId } = await params;
 
@@ -53,6 +57,7 @@ export async function GET(
       const transaction = await tx.transaction.findFirst({
         where: { id: transactionId, storeId },
         include: {
+          printingReceipt: { select: { id: true } },
           customer: { select: { type: true } },
           salesperson: { select: { name: true } },
           payments: {
@@ -98,6 +103,8 @@ export async function GET(
       return {
         transaction: {
           id: transaction.id,
+          receiptVersion: !canReadReceipt || transaction.printingSubcategory || transaction.printingReceipt
+            ? undefined : getReceiptShipmentVersion(transaction, transaction.suratJalan),
           invoiceNumber: transaction.invoiceNumber,
           draftNumber: transaction.draftNumber ?? null,
           status: transaction.status,
@@ -134,6 +141,7 @@ export async function GET(
             printingServiceId: item.printingServiceId,
             rawMaterialProductId: item.rawMaterialProductId,
             productName: item.productName,
+            documentName: getFinalReceiptDocumentName(item),
             size: item.size,
             material: item.material,
             serviceNote: item.serviceNote,
@@ -144,6 +152,12 @@ export async function GET(
             quantity: item.quantity,
             unit: item.product?.unit ?? item.printingService?.unit ?? item.rawMaterialUnit ?? null,
             unitPrice: Number(item.unitPrice),
+            ...(canReadReceipt ? {
+              receiptDocumentName: item.receiptDocumentName,
+              appliedUnitPrice: item.appliedUnitPrice == null ? null : Number(item.appliedUnitPrice),
+              originalUnitPrice: item.originalUnitPrice == null ? null : Number(item.originalUnitPrice),
+              discount: Number(item.discount ?? 0),
+            } : {}),
             subtotal: Number(item.subtotal),
             product: item.product
               ? {
@@ -464,6 +478,9 @@ function toPlannerTransactionItem(item: {
   productId: string | null;
   printingServiceId: string | null;
   productName: string;
+  documentName?: string | null;
+  receiptDocumentName?: string | null;
+  quotationUnit?: string | null;
   quantity: number;
   product: {
     stock: number;
@@ -476,7 +493,7 @@ function toPlannerTransactionItem(item: {
     id: item.id,
     productId: item.productId,
     printingServiceId: item.printingServiceId,
-    productName: item.productName,
+    productName: getFinalReceiptDocumentName(item) || item.productName,
     quantity: item.quantity,
     unit: item.product?.unit ?? null,
     currentStock: item.product ? resolveProductDisplayStock(item.product) : null,
@@ -499,9 +516,10 @@ function toPlannerSuratJalan(suratJalan: {
   markingNote: string | null;
   createdAt: Date;
   confirmedAt: Date | null;
+  rejectionReason?: string | null;
   items: Array<{
     id: string;
-    transactionItemId: string;
+    transactionItemId: string | null;
     productId: string;
     productName: string;
     quantity: number;
@@ -527,6 +545,7 @@ function toPlannerSuratJalan(suratJalan: {
     markingNote: suratJalan.markingNote,
     createdAt: suratJalan.createdAt.toISOString(),
     confirmedAt: suratJalan.confirmedAt?.toISOString() ?? null,
+    rejectionReason: suratJalan.rejectionReason,
     items: suratJalan.items.map((item) => ({
       id: item.id,
       transactionItemId: item.transactionItemId,

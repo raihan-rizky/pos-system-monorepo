@@ -3,6 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { TransactionCustomPriceSummary } from "@/features/pos-checkout/components/TransactionCustomPriceSummary";
 import { DraftReceiptModal } from "./DraftReceiptModal";
+import { getFinalReceiptDocumentName } from "@/features/transaction-history/helpers/receipt-item-name";
 import { InvoicePrintModal } from "./InvoicePrintModal";
 import { SuratJalanBundleButton } from "@/features/surat-jalan/components/SuratJalanBundleButton";
 import { Modal, Button } from "@pos/ui";
@@ -323,7 +324,7 @@ export function ReceiptModal({
                         <tr key={item.id ?? `item-${index}`}>
                           <td className={`border border-black ${cellPad} text-center`}>{index + 1}</td>
                           <td className={`border border-black ${cellPad}`}>
-                            {item.quotationUnit != null ? item.documentName ?? item.productName : item.productName}
+                            {getFinalReceiptDocumentName(item) || item.productName}
                             {Number(item.discount) > 0 && (
                               <div className="text-[0.9em]">{`Diskon item Rp${Number(item.discount).toLocaleString("id-ID")}`}</div>
                             )}
