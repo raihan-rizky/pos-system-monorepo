@@ -43,7 +43,7 @@ def run_worker(target, runtime, job="weekly"):
         "/usr/local/bin/node", f"--env-file={env_file}", "--import=tsx",
         str(web / "features/financial-analysis/run-weekly.ts"),
     ]
-    if job == "monthly":
+    if job != "weekly":
         command.append(job)
     summary = None
     with subprocess.Popen(
@@ -74,7 +74,7 @@ def main(args):
 
     target = args[0]
     job = args[1] if len(args) == 2 else "weekly"
-    if job not in ("weekly", "monthly"):
+    if job not in ("weekly", "monthly", "monthly-retry"):
         print(FAILED_COUNTS)
         return 2
     try:

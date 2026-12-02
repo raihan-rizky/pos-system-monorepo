@@ -50,6 +50,15 @@ class WeeklyUnitsTests(unittest.TestCase):
         self.assertEqual(service["Service"]["Type"], "oneshot")
         self.assertIn("weekly_financial_analysis.py prod monthly", service["Service"]["ExecStart"])
 
+    def test_pending_monthly_retries_are_checked_once_a_minute(self):
+        service = ConfigParser()
+        timer = ConfigParser()
+        self.assertTrue(service.read(DEPLOY / "pos-financial-analysis-monthly-retry.service"))
+        self.assertTrue(timer.read(DEPLOY / "pos-financial-analysis-monthly-retry.timer"))
+        self.assertEqual(timer["Timer"]["OnCalendar"], "*-*-* *:*:00")
+        self.assertEqual(timer["Timer"]["Unit"], "pos-financial-analysis-monthly-retry.service")
+        self.assertIn("weekly_financial_analysis.py prod monthly-retry", service["Service"]["ExecStart"])
+
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd calendar parser unavailable")
     def test_calendar_repeats_at_midnight_utc_monday(self):
         timer = ConfigParser()
@@ -182,6 +191,7 @@ class WeeklyCliTests(unittest.TestCase):
             jobs = (
                 ("analysis-service", "runWeeklyFinancialAnalysis", []),
                 ("monthly-service", "runMonthlyFinancialAnalysis", ["monthly"]),
+                ("monthly-service", "runMonthlySummaryRetries", ["monthly-retry"]),
             )
             for job, function, args in jobs:
                 for behavior, code, counts in scenarios:

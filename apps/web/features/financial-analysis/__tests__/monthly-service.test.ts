@@ -3,18 +3,22 @@ import { CURRENT_MONTHLY_AREAS, type CurrentMonthlyFindings } from "../monthly-c
 
 const mocks = vi.hoisted(() => ({
   evidence: vi.fn(), model: vi.fn(), previous: vi.fn(), previousWeekly: vi.fn(), claim: vi.fn(), save: vi.fn(), release: vi.fn(),
+  claimRetry: vi.fn(), finishRetry: vi.fn(),
 }));
 vi.mock("@pos/db", () => ({ db: {} }));
 vi.mock("../services/monthly-evidence", () => ({ loadMonthlyEvidence: mocks.evidence }));
 vi.mock("../services/generate", () => ({ generateMonthlyFindings: mocks.model }));
-vi.mock("../services/monthly-storage", () => ({ findMonthlyReview: mocks.previous, saveMonthlySnapshot: mocks.save }));
+vi.mock("../services/monthly-storage", () => ({
+  findMonthlyReview: mocks.previous, saveMonthlySnapshot: mocks.save,
+  claimMonthlySummaryRetry: mocks.claimRetry, finishMonthlySummaryRetry: mocks.finishRetry,
+}));
 vi.mock("../services/monthly-receipts", () => ({ captureMonthlyReceipts: async () => ({}) }));
 vi.mock("../services/storage", () => ({
   claimFinancialAnalysis: mocks.claim, saveFinancialAnalysis: mocks.save, releaseFinancialAnalysis: mocks.release,
   findLatestWeeklyReview: mocks.previousWeekly,
 }));
 
-import { generateMonthlyReview } from "../services/monthly-service";
+import { generateMonthlyReview, runMonthlySummaryRetries } from "../services/monthly-service";
 const now = new Date("2026-11-30T05:00:00.000Z");
 const findings = (): CurrentMonthlyFindings => ({
   conclusion: { status: "attention", text: "Cek catatan biaya dari {{grossProfit}}." },
@@ -58,11 +62,65 @@ describe("monthly analysis generation", () => {
     expect(result.status === "saved" && result.review).not.toHaveProperty("sources");
   });
 
-  it("keeps the previous result available when generation fails", async () => {
-    mocks.model.mockRejectedValueOnce(new Error("provider failed"));
-    await expect(generateMonthlyReview("shop", { now })).rejects.toThrow("provider failed");
+  it("saves the verified figures and schedules one retry five minutes after AI failure", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      mocks.model.mockRejectedValueOnce(new Error("provider failed"));
+      await expect(generateMonthlyReview("shop", { now })).resolves.toMatchObject({
+        status: "saved", review: { summaryStatus: "retrying", findings: null, metrics: evidence.metrics },
+      });
+      expect(mocks.save).toHaveBeenCalledWith(expect.anything(), "token", expect.objectContaining({
+        findings: null, sources: evidence.sources, summaryRetry: { dueAt: "2026-11-30T05:05:00.000Z", limitedAreas: [] },
+      }));
+      expect(mocks.model).toHaveBeenCalledTimes(1);
+      expect(mocks.release).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not save a fallback for invalid evidence or a cancelled request", async () => {
+    mocks.evidence.mockRejectedValueOnce(new Error("reconciliation failed"));
+    await expect(generateMonthlyReview("shop", { now })).rejects.toThrow("reconciliation failed");
+    const controller = new AbortController();
+    mocks.model.mockImplementationOnce(() => {
+      controller.abort();
+      throw new Error("cancelled");
+    });
+    await expect(generateMonthlyReview("shop", { now, signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("reports a persistence error even when AI generation already failed", async () => {
+    mocks.model.mockRejectedValueOnce(new Error("provider failed"));
+    mocks.save.mockRejectedValueOnce(new Error("save failed"));
+    await expect(generateMonthlyReview("shop", { now })).rejects.toThrow("save failed");
     expect(mocks.release).toHaveBeenCalled();
+  });
+
+  it.each([true, false])("finishes the same revision after one claimed retry (AI success: %s)", async success => {
+    const retry = {
+      id: "review", revisionId: "revision", storeId: "shop", generatedAt: now,
+      dateTo: evidence.dateTo, metrics: evidence.metrics, points: evidence.points, limitedAreas: [],
+    };
+    mocks.claimRetry.mockResolvedValueOnce(retry).mockResolvedValue(null);
+    mocks.finishRetry.mockResolvedValue(true);
+    if (!success) mocks.model.mockRejectedValueOnce(new Error("provider failed again"));
+    await expect(runMonthlySummaryRetries()).resolves.toEqual({ saved: 1, skipped: 0, failed: 0 });
+    expect(mocks.evidence).not.toHaveBeenCalled();
+    expect(mocks.model).toHaveBeenCalledExactlyOnceWith({
+      asOf: evidence.dateTo, metrics: evidence.metrics, trend: evidence.points, limitedAreas: [], comparison: null,
+    });
+    expect(mocks.finishRetry).toHaveBeenCalledExactlyOnceWith(retry, success
+      ? { findings: findings() }
+      : { findings: null, summaryStatus: "unavailable" });
+  });
+
+  it("skips a retry whose revision was superseded before the update", async () => {
+    mocks.claimRetry.mockResolvedValueOnce({ ...evidence }).mockResolvedValue(null);
+    mocks.finishRetry.mockResolvedValue(false);
+    await expect(runMonthlySummaryRetries()).resolves.toEqual({ saved: 0, skipped: 1, failed: 0 });
   });
 
   it.each([

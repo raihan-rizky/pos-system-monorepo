@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "monthly-financial-analysis-retry-history",
+    date: "2026-12-02",
+    revision: 1,
+    highlight: {
+      title: "Angka dan riwayat analisis bulanan",
+      summary: "Angka terverifikasi tampil saat AI dicoba ulang, dan hasil lama bisa dibuka.",
+    },
+    title: "Angka dan riwayat analisis bulanan tetap bisa dibuka",
+    summary: "Omzet dan angka terverifikasi lain tersimpan saat ringkasan AI belum tersedia. Telusuri hasil bulanan dari yang terbaru, satu hasil per halaman.",
+    kind: "fix",
+    impact: "major",
+    area: "Laporan Keuangan",
+    href: "/financial-report?analysis=monthly",
+    visual: "financial",
+    steps: [
+      { title: "Buka analisis", detail: "Pilih Bulan ini di Laporan Keuangan atau buka analisis bulanan di Pak Teladan." },
+      { title: "Periksa angka", detail: "Klik angka terverifikasi untuk melihat rincian sumbernya." },
+      { title: "Telusuri riwayat", detail: "Pilih Lebih lama atau Lebih baru di panel analisis." },
+    ],
+  },
+  {
     id: "finance-analysis-matched-periods",
     date: "2026-12-01",
     revision: 1,

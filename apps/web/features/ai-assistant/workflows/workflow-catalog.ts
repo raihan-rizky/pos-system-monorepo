@@ -1121,7 +1121,7 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
     faqNumber: 59,
     slug: "weekly-financial-review",
     title: "Bagaimana cara membuka Analisis Keuangan 7 Hari atau Bulan Ini?",
-    aliases: ["analisis keuangan bulan ini", "analisis ai keseluruhan", "sumber angka analisis", "ringkasan keuangan 7 minggu", "ringkasan keuangan mingguan", "analisis keuangan 7 hari", "tanggal pembanding omzet"],
+    aliases: ["analisis keuangan bulan ini", "analisis ai keseluruhan", "sumber angka analisis", "riwayat analisis bulanan", "ringkasan AI belum tersedia", "ringkasan keuangan 7 minggu", "ringkasan keuangan mingguan", "analisis keuangan 7 hari", "tanggal pembanding omzet"],
     route: "/financial-report?analysis=monthly",
     requiredPages: ["/financial-report"],
     actionLabel: "Buka Analisis Keuangan",
@@ -1139,7 +1139,8 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Pilih periode analisis", description: "Buka Laporan Keuangan dan pilih 7 hari atau Bulan ini. Hasil 7 hari dibuat setiap Senin pukul 07.00 WIB. Hasil bulanan dibuat pukul 00.25 WIB dari tanggal satu sampai hari yang baru selesai dan juga tersedia di Pak Teladan." },
       { title: "Baca kesimpulan dan saran", description: "Cek rentang pembanding dan baca temuan berdasarkan data tiap area. Perbandingan bulanan memakai jumlah hari penuh yang sama sejak tanggal satu di masing-masing bulan. Kartu Pelanggan merangkum pelanggan terdaftar dan pembelian ulang. Kartu Sales merangkum cakupan penetapan Sales dan kontribusi omzet Sales teratas. Saran diurutkan menurut prioritas. Klik judul kartu untuk melipat atau membukanya." },
       { title: "Periksa sumber angka", description: "Pada analisis 7 hari, pilih Analisis grafik untuk memeriksa kedua periode. Pada analisis bulanan, klik angka tebal untuk melihat cara hitung dan kelompok sumber. Klik nomor nota untuk membuka pratinjau struk, atau buka rincian untuk transfer dan catatan manual. Pilih Kembali ke sumber angka setelah memeriksa struk." },
-      { title: "Bandingkan perubahan jika tersedia", description: "Analisis tersimpan bisa langsung dibuka kembali. Jika Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan data tersimpan dan terkini. Pemegang izin dapat membuat versi baru lewat Analisis AI Keseluruhan bila diperlukan." },
+      { title: "Buka riwayat bulanan", description: "Hasil terbaru tampil dulu. Pilih Lebih lama atau Lebih baru untuk membuka satu hasil tersimpan per halaman. Klik angka pada hasil tersebut untuk membuka sumbernya. Jika Sumber berubah muncul, pilih Lihat perubahan untuk membandingkan data tersimpan dan terkini." },
+      { title: "Periksa status ringkasan AI", description: "Angka dan sumber tetap tersedia jika ringkasan AI sedang dicoba ulang atau belum tersedia. Pengguna berizin dapat memilih Analisis AI Keseluruhan untuk membuat analisis baru." },
     ],
   }),
 ];

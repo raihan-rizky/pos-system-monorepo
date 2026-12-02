@@ -40,9 +40,11 @@ const currentFindings = z.strictObject({
   conclusion: finding, areas: z.record(z.enum(CURRENT_MONTHLY_AREAS), currentAreaFinding), advice: z.array(advice).max(3),
 });
 const comparison = z.strictObject({ current: period, previous: period });
+const currentReviewFields = { ...reviewFields, version: z.literal(2), comparison: comparison.nullish(), closedThrough: z.iso.date().optional() };
 export const monthlyReviewSchema = z.union([
   z.strictObject({ ...reviewFields, version: z.literal(1).optional(), findings, partialProfit: z.boolean() }),
-  z.strictObject({ ...reviewFields, version: z.literal(2), findings: currentFindings, comparison: comparison.nullish(), closedThrough: z.iso.date().optional() }),
+  z.strictObject({ ...currentReviewFields, findings: currentFindings }),
+  z.strictObject({ ...currentReviewFields, findings: z.null(), summaryStatus: z.enum(["retrying", "unavailable"]) }),
 ]);
 
 const sourceRow = z.strictObject({
