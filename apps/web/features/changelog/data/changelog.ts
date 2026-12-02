@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "printing-receipt-dp-status",
+    date: "2026-12-02",
+    revision: 1,
+    highlight: {
+      title: "Status DP di nota Percetakan",
+      summary: "Kenali nota DP dari status header dan sisa di daftar.",
+    },
+    title: "Tandai nota Percetakan yang masih DP.",
+    summary: "Nota DP kini menampilkan status pembayaran pada header, termasuk di PDF dan hasil cetak. Daftar nota juga menunjukkan sisa yang belum dibayar.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Kasir & Percetakan",
+    href: "/pos",
+    visual: "printing",
+    steps: [
+      { title: "Pilih nota", detail: "Di Kasir > Percetakan, buka subtab lalu pilih nota berstatus DP." },
+      { title: "Periksa status", detail: "Lihat status pembayaran pada header nota dan sisa pembayaran pada daftar nota." },
+      { title: "Cetak nota", detail: "Pilih Cetak nota atau Unduh PDF; status DP tetap terlihat pada header dokumen." },
+    ],
+  },
+  {
     id: "monthly-financial-analysis-retry-history",
     date: "2026-12-02",
     revision: 1,

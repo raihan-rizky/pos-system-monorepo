@@ -22,7 +22,7 @@ export interface PrintingReceiptLayout {
   width: number; height: number; rowsPerPage: number; artwork: string;
   tableTop: number; rowHeight: number;
   columns: Record<"quantity" | "name" | "material" | "price" | "total" | "index", ReceiptField>;
-  fields: Record<"number" | "date" | "customerName" | "customerPhone" | "note" | "completionDate" | "completionTime" | "receiver" | "setter" | "signatory" | "paymentMethod" | "total" | "paid" | "remaining", ReceiptField>;
+  fields: Record<"number" | "date" | "customerName" | "customerPhone" | "note" | "completionDate" | "completionTime" | "receiver" | "setter" | "signatory" | "paymentMethod" | "paymentStatus" | "total" | "paid" | "remaining", ReceiptField>;
   numberMask?: ReceiptBox;
 }
 
@@ -34,7 +34,7 @@ const SPANDUK_LAYOUT: PrintingReceiptLayout = {
   fields: {
     number: box(43, 24.5, 48, 4.3, 9), date: box(168.5, 8.8, 37.4, 4.2),
     customerName: box(164.2, 15.6, 41.8, 4.1), customerPhone: box(165.1, 22.4, 40.9, 4),
-    paymentMethod: box(91, 26.4, 45.5, 3.1, 7, "center"),
+    paymentMethod: box(91, 26.4, 45.5, 3.1, 7, "center"), paymentStatus: box(72, 29.8, 84, 4.5, 7, "center"),
     note: box(23.7, 77.2, 65.1, 21.7, 8), completionTime: box(102.7, 91.8, 16.3, 2.8, 7),
     completionDate: box(102.7, 96.7, 16.3, 2.6, 6), receiver: box(125, 95.8, 26.5, 3.2, 8, "center"),
     setter: box(152.8, 90, 15.1, 7, 7, "center"), signatory: box(175, 95.8, 25, 3.2, 8, "center"),
@@ -49,7 +49,7 @@ const A5_LAYOUT: PrintingReceiptLayout = {
   fields: {
     number: box(22.6, 41, 62, 4, 10), date: box(114.1, 11.9, 28.7, 4.6, 10),
     customerName: box(98.7, 21.5, 44.2, 11, 11), customerPhone: box(103.2, 33.9, 39.7, 4.5, 10),
-    paymentMethod: box(99.55, 38.8, 47, 5.5, 8, "center"),
+    paymentMethod: box(99.55, 38.8, 47, 5.5, 8, "center"), paymentStatus: box(14, 45.5, 120, 5.5, 9, "center"),
     signatory: box(96.5, 189.3, 37.5, 6, 11, "center"),
     note: box(0, 0, 0, 0), completionDate: box(0, 0, 0, 0), completionTime: box(0, 0, 0, 0), receiver: box(0, 0, 0, 0), setter: box(0, 0, 0, 0),
     total: box(113.7, 164.1, 28.7, 8.1, 11, "right"), paid: box(0, 0, 0, 0), remaining: box(0, 0, 0, 0),
@@ -269,6 +269,9 @@ export function getPrintingReceiptPageFields(receipt: PrintingReceipt, page: Ret
   const coloredSegments = getPrintingReceiptPaymentMethodSegments(transaction ?? receipt.transaction);
   if (coloredSegments.length > 0) {
     add({ ...layout.fields.paymentMethod, key: "paymentMethod", label: "Metode pembayaran", value: coloredSegments.map(segment => segment.text).join(""), coloredSegments });
+  }
+  if ((transaction ?? receipt.transaction)?.status === "DP") {
+    add({ ...layout.fields.paymentStatus, color: "#986000", bold: true, key: "paymentStatus", label: "Status pembayaran", value: "Status pembayaran: DP · Belum lunas" });
   }
   if (receipt.subcategory === "SPANDUK") add({ ...box(21, 24.5, 22, 4.3, 9), color: "#373396", bold: true, key: "number-label", label: "", value: "No. Nota:" });
   for (const { line, number, y, height, nameLines, materialLines, continuation, materialContinuation } of page.lines) {
