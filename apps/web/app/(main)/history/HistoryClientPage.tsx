@@ -44,7 +44,7 @@ import {
   type TransactionHistoryQuickDateFilter,
 } from "@/features/transaction-history/helpers/date-range";
 import type { TransactionHistoryPaymentMethod } from "@/features/transaction-history/helpers/history-params";
-import { invalidateTransactionViews } from "@/features/transaction-history/helpers/invalidate";
+import { invalidateTransactionViews, updateTransactionInHistoryCaches } from "@/features/transaction-history/helpers/invalidate";
 import {
   useTransactionHistory,
   useTransaction,
@@ -65,12 +65,15 @@ import { displayTransactionNote } from "./helpers/transaction-note";
 import { formatHistoryPaymentAmount, getHistoryPaymentEntries } from "./helpers/payment-presentation";
 import { canSelectTransactionStatus } from "./helpers/transaction-status-option";
 import { TransactionTotal } from "./components/TransactionTotal";
+import { ReceiptCustomerNameField, type ReceiptCustomerNameMode } from "./components/ReceiptCustomerNameField";
 import { PaymentTermsBadge } from "@/features/customer-debt/components/PaymentTermsBadge";
+import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
+import { useCreateCustomer } from "@/hooks/useCustomers";
 import { useCategories } from "@/hooks/useProducts";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@pos/ui";
 import { useRole } from "@/components/providers/RoleProvider";
-import { shouldShowDeleteAction, shouldShowUpdateAction } from "@/features/rbac/helpers/rbac-ui";
+import { shouldShowAction, shouldShowDeleteAction, shouldShowUpdateAction } from "@/features/rbac/helpers/rbac-ui";
 import { canVoidTransaction, isUnconvertedQuotation } from "@/features/transactions-stock/helpers/transaction-lifecycle-policy";
 
 import { getLogger } from "@/lib/logger";
@@ -221,9 +224,15 @@ function EditModal({
   onClose: () => void;
 }) {
   const updateTx = useUpdateTransaction();
+  const createCustomer = useCreateCustomer();
   const queryClient = useQueryClient();
-  const { role } = useRole();
+  const { role, canPerform } = useRole();
   const initialNote = React.useRef(tx.note ?? null);
+  const [customerNameMode, setCustomerNameMode] = useState<ReceiptCustomerNameMode>(null);
+  const customerNameLocked = !tx.customerId && isActiveDebt(tx);
+  const close = () => {
+    if (!createCustomer.isPending) onClose();
+  };
 
   const [form, setForm] = useState<EditForm>({
     salesName: tx.salesName ?? "",
@@ -289,6 +298,7 @@ function EditModal({
   };
 
   const handleSave = async () => {
+    if (customerNameMode === "create" || createCustomer.isPending) return;
     setError("");
     setIsUpdatingItems(true);
     let itemsSaved = false;
@@ -310,8 +320,10 @@ function EditModal({
         id: tx.id,
         salesName: form.salesName,
         salespersonId: form.salespersonId,
-        customerName: form.customerName,
       };
+      if (!customerNameLocked && form.customerName !== (tx.customerName ?? "")) {
+        payload.customerName = form.customerName;
+      }
       if (form.note !== (displayTransactionNote(initialNote.current) ?? "")) {
         payload.note = form.note;
         payload.expectedNote = initialNote.current;
@@ -323,7 +335,15 @@ function EditModal({
       if (form.status !== tx.status) {
         payload.status = form.status;
       }
-      await updateTx.mutateAsync(payload);
+      const updated = await updateTx.mutateAsync(payload);
+      if (payload.customerName !== undefined) {
+        const receiptChanges = { customerName: updated.customerName };
+        updateTransactionInHistoryCaches(queryClient, { id: tx.id, ...receiptChanges });
+        queryClient.setQueryData<Transaction>(["transaction", tx.id], (previous) =>
+          previous ? { ...previous, ...receiptChanges } : previous,
+        );
+        queryClient.invalidateQueries({ queryKey: ["transaction", tx.id] });
+      }
       onClose();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Gagal menyimpan perubahan";
@@ -343,10 +363,10 @@ function EditModal({
     // Backdrop
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && close()}
     >
       {/* Blur overlay */}
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={close} />
 
       {/* Panel */}
       <div className="relative flex flex-col w-full max-w-md max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
@@ -357,7 +377,8 @@ function EditModal({
             <p className="text-xs text-surface-500 mt-0.5">{tx.invoiceNumber}</p>
           </div>
           <button
-            onClick={onClose}
+            onClick={close}
+            disabled={createCustomer.isPending}
             className="p-2 rounded-xl hover:bg-surface-100 transition-colors text-surface-400 hover:text-surface-700"
           >
             <X className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -390,20 +411,16 @@ function EditModal({
             </select>
           </div>
 
-          {/* Customer Name */}
-          <div>
-            <label className="block text-xs font-semibold text-surface-600 mb-1.5">
-              Nama Pelanggan
-            </label>
-            <input
-              type="text"
-              value={form.customerName}
-              onChange={(e) => handleChange("customerName", e.target.value)}
-              placeholder="Nama pelanggan"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-200 bg-surface-50 text-sm
-                focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all"
-            />
-          </div>
+          <ReceiptCustomerNameField
+            value={form.customerName}
+            onChange={(name) => handleChange("customerName", name)}
+            mode={customerNameMode}
+            onModeChange={setCustomerNameMode}
+            canSearch={shouldShowAction("customer", "read", canPerform)}
+            onCreate={shouldShowAction("customer", "create", canPerform) ? createCustomer.mutateAsync : undefined}
+            readOnly={customerNameLocked}
+            disabled={updateTx.isPending || isUpdatingItems || createCustomer.isPending}
+          />
 
           {/* Payment Method */}
           <div>
@@ -497,7 +514,8 @@ function EditModal({
         {/* Footer */}
         <div className="shrink-0 px-6 py-4 border-t border-surface-100 bg-white flex items-center gap-3">
           <button
-            onClick={onClose}
+            onClick={close}
+            disabled={createCustomer.isPending}
             className="flex-1 py-2.5 rounded-xl border border-surface-200 text-sm font-semibold text-surface-600
               hover:bg-surface-50 transition-colors"
           >
@@ -505,11 +523,11 @@ function EditModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={updateTx.isPending || isUpdatingItems || itemsSavedWithoutDetails}
+            disabled={updateTx.isPending || isUpdatingItems || itemsSavedWithoutDetails || customerNameMode === "create" || createCustomer.isPending}
             className="flex-1 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold
               hover:bg-brand-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {updateTx.isPending || isUpdatingItems ? "Menyimpan..." : "Simpan"}
+            {updateTx.isPending || isUpdatingItems ? "Menyimpan..." : "Simpan Perubahan"}
           </button>
         </div>
       </div>

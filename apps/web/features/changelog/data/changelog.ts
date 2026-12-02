@@ -3,6 +3,30 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "history-receipt-customer-name-selection",
+    date: "2026-12-02",
+    revision: 1,
+    highlight: {
+      title: "Pilih nama pelanggan di nota",
+      summary: "Cari pelanggan terdaftar atau tambah pelanggan dari Riwayat.",
+    },
+    title: "Pilih nama pelanggan saat mengubah nota",
+    summary: "Cari pelanggan terdaftar atau tambahkan profil baru langsung dari Riwayat. Nama pilihan digunakan pada nota setelah perubahan disimpan.",
+    kind: "improvement",
+    area: "Riwayat Transaksi",
+    href: "/history",
+    visual: "history-table",
+    screenshot: {
+      src: "/images/changelog/riwayat-nama-pelanggan-2026-12-02.png",
+      alt: "Kolom Nama pelanggan di nota dengan hasil pencarian pelanggan contoh.",
+    },
+    steps: [
+      { title: "Buka transaksi", detail: "Di Riwayat, klik Ubah pada transaksi reguler." },
+      { title: "Pilih nama pelanggan", detail: "Cari pelanggan terdaftar atau pilih Tambah pelanggan baru jika punya izin." },
+      { title: "Simpan nama di nota", detail: "Klik Simpan Perubahan, lalu buka Lihat Struk untuk memeriksa nama." },
+    ],
+  },
+  {
     id: "printing-receipt-dp-status",
     date: "2026-12-02",
     revision: 1,
