@@ -84,3 +84,8 @@ export function buildPrintingReceiptPresentation(receipt: PrintingReceipt, trans
   }
   return { pages, appendixPages, appendixTitle, appendixTitleFontSize, appendixTitleLines, appendixSubtitleY };
 }
+
+export function getPrintingReceiptListPaymentStatus(transaction?: Pick<PrintingReceiptPayment, "status" | "total" | "amountPaid"> | null) {
+  if (transaction?.status !== "DP") return null;
+  return { label: "DP" as const, balance: Math.max(0, Number(transaction.total) - Number(transaction.amountPaid)) };
+}

@@ -14,6 +14,7 @@ import { invalidateTransactionViews } from "@/features/transaction-history/helpe
 import { formatRupiah } from "@/lib/utils";
 import { applyPrintingReceiptCheckoutNames, buildPrintingReceiptCartItems } from "../checkout";
 import { getPrintingReceiptLayout, getPrintingReceiptTotals } from "../layout";
+import { getPrintingReceiptListPaymentStatus } from "../presentation";
 import { getPrintingReceiptScopeKey, getPrintingReceiptWritePermissions } from "../permissions";
 import { usePrintingReceiptAutosave } from "../hooks/usePrintingReceiptAutosave";
 import { getPrintingReceiptPreviewRecord, readPrintingReceiptResponse } from "../receipt-api";
@@ -309,13 +310,13 @@ function PrintingReceiptSession({ canCheckout = true, onRequireShift, isCurrentS
           {list.isLoading && <p role="status" className="py-5 text-center text-sm text-surface-500">Memuat nota...</p>}
           {list.isError && <div role="alert" className="text-sm text-danger-700">Daftar nota belum dapat dimuat. <button className="underline" onClick={() => void list.refetch()}>Coba lagi</button></div>}
           {!list.isLoading && !list.isError && !list.data?.data.length && <p className="py-5 text-center text-sm text-surface-500">{search ? "Nota tidak ditemukan." : `Belum ada nota ${subcategory}. Buat nota kosong untuk mulai.`}</p>}
-          {list.data?.data.map(record => <button type="button" disabled={busy} key={record.id} onClick={() => void selectRecord(record.id)} aria-pressed={receipt?.id === record.id}
+          {list.data?.data.map(record => { const dpStatus = getPrintingReceiptListPaymentStatus(record.transaction); return <button type="button" disabled={busy} key={record.id} onClick={() => void selectRecord(record.id)} aria-pressed={receipt?.id === record.id}
             className={`w-full rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${receipt?.id === record.id ? "border-brand-300 bg-brand-50" : "border-surface-200 bg-white hover:bg-surface-50"}`}>
             <span className="block break-words text-sm font-bold text-surface-900">{record.document.title || record.number}</span>
             {record.document.title && record.document.title !== record.number && <span className="mt-1 block break-all text-xs text-surface-500">{record.number}</span>}
             <span className="mt-1 block truncate text-xs text-surface-600">{record.document.customerName || "Pelanggan belum diisi"}</span>
-            <span className="mt-2 flex justify-between gap-2 text-[11px] text-surface-500"><span className={record.transactionId ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{record.transactionId ? "Diproses" : "Draft"}</span><time dateTime={record.updatedAt}>{new Date(record.updatedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time></span>
-          </button>)}
+            <span className="mt-2 flex justify-between gap-2 text-[11px] text-surface-500">{dpStatus ? <span className="inline-flex min-w-0 items-center gap-2 text-amber-700"><span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 font-semibold">{dpStatus.label}</span><span className="truncate font-semibold">Sisa {formatRupiah(dpStatus.balance)}</span></span> : <span className={record.transactionId ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{record.transactionId ? "Diproses" : "Draft"}</span>}<time className="shrink-0" dateTime={record.updatedAt}>{new Date(record.updatedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time></span>
+          </button>; })}
         </div>
         {list.data && list.data.pagination.totalPages > 1 && <div className="mt-4 flex items-center justify-between gap-2 text-xs text-surface-600">
           <Button variant="ghost" size="sm" aria-label="Halaman nota sebelumnya" disabled={page <= 1 || list.isFetching} onClick={() => setPage(value => value - 1)}><ChevronLeft size={16} /></Button>
