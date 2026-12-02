@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getPaymentPresentation } from "../payment-presentation";
+import {
+  getCustomerTransactionStatusLabel,
+  getPaymentPresentation,
+} from "../payment-presentation";
 
 describe("getPaymentPresentation", () => {
   it("shows unpaid and settled Tempo invoices with the correct remaining balance", () => {
@@ -60,5 +63,36 @@ describe("getPaymentPresentation", () => {
         amountPaid: 0,
       }),
     ).toEqual({ badge: "TEMPO/TAGIHAN", remaining: 0, settled: false });
+  });
+});
+
+describe("getCustomerTransactionStatusLabel", () => {
+  it("shows whether a Tempo transaction still has a balance to pay", () => {
+    expect(
+      getCustomerTransactionStatusLabel({
+        status: "COMPLETED",
+        paymentMethod: "TEMPO",
+        total: 100_000,
+        amountPaid: 30_000,
+      }),
+    ).toBe("BELUM LUNAS");
+
+    expect(
+      getCustomerTransactionStatusLabel({
+        status: "COMPLETED",
+        paymentMethod: "TEMPO",
+        total: 100_000,
+        amountPaid: 100_000,
+      }),
+    ).toBe("LUNAS");
+
+    expect(
+      getCustomerTransactionStatusLabel({
+        status: "COMPLETED",
+        paymentMethod: "CASH",
+        total: 100_000,
+        amountPaid: 100_000,
+      }),
+    ).toBe("COMPLETED");
   });
 });
