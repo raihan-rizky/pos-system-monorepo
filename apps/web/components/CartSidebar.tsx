@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@pos/ui";
 import { CreditCard, DollarSign, FileText, PackageMinus, Pencil, ShoppingCart, X } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
@@ -56,6 +56,9 @@ export function CartSidebar({
   specialPricingEnabled = true,
 }: CartSidebarProps) {
   const isQuotationMode = checkoutMode === "quotation";
+  const itemListRef = useRef<HTMLDivElement>(null);
+  const lastLineId = items.at(-1)?.cartLineId;
+  const previousList = useRef({ length: items.length, lastLineId });
   const [invalidQuantityLines, setInvalidQuantityLines] = useState<Set<string>>(
     new Set(),
   );
@@ -73,6 +76,21 @@ export function CartSidebar({
   const hasInvalidQuantity = items.some((item) =>
     invalidQuantityLines.has(item.cartLineId),
   );
+
+  useEffect(() => {
+    const previous = previousList.current;
+    previousList.current = { length: items.length, lastLineId };
+
+    const list = itemListRef.current;
+    if (
+      list &&
+      previous.lastLineId &&
+      items.length > previous.length &&
+      items[previous.length - 1]?.cartLineId === previous.lastLineId
+    ) {
+      list.scrollTop = list.scrollHeight;
+    }
+  }, [items, lastLineId]);
 
   useEffect(() => {
     const activeLineIds = new Set(items.map((item) => item.cartLineId));
@@ -106,9 +124,9 @@ export function CartSidebar({
   };
 
   return (
-    <div className="flex flex-col h-full bg-white border-l border-surface-200">
+    <div className="flex h-full min-h-0 flex-col border-l border-surface-200 bg-white">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-surface-100">
+      <div className="flex shrink-0 items-center justify-between border-b border-surface-100 px-4 py-3">
         <div className="flex items-center gap-2">
           {onClose && (
             <button
@@ -140,7 +158,7 @@ export function CartSidebar({
       </div>
 
       {/* Items */}
-      <div className="flex-1 overflow-y-auto px-4 py-2">
+      <div ref={itemListRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-surface-400">
             <ShoppingCart className="h-10 w-10 opacity-40" strokeWidth={1.5} aria-hidden="true" />
@@ -352,7 +370,7 @@ export function CartSidebar({
 
       {/* Footer - Totals */}
       {items.length > 0 && (
-        <div className="border-t border-surface-100 px-4 py-4 space-y-3">
+        <div className="shrink-0 space-y-3 border-t border-surface-100 px-4 py-4">
           <div className="flex justify-between items-center">
             <span className="text-sm text-surface-500">Subtotal</span>
             <span className="text-lg font-extrabold text-surface-900">
