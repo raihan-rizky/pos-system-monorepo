@@ -15,7 +15,7 @@ const { build } = require(
 const postcss = require("postcss");
 const tailwind = require("tailwindcss");
 
-export async function bundleReactHarness(entry, styleSources) {
+export async function bundleReactHarness(entry, styleSources, plugins = []) {
   const bundle = await build({
     stdin: {
       contents: entry,
@@ -27,6 +27,7 @@ export async function bundleReactHarness(entry, styleSources) {
     write: false,
     outdir: "browser-memory",
     platform: "browser",
+    plugins,
     format: "iife",
     jsx: "automatic",
     external: ["/fonts/*"],

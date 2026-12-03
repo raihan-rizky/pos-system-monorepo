@@ -134,11 +134,16 @@ try {
     await page.getByRole("heading", { name: "Ubah Transaksi", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Void", exact: true }).last().isEnabled(), role === "OWNER", `${role}: hanya Owner/Admin boleh mengubah status dari formulir edit`);
     assert.equal(await page.evaluate(() => window.selectedTransaction), null, "editing must not also open the receipt");
-    const receiptName = page.getByLabel("Nama pelanggan di nota", { exact: true });
-    assert.equal(await receiptName.inputValue({ timeout: 3000 }), "Pelanggan Contoh");
-    const pickCustomer = page.getByRole("button", { name: "Pilih pelanggan terdaftar" });
+    const receiptPicker = page.getByRole("button", { name: "Nama pelanggan di nota", exact: true });
+    await receiptPicker.getByText("Pelanggan Contoh", { exact: true }).waitFor({ timeout: 3000 });
+    await receiptPicker.press("Enter");
+    await page.getByRole("button", { name: /^Pelanggan Umum/ }).waitFor();
+    await page.getByRole("heading", { name: "Ubah Transaksi", exact: true }).click();
+    assert.equal(await receiptPicker.getAttribute("aria-expanded"), "false");
+    await receiptPicker.press("Enter");
+    const searchCustomer = page.getByLabel("Cari pelanggan terdaftar", { exact: true });
     const addCustomer = page.getByRole("button", { name: "Tambah pelanggan baru" });
-    assert.equal(await pickCustomer.count(), role === "SALES" ? 0 : 1);
+    assert.equal(await searchCustomer.count(), role === "SALES" ? 0 : 1);
     assert.equal(await addCustomer.count(), role === "OWNER" ? 1 : 0);
 
     if (role === "OWNER" && width < 768) {
@@ -151,33 +156,35 @@ try {
       await page.getByRole("button", { name: "Simpan pelanggan baru" }).click();
       await page.getByText("Nomor HP sudah terdaftar", { exact: true }).waitFor();
       assert.equal(await newName.inputValue(), " Toko Baru ");
-      assert.equal(await receiptName.inputValue(), "Pelanggan Contoh");
+      await receiptPicker.getByText("Pelanggan Contoh", { exact: true }).waitFor();
       await newPhone.fill(" 081200001235 ");
       await page.getByRole("button", { name: "Simpan pelanggan baru" }).click();
       await newName.waitFor({ state: "hidden" });
-      assert.equal(await receiptName.inputValue(), "Toko Baru");
+      await receiptPicker.getByText("Toko Baru", { exact: true }).waitFor();
       assert.deepEqual(customerCreations.map(customer => customer.name), ["Toko Baru", "Toko Baru"]);
       assert.deepEqual(customerCreations.map(customer => customer.phone), ["081200001234", "081200001235"]);
       assert.deepEqual(await page.evaluate(() => window.receiptUpdates), []);
     } else if (role !== "SALES") {
-      await pickCustomer.focus();
-      await pickCustomer.press("Enter");
-      await page.getByLabel("Cari pelanggan terdaftar").fill("sinar");
+      await searchCustomer.fill("sinar");
       await page.waitForFunction(() => performance.getEntriesByType("resource").some(entry => entry.name.includes("search=sinar")));
       const customer = page.getByRole("button", { name: /Toko Sinar/ });
       if (role === "OWNER" && process.env.CAPTURE_RECEIPT_CUSTOMER_CHANGELOG === "1") {
         await customer.waitFor();
-        await receiptName.locator("xpath=..").screenshot({
-          path: path.join(web, "public/images/changelog/riwayat-nama-pelanggan-2026-12-02.png"),
+        await receiptPicker.locator("xpath=..").screenshot({
+          path: path.join(web, "public/images/changelog/pilihan-pelanggan-editor-nota-2026-12-03.png"),
         });
       }
       await customer.focus();
       await customer.press("Enter");
-      assert.equal(await receiptName.inputValue(), "Toko Sinar");
+      await receiptPicker.getByText("Toko Sinar", { exact: true }).waitFor();
+      assert.equal(await receiptPicker.getAttribute("aria-expanded"), "false");
       assert.ok(customerSearches.includes("sinar"));
       assert.deepEqual(customerCreations, []);
     } else {
-      await receiptName.fill("Nama ketikan");
+      await page.getByRole("button", { name: "Ketik nama di nota" }).click();
+      await page.getByLabel("Ketik nama di nota", { exact: true }).fill("Nama ketikan");
+      await page.getByRole("button", { name: "Gunakan nama ini" }).click();
+      await receiptPicker.getByText("Nama ketikan", { exact: true }).waitFor();
       assert.deepEqual(customerSearches, []);
     }
 
@@ -186,7 +193,7 @@ try {
       await page.evaluate(() => { window.failNextReceiptSave = true; });
       await saveReceipt.click();
       await page.getByText("Gagal menyimpan transaksi", { exact: true }).waitFor();
-      assert.equal(await receiptName.inputValue(), "Toko Baru");
+      await receiptPicker.getByText("Toko Baru", { exact: true }).waitFor();
     }
     await saveReceipt.click();
     await page.getByRole("heading", { name: "Ubah Transaksi" }).waitFor({ state: "hidden" });
@@ -203,8 +210,8 @@ try {
 
     if (role === "OWNER" && width >= 768) {
       await page.locator("tbody tr").filter({ hasText: "INV-LAMA" }).getByRole("button", { name: "Ubah", exact: true }).click();
-      assert.equal(await receiptName.isEditable(), false);
-      assert.equal(await pickCustomer.count(), 0);
+      assert.equal(await receiptPicker.isEnabled(), false);
+      assert.equal(await searchCustomer.count(), 0);
       assert.equal(await addCustomer.count(), 0);
       await page.getByRole("button", { name: "Simpan Perubahan", exact: true }).click();
       await page.getByRole("heading", { name: "Ubah Transaksi" }).waitFor({ state: "hidden" });

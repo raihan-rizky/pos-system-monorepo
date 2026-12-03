@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Printer, RotateCcw } from "lucide-react";
 import { Button, Modal } from "@pos/ui";
 
@@ -26,14 +26,30 @@ type Orientation = "portrait" | "landscape";
 interface InvoicePrintModalProps {
   open: boolean;
   onClose: () => void;
+  document?: "invoice" | "main-receipt" | "surat-jalan";
+  beforePrint?: () => Promise<boolean>;
 }
 
-export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
+export function InvoicePrintModal({ open, onClose, document: printDocument = "invoice", beforePrint }: InvoicePrintModalProps) {
   const [selectedPreset, setSelectedPreset] = useState(0); // default Half A4
   const [orientation, setOrientation] = useState<Orientation>("landscape"); // Half A4 defaults to landscape
   const [isCustom, setIsCustom] = useState(false);
   const [customW, setCustomW] = useState(210);
   const [customH, setCustomH] = useState(297);
+  const [printing, setPrinting] = useState(false);
+  const printInProgress = useRef(false);
+  const isSuratJalan = printDocument === "surat-jalan";
+
+  useEffect(() => {
+    if (!open || printDocument === "invoice") return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      if (!printInProgress.current) onClose();
+    };
+    document.addEventListener("keydown", handleEscape, true);
+    return () => document.removeEventListener("keydown", handleEscape, true);
+  }, [open, onClose, printDocument]);
 
   /* Resolved page dimensions (respecting orientation) */
   const pageDims = useMemo(() => {
@@ -87,40 +103,47 @@ export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
   }, []);
 
   /* Print with dynamic @page size */
-  const handlePrint = useCallback(() => {
-    const styleId = "invoice-print-page-size";
-    // Remove any previous injection
-    document.getElementById(styleId)?.remove();
-
+  const handlePrint = useCallback(async () => {
+    if (printInProgress.current) return;
+    printInProgress.current = true;
+    setPrinting(true);
     const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `@media print { @page { size: ${pageDims.w}mm ${pageDims.h}mm; margin: 0; } }`;
-    document.head.appendChild(style);
-
-    // Also update the #print-receipt dimensions to match
-    const receipt = document.getElementById("print-receipt");
-    if (receipt) {
-      receipt.style.setProperty("--page-w", `${pageDims.w}mm`);
-      receipt.style.setProperty("--page-h", `${pageDims.h}mm`);
+    const receiptId = isSuratJalan ? "surat-jalan-print" : printDocument === "main-receipt" ? "print-main-receipt" : "print-receipt";
+    let receipt: HTMLElement | null = null;
+    try {
+      if (beforePrint && !await beforePrint()) return;
+      receipt = document.getElementById(receiptId);
+      if (!receipt) return;
+      style.id = "invoice-print-page-size";
+      const pageName = isSuratJalan ? " surat-jalan" : "";
+      const margin = isSuratJalan ? "" : " margin: 0;";
+      style.textContent = `@media print { @page${pageName} { size: ${pageDims.w}mm ${pageDims.h}mm;${margin} } }`;
+      document.head.appendChild(style);
+      if (!isSuratJalan) {
+        receipt.style.setProperty("--page-w", `${pageDims.w}mm`);
+        receipt.style.setProperty("--page-h", `${pageDims.h}mm`);
+      }
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (receipt.isConnected) window.print();
+    } finally {
+      style.remove();
+      if (!isSuratJalan) {
+        receipt?.style.removeProperty("--page-w");
+        receipt?.style.removeProperty("--page-h");
+      }
+      printInProgress.current = false;
+      setPrinting(false);
+      if (printDocument !== "invoice") onClose();
     }
+  }, [beforePrint, isSuratJalan, onClose, pageDims, printDocument]);
 
-    // Small delay to let the browser apply the styles
-    requestAnimationFrame(() => {
-      window.print();
-      // Clean up after print dialog closes
-      setTimeout(() => {
-        document.getElementById(styleId)?.remove();
-        if (receipt) {
-          receipt.style.removeProperty("--page-w");
-          receipt.style.removeProperty("--page-h");
-        }
-      }, 500);
-    });
-  }, [pageDims]);
+  const close = () => {
+    if (!printInProgress.current) onClose();
+  };
 
   return (
-    <Modal open={open} onClose={onClose} title="Pengaturan Cetak Invoice" size="3xl">
-      <div className="space-y-5 print:hidden">
+    <Modal open={open} onClose={close} title={isSuratJalan ? "Pengaturan Cetak Surat Jalan" : "Pengaturan Cetak Invoice"} size="3xl">
+      <fieldset className="space-y-5 print:hidden" disabled={printing}>
         {/* ── Size + Orientation row ───────────────────────────────── */}
         <div className="grid gap-4 md:grid-cols-2">
           {/* Paper size */}
@@ -133,6 +156,7 @@ export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
                 <button
                   key={preset.label}
                   type="button"
+                  aria-pressed={!isCustom && selectedPreset === i}
                   onClick={() => handlePresetChange(i)}
                   className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition-all ${
                     !isCustom && selectedPreset === i
@@ -239,7 +263,7 @@ export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
         {/* ── Preview ──────────────────────────────────────────────── */}
         <div>
           <label className="mb-2 block text-sm font-semibold text-surface-700">
-            Preview
+            Pratinjau ukuran kertas
           </label>
           <div className="flex items-center justify-center rounded-xl border border-surface-200 bg-surface-50/50 p-6 min-h-[200px]">
             <div
@@ -302,7 +326,8 @@ export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
           <Button
             variant="secondary"
             size="lg"
-            onClick={onClose}
+            onClick={close}
+            autoFocus={printDocument !== "invoice"}
             className="flex-1"
           >
             Batal
@@ -317,7 +342,7 @@ export function InvoicePrintModal({ open, onClose }: InvoicePrintModalProps) {
             Cetak
           </Button>
         </div>
-      </div>
+      </fieldset>
     </Modal>
   );
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { TransactionCartEditor, type CartEditorItem } from "@/app/(main)/history/components/TransactionCartEditor";
+import { ReceiptCustomerNameField, type ReceiptCustomerNameMode } from "@/app/(main)/history/components/ReceiptCustomerNameField";
 import { displayTransactionNote } from "@/app/(main)/history/helpers/transaction-note";
+import { useRole } from "@/components/providers/RoleProvider";
 import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
-import { formatRupiah } from "@/lib/utils";
+import { RegularReceiptPreview } from "@/components/RegularReceiptPreview";
+import { useCreateCustomer, type CreateCustomerInput } from "@/hooks/useCustomers";
+import { useTransaction } from "@/hooks/useTransactions";
 import type { SuratJalanReceiptTransaction } from "../types/surat-jalan";
-import type { SuratJalanStoreIdentity } from "./SuratJalanDocument";
 
 type DraftItem = CartEditorItem & { documentName?: string | null };
 type ShipmentPreview = { id: string; number: string; status: string; cancelled: boolean };
@@ -22,17 +25,21 @@ interface MainReceiptDraft {
 }
 
 export function SuratJalanMainReceipt({
-  transaction, store, canEdit, disabled, onDirtyChange, onBusyChange, onStaleChange, onRefresh,
+  transaction, canEdit, disabled, onDirtyChange, onBusyChange, onStaleChange, onRefresh, onPrint,
 }: {
   transaction: SuratJalanReceiptTransaction;
-  store: SuratJalanStoreIdentity;
   canEdit: boolean;
   disabled: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onStaleChange: (stale: boolean) => void;
   onRefresh: () => Promise<void>;
+  onPrint: () => void;
 }) {
+  const preview = useTransaction(transaction.id);
+  const { canPerform } = useRole();
+  const createCustomer = useCreateCustomer();
+  const [customerNameMode, setCustomerNameMode] = useState<ReceiptCustomerNameMode>(null);
   const [draft, setDraft] = useState<MainReceiptDraft | null>(null);
   const [affected, setAffected] = useState<ShipmentPreview[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -42,6 +49,20 @@ export function SuratJalanMainReceipt({
   const note = displayTransactionNote(transaction.note);
   const editable = canEdit && Boolean(transaction.receiptVersion) && ["COMPLETED", "DP", "DRAFT", "PENDING_APPROVAL"].includes(transaction.status);
   const customerNameLocked = !transaction.customerId && isActiveDebt(transaction);
+
+  async function createReceiptCustomer(input: CreateCustomerInput) {
+    if (busy.current || disabled || customerNameLocked || !canPerform("customer", "create")) {
+      throw new Error("Pelanggan baru belum dapat disimpan.");
+    }
+    busy.current = true;
+    onBusyChange(true);
+    try {
+      return await createCustomer.mutateAsync(input);
+    } finally {
+      busy.current = false;
+      onBusyChange(false);
+    }
+  }
 
   function startEditing() {
     if (!transaction.receiptVersion) return;
@@ -121,6 +142,7 @@ export function SuratJalanMainReceipt({
       setNeedsRefresh(true);
       onStaleChange(true);
       await onRefresh();
+      await preview.refetch({ throwOnError: true });
       setNeedsRefresh(false);
       onStaleChange(false);
     } catch (error) {
@@ -139,6 +161,7 @@ export function SuratJalanMainReceipt({
     setSaving(true);
     try {
       await onRefresh();
+      await preview.refetch({ throwOnError: true });
       setNeedsRefresh(false);
       onStaleChange(false);
       setMessage("");
@@ -159,20 +182,34 @@ export function SuratJalanMainReceipt({
   }
 
   return <section aria-label="Struk Utama" className="mx-4 my-4 rounded-lg bg-white p-4 sm:mx-auto sm:w-[calc(100%-3rem)] sm:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="surat-jalan-print-hide flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 className="text-lg font-semibold">Struk Utama</h3>
-        <p className="text-sm text-surface-600">{transaction.invoiceNumber ?? transaction.draftNumber ?? "Draf"} · {store.name}</p>
       </div>
-      {editable && !draft && <button type="button" className="sj-primary-button" disabled={disabled} onClick={startEditing}><Pencil size={15} />Edit Struk Utama</button>}
+      {!draft && <div className="flex flex-wrap gap-2">
+        {editable && <button type="button" className="sj-secondary-button" disabled={disabled || preview.isFetching} onClick={() => {
+          setCustomerNameMode(null);
+          startEditing();
+        }}><Pencil size={15} />Edit Struk Utama</button>}
+        {preview.data && !preview.isError && !["VOIDED", "REFUNDED"].includes(preview.data.status) &&
+          <button type="button" className="sj-primary-button" disabled={disabled || preview.isFetching} onClick={onPrint}><Printer size={15} />Cetak Invoice</button>}
+      </div>}
     </div>
     {draft ? <div className="mt-4 space-y-4">
       <fieldset disabled={saving || disabled} className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-medium">Nama pelanggan
-            <input className={fieldClass} value={draft.customerName} readOnly={customerNameLocked} maxLength={200} onChange={event => updateDraft({ customerName: event.target.value })} />
-            {customerNameLocked && <span className="text-xs text-surface-600">Nama terkunci karena piutang nota ini masih terhubung melalui nama.</span>}
-          </label>
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <ReceiptCustomerNameField
+            value={draft.customerName}
+            onChange={customerName => {
+              if (customerName !== draft.customerName) updateDraft({ customerName });
+            }}
+            mode={customerNameMode}
+            onModeChange={setCustomerNameMode}
+            canSearch={canPerform("customer", "read")}
+            onCreate={canPerform("customer", "create") ? createReceiptCustomer : undefined}
+            readOnly={customerNameLocked}
+            disabled={saving || disabled || createCustomer.isPending}
+          />
           <label className="grid gap-1 text-sm font-medium">Nama sales
             <input className={fieldClass} value={draft.salesName} maxLength={200} onChange={event => updateDraft({ salesName: event.target.value })} />
           </label>
@@ -201,37 +238,23 @@ export function SuratJalanMainReceipt({
       </div>}
       {message && <p role="alert" className="sj-error">{message}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className="sj-secondary-button" disabled={saving || disabled} onClick={() => {
+        <button type="button" className="sj-secondary-button" disabled={saving || disabled || createCustomer.isPending} onClick={() => {
           setDraft(null);
           setAffected(null);
           setMessage("");
           onDirtyChange(false);
         }}>Batal edit</button>
-        <button type="button" className="sj-primary-button" disabled={saving || disabled} onClick={() => void submit()}>
+        <button type="button" className="sj-primary-button" disabled={saving || disabled || customerNameMode === "create" || createCustomer.isPending} onClick={() => void submit()}>
           {saving ? "Memproses…" : affected ? "Simpan dan perbarui Surat Jalan" : "Simpan perubahan"}
         </button>
       </div>
-    </div> : <>
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt>Pelanggan</dt><dd>{transaction.customerName || "Pelanggan Umum"}</dd>
-        <dt>Sales</dt><dd>{transaction.salesName || transaction.salesperson?.name || "—"}</dd>
-        {note && <><dt>Catatan</dt><dd className="whitespace-pre-wrap">{note}</dd></>}
-      </dl>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-surface-200"><tr>
-            <th scope="col" className="py-2 pr-2">Barang</th>
-            <th scope="col" className="py-2 pr-2">Jumlah</th>
-            <th scope="col" className="py-2 text-right">Subtotal</th>
-          </tr></thead>
-          <tbody>{transaction.items.map(item => <tr key={item.id} className="border-b border-surface-100">
-            <td className="py-2 pr-2">{item.documentName || item.productName}</td>
-            <td className="py-2 pr-2">{item.quantity} {item.unit}</td>
-            <td className="py-2 text-right">{formatRupiah(item.subtotal)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      <p className="mt-4 text-right font-semibold">Total {formatRupiah(transaction.total)}</p>
-    </>}
+    </div> : <div className="mt-4">
+      {preview.isPending ? <p role="status">Memuat pratinjau nota…</p>
+        : preview.isError ? <div role="alert" className="space-y-2">
+          <p>Pratinjau nota belum dapat dimuat.</p>
+          <button type="button" className="sj-secondary-button" disabled={disabled || preview.isFetching} onClick={() => void preview.refetch()}>Coba lagi</button>
+        </div>
+        : <RegularReceiptPreview transaction={preview.data} printId="print-main-receipt" />}
+    </div>}
   </section>;
 }
