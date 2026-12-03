@@ -90,7 +90,8 @@ export async function commitShoppingRequestCorrectionRecord(
       storeId, shoppingRequestId: input.requestId, actorId: input.actor.id, actorName: input.actor.name,
       reason: data.reason, idempotencyKey: data.idempotencyKey, requestFingerprint: fingerprint,
       beforeSnapshot: editor as unknown as Prisma.InputJsonObject,
-      afterSnapshot: { kind: plan.paymentOnly ? "PAYMENT_ONLY" : "PURCHASE", data: data as unknown as Prisma.InputJsonObject, paymentSnapshot: {
+      afterSnapshot: { kind: plan.paymentOnly ? "PAYMENT_ONLY" : "PURCHASE", preservePurchaseTotal: plan.preservePurchaseTotal,
+        data: data as unknown as Prisma.InputJsonObject, paymentSnapshot: {
         sources: plan.paymentPlan.sources, allocations: plan.paymentPlan.allocations,
       } },
       preview: plan.preview as unknown as Prisma.InputJsonObject,
@@ -223,7 +224,8 @@ export async function commitShoppingRequestCorrectionRecord(
   await applyCorrectionFinance(tx, {
     storeId, purchaseId: editor.purchaseId, correctionId: audit.id, actorId: input.actor.id,
     lines: receivedLines.map(line => ({ ...line, receivedQty: plan.useReceived ? line.receivedQty : line.orderedQty })),
-    totalBasis: plan.useReceived ? "RECEIVED" : "ORDERED", schedule: plan.data.payment.schedule,
+    totalBasis: plan.useReceived ? "RECEIVED" : "ORDERED", preservePurchaseTotal: plan.preservePurchaseTotal,
+    schedule: plan.data.payment.schedule,
     allocations: data.payment.allocations, corrections: data.payment.corrections,
     method: data.payment.method, dueDate: data.payment.dueDate ? new Date(`${data.payment.dueDate}T00:00:00.000Z`) : null,
     ...(data.header.businessDate !== editor.header.businessDate ? { businessDate: data.header.businessDate } : {}),

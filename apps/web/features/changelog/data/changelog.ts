@@ -3,6 +3,27 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "shopping-request-correction-schedule-balance",
+    date: "2026-12-03",
+    revision: 1,
+    highlight: {
+      title: "Total saat edit Daftar Belanja",
+      summary: "Ubah nama atau catatan tanpa mengubah total pembelian dan lihat selisih jadwal.",
+    },
+    title: "Total pembelian tepat saat mengoreksi Daftar Belanja",
+    summary: "Perubahan nama atau catatan menjaga total pembelian, termasuk saat baru sebagian barang diterima. Selisih jadwal terlihat sebelum ditinjau dan bisa diterapkan ke jadwal yang dipilih.",
+    kind: "fix",
+    impact: "major",
+    area: "Daftar Belanja",
+    href: "/suppliers?tab=shopping-requests",
+    visual: "shopping",
+    steps: [
+      { title: "Buka Edit daftar", detail: "Di Daftar Belanja, buka Tindakan lainnya pada pembelian dan pilih Edit daftar." },
+      { title: "Periksa selisih jadwal", detail: "Samakan nominal satu jadwal atau pilih baris untuk menerapkan selisih." },
+      { title: "Tinjau dan simpan", detail: "Isi alasan, klik Tinjau dampak, lalu simpan perubahan." },
+    ],
+  },
+  {
     id: "delivery-note-print-sizes-and-main-receipt-preview",
     date: "2026-12-03",
     revision: 1,

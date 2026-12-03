@@ -152,9 +152,10 @@ export async function applyCorrectionFinance(tx: Prisma.TransactionClient, input
   const shiftedOccurredAt = input.businessDate
     ? new Date(expense.occurredAt.getTime() + Date.parse(`${input.businessDate}T00:00:00.000Z`) - Date.parse(`${currentExpenseDate}T00:00:00.000Z`))
     : undefined;
-  if (!input.preservePurchaseTotal) {
+  if (!input.preservePurchaseTotal || shiftedOccurredAt || input.supplierName !== undefined) {
     const updatedExpense = await tx.expense.updateMany({ where: { id: expense.id, storeId: input.storeId, deletedAt: null }, data: {
-      amount: plan.newTotal, ...(shiftedOccurredAt ? { occurredAt: shiftedOccurredAt } : {}),
+      ...(!input.preservePurchaseTotal ? { amount: plan.newTotal } : {}),
+      ...(shiftedOccurredAt ? { occurredAt: shiftedOccurredAt } : {}),
       ...(input.supplierName !== undefined ? { applicantName: input.supplierName } : {}),
     } });
     if (updatedExpense.count !== 1) throw new Error("Pengeluaran pembelian berubah. Muat ulang dan coba lagi.");

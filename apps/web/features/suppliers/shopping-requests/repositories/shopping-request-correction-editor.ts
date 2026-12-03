@@ -25,6 +25,7 @@ export type ShoppingRequestCorrectionEditor = {
   requestId: string;
   purchaseId: string;
   totalAmount: string;
+  totalBasis?: "ORDERED" | "RECEIVED";
   expenseMismatch?: boolean;
   version: string;
   header: { name: string; number: string; businessDate: string; supplierId: string | null; requestedByName: string | null; note: string | null };
@@ -134,7 +135,7 @@ export async function loadShoppingRequestCorrectionEditor(
   }).format(request.createdAt);
   const version = createHash("sha256").update(JSON.stringify({ request, purchase, receiptSources, paymentState })).digest("hex");
   return {
-    requestId: request.id, purchaseId: purchase.id, totalAmount: purchase.totalAmount.toFixed(2),
+    requestId: request.id, purchaseId: purchase.id, totalAmount: purchase.totalAmount.toFixed(2), totalBasis: purchase.totalBasis,
     expenseMismatch: expense ? !expense.amount.minus(expense.changeAmount).equals(purchase.totalAmount) : false, version,
     header: { name: request.name, number: request.number, businessDate, supplierId: request.supplierId, requestedByName: request.requestedByName, note: request.note },
     items, payment: { method: purchase.paymentMethod, dueDate: purchase.paymentDueDate?.toISOString().slice(0, 10) ?? null,

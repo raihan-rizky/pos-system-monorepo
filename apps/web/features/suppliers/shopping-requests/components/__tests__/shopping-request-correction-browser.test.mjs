@@ -130,6 +130,9 @@ try {
     await page.getByRole("button", { name: "Periksa pembayaran", exact: true }).click();
     assert.equal(await page.getByRole("region", { name: "Jadwal pembayaran", exact: true }).evaluate(element => element === document.activeElement), true);
     await page.screenshot({ path: path.join(artifacts, `mobile-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Samakan nominal jadwal", exact: true }).click();
+    assert.equal(await amount.inputValue(), "8936156");
+    assert.match(await page.getByRole("status", { name: "Selisih jadwal pembayaran" }).innerText(), /Selisih Rp\s?0/);
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }

@@ -1,8 +1,9 @@
 import { Prisma } from "@pos/db";
 import { createHash } from "node:crypto";
-import { calculateCorrectionTotal, normalizeCorrectionUnit, planCorrectionPayments, planCorrectionStock, summarizeCorrectionPayment } from "../helpers/shopping-request-correction";
+import { normalizeCorrectionUnit, planCorrectionPayments, planCorrectionStock, summarizeCorrectionPayment } from "../helpers/shopping-request-correction";
 import { parseShoppingRequestCorrection } from "../helpers/shopping-request-correction-input";
 import { planCorrectionReceiptChanges } from "../helpers/shopping-request-correction-lines";
+import { resolveCorrectionPurchaseTotal } from "../helpers/shopping-request-correction-total";
 import type { CorrectionPreview, ShoppingRequestCorrectionInput } from "../types/shopping-request-correction";
 import { ShoppingRequestCorrectionError } from "../services/shopping-request-correction-error";
 import { loadShoppingRequestCorrectionEditor } from "./shopping-request-correction-editor";
@@ -44,13 +45,10 @@ export async function planShoppingRequestCorrection(
     select: { totalAmount: true, totalBasis: true, expense: { select: { occurredAt: true } }, shoppingRequest: { select: { expense: { select: { occurredAt: true } } } } },
   });
   if (!purchase) throw new ShoppingRequestCorrectionError("Pembelian tidak tersedia.", 409);
-  const useReceived = paymentOnly ? purchase.totalBasis === "RECEIVED" :
-    purchase.totalBasis === "RECEIVED" || editor.items.some((item) => item.receipts.length > 0) ||
-      data.items.some((item) => item.receipts.some((receipt) => receipt.receivedQty > 0));
-  const newTotal = paymentOnly ? purchase.totalAmount.toFixed(2) : calculateCorrectionTotal(data.items.map((item) => ({
-    receivedQty: useReceived ? item.receipts.reduce((sum, receipt) => sum.plus(String(receipt.receivedQty)), new Prisma.Decimal(0)).toNumber() : item.orderedQty,
-    unitPrice: item.unitPrice,
-  })));
+  const { newTotal, useReceived, preservePurchaseTotal } = resolveCorrectionPurchaseTotal(
+    { items: editor.items, totalAmount: purchase.totalAmount.toFixed(2), totalBasis: purchase.totalBasis },
+    data.items,
+  );
   const payment = summarizeCorrectionPayment(newTotal, paymentPlan.paid);
   const schedule = resolveCorrectionSchedule({ total: newTotal, schedule: data.payment.schedule, previous: editor.payment.schedule ?? [], method: data.payment.method, dueDate: data.payment.dueDate });
   if (data.payment.schedule) data.payment = { ...data.payment, schedule,
@@ -129,5 +127,5 @@ export async function planShoppingRequestCorrection(
     catalogVersions: catalogPlan.versions,
   })).digest("hex");
   const preview: CorrectionPreview = { version, stock, oldTotal: purchase.totalAmount.toFixed(2), newTotal, paid: paymentPlan.paid, overpaid: payment.overpaid, affectedDates, changes };
-  return { editor, data, receiptChanges, paymentPlan, paymentOnly, useReceived, preview, catalogPlan };
+  return { editor, data, receiptChanges, paymentPlan, paymentOnly, useReceived, preservePurchaseTotal, preview, catalogPlan };
 }
