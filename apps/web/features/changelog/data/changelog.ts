@@ -3,6 +3,31 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "delivery-note-print-sizes-and-main-receipt-preview",
+    date: "2026-12-03",
+    revision: 1,
+    highlight: {
+      title: "Cetak Surat Jalan dan Struk Utama",
+      summary: "Pilih ukuran kertas Surat Jalan dan buka pratinjau nota dari menu Dokumen.",
+    },
+    title: "Ukuran cetak Surat Jalan dan pratinjau Struk Utama",
+    summary: "Surat Jalan kini memakai pilihan ukuran kertas dan orientasi yang sama dengan nota reguler. Struk Utama langsung menampilkan pratinjau Faktur Penjualan.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Surat Jalan",
+    href: "/history",
+    visual: "printing",
+    screenshot: {
+      src: "/images/changelog/pratinjau-nota-struk-utama.png",
+      alt: "Faktur Penjualan contoh di Struk Utama dengan tombol Edit Struk Utama dan Cetak Invoice.",
+    },
+    steps: [
+      { title: "Buka Surat Jalan", detail: "Di Riwayat, buka menu aksi transaksi dan pilih Cetak Surat Jalan." },
+      { title: "Pilih kertas", detail: "Klik Cetak atau Simpan & Cetak, pilih ukuran serta orientasi, lalu klik Cetak." },
+      { title: "Lihat Struk Utama", detail: "Pilih Dokumen → Struk Utama untuk melihat nota, lalu klik Cetak Invoice atau Edit Struk Utama." },
+    ],
+  },
+  {
     id: "edit-main-receipt-from-delivery-note",
     date: "2026-12-02",
     revision: 1,

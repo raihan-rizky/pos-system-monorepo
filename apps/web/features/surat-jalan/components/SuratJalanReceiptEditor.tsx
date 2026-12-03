@@ -9,6 +9,7 @@ import type { SuratJalanRecord } from "../types/surat-jalan";
 import { getDocumentQuantityLimits, type SuratJalanDocumentChanges } from "../helpers/surat-jalan-document";
 import { SuratJalanDocument, type SuratJalanDocumentRow, type SuratJalanStoreIdentity } from "./SuratJalanDocument";
 import { SuratJalanMainReceipt } from "./SuratJalanMainReceipt";
+import { InvoicePrintModal } from "@/components/InvoicePrintModal";
 
 interface EditorValues { recipientName: string; rows: SuratJalanDocumentRow[] }
 type DocumentAction = { record: SuratJalanRecord | null } | "close" | "main";
@@ -67,6 +68,7 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showMain, setShowMain] = useState(false);
+  const [showPrintSettings, setShowPrintSettings] = useState(false);
   const [mainDirty, setMainDirty] = useState(false);
   const [mainSaving, setMainSaving] = useState(false);
   const [mainStale, setMainStale] = useState(false);
@@ -122,7 +124,7 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
     choose(action.record);
   };
   const requestAction = (action: DocumentAction) => {
-    if (busy.current || mainBusy.current) return;
+    if (busy.current || mainBusy.current || showPrintSettings) return;
     if (hasUnsavedChanges) setPendingAction(action);
     else applyAction(action);
   };
@@ -131,10 +133,7 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
     setSavedRecords(current => ({ ...current, [saved.id]: saved }));
     setRecord(saved); setValues(nextValues); setBaseline(nextValues); setError("");
   };
-  const saveAndPrint = async () => {
-    if (busy.current || pendingAction) return;
-    if (record && !dirty) { window.print(); return; }
-    if (!editable) return;
+  const readChanges = () => {
     const recipientName = values.recipientName.trim();
     const quantities = Object.fromEntries(values.rows.map(row => [row.id, row.quantity.trim() === "" ? NaN : Number(row.quantity.replace(",", "."))]));
     if (!recipientName) { setError("Isi nama penerima terlebih dahulu."); return; }
@@ -143,18 +142,32 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
     }
     if (!Object.values(quantities).some(quantity => quantity > 0)) { setError("Pilih sedikitnya satu barang untuk dikirim."); return; }
     if (values.rows.some(row => quantities[row.id] > 0 && !row.productName.trim())) { setError("Nama barang yang dikirim wajib diisi."); return; }
-    const changes = { recipientName, quantities,
+    return { recipientName, quantities,
       documentNames: Object.fromEntries(values.rows.map(row => [row.id, row.productName.trim()])),
       keterangan: Object.fromEntries(values.rows.map(row => [row.id, row.keterangan.trim()])),
     };
+  };
+  const openPrintSettings = () => {
+    if ((record && !dirty) || (editable && readChanges())) {
+      setError("");
+      setShowPrintSettings(true);
+    }
+  };
+  const saveAndPrint = async () => {
+    if (busy.current || pendingAction) return false;
+    if (record && !dirty) return true;
+    if (!editable) return false;
+    const changes = readChanges();
+    if (!changes) return false;
     busy.current = true; setSaving(true); setError("");
     try {
       const saved = await onSave(record, changes);
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       flushSync(() => { applyCanonical(saved); setSaving(false); });
-      window.print();
+      return true;
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "Surat jalan belum berhasil disimpan. Silakan coba lagi.");
+      return false;
     } finally { busy.current = false; if (mounted.current) setSaving(false); }
   };
   const approve = async () => {
@@ -167,7 +180,7 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
 
   return (
     <Modal open onClose={() => requestAction("close")} title={showMain ? "Dokumen Transaksi" : "Surat Jalan"} size="5xl" className="sj-editor-modal">
-      <div className="sj-editor" ref={content} aria-busy={working} onKeyDown={event => {
+      <div className="sj-editor" ref={content} aria-busy={working} inert={showPrintSettings} onKeyDown={event => {
         if (event.key !== "Tab") return;
         const dialog = content.current?.closest('[role="dialog"]');
         const controls = Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),input,textarea,[tabindex="0"]') ?? []).filter(element => element.offsetParent !== null);
@@ -176,7 +189,7 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}>
         <div className="sj-editor-toolbar surat-jalan-print-hide">
-          <div className="sj-document-choice"><label htmlFor="sj-document-choice">Dokumen</label><select id="sj-document-choice" aria-label={canReadMain ? "Pilih dokumen" : "Pilih surat jalan"} value={showMain ? "main" : record?.id ?? "draft"} disabled={working || mainStale || !!pendingAction} onChange={event => {
+          <div className="sj-document-choice"><label htmlFor="sj-document-choice">Dokumen</label><select id="sj-document-choice" aria-label={canReadMain ? "Pilih dokumen" : "Pilih surat jalan"} value={showMain ? "main" : record?.id ?? "draft"} disabled={working || mainStale || showPrintSettings || !!pendingAction} onChange={event => {
             const target = event.target.value;
             requestAction(target === "main" ? "main" : { record: records.find(item => item.id === target) ?? null });
           }}>
@@ -187,9 +200,9 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
           {!showMain && record && canStartNew && <button className="sj-secondary-button" type="button" disabled={working || !!pendingAction} onClick={() => requestAction({ record: null })}><Plus size={15} />Pengiriman baru</button>}
         </div>
         {showMain && canReadMain && onRefreshMain ? <SuratJalanMainReceipt
-          transaction={bundle.transaction} store={store} canEdit={Boolean(canEditMain)} disabled={Boolean(pendingAction)}
+          transaction={bundle.transaction} canEdit={Boolean(canEditMain)} disabled={Boolean(pendingAction) || showPrintSettings}
           onDirtyChange={setMainDirty} onBusyChange={next => { mainBusy.current = next; setMainSaving(next); }}
-          onStaleChange={setMainStale} onRefresh={onRefreshMain}
+          onStaleChange={setMainStale} onRefresh={onRefreshMain} onPrint={() => setShowPrintSettings(true)}
         /> : <>
         <div className="sj-editor-guidance surat-jalan-print-hide">
           <p>{editable ? "Klik langsung pada penerima, nama barang, jumlah, atau keterangan untuk mengedit." : saving ? "Sedang menyimpan surat jalan…" : "Dokumen ini hanya dapat dilihat dan dicetak."}</p>
@@ -209,10 +222,16 @@ export function SuratJalanReceiptEditor({ bundle, initialRecordId, store, canCre
           <div className="sj-action-buttons"><span className="sj-save-state" aria-live="polite">{working ? "Memproses…" : hasUnsavedChanges ? "Ada perubahan belum disimpan" : showMain || record ? "Dokumen tersimpan" : "Draf belum disimpan"}</span>
             <button type="button" className="sj-secondary-button" disabled={working || !!pendingAction} onClick={() => requestAction("close")}>Tutup</button>
             {!showMain && record?.status === "PENDING" && canUpdate && onApprove && <button type="button" className="sj-secondary-button" disabled={saving || dirty || !!pendingAction} onClick={approve}>Setujui surat jalan</button>}
-            {!showMain && <button type="button" className="sj-primary-button" onClick={saveAndPrint} disabled={saving || !!pendingAction || ((!record || dirty) && (!editable || !values.rows.length))}><Printer size={16} />{saving ? "Menyimpan…" : record && !dirty ? "Cetak" : "Simpan & Cetak"}</button>}
+            {!showMain && <button type="button" className="sj-primary-button" onClick={openPrintSettings} disabled={saving || showPrintSettings || !!pendingAction || ((!record || dirty) && (!editable || !values.rows.length))}><Printer size={16} />{saving ? "Menyimpan…" : record && !dirty ? "Cetak" : "Simpan & Cetak"}</button>}
           </div>
         </div>
       </div>
+      <InvoicePrintModal
+        open={showPrintSettings}
+        onClose={() => setShowPrintSettings(false)}
+        document={showMain ? "main-receipt" : "surat-jalan"}
+        beforePrint={showMain ? undefined : saveAndPrint}
+      />
     </Modal>
   );
 }

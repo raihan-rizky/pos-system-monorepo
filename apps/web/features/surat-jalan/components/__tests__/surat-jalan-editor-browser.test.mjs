@@ -20,9 +20,13 @@ const bundle = await bundleReactHarness(`
     async function refreshMain(){const response=await fetch('/bundle'); setData(await response.json());}
     return <><button onClick={()=>setOpen(true)}>Buka surat jalan</button>{open&&<SuratJalanReceiptEditor bundle={data} canCreate={true} canUpdate={canUpdate} canReadMain={canReadMain} canEditMain={canReadMain} onRefreshMain={refreshMain} store={{name:'TOKO TELADAN',address:'Jl. Temu Putih No.30 Cilegon',phone:'0254 393022'}} onSave={save} onClose={()=>setOpen(false)}/>}</>;
   }
-  window.prints=[];window.print=()=>window.prints.push(document.getElementById('surat-jalan-print').innerText);
+  window.prints=[];
+  window.print=()=>{
+    window.lastPrintCss=document.getElementById('invoice-print-page-size')?.textContent;
+    window.prints.push(document.querySelector('#surat-jalan-print, #print-main-receipt').innerText);
+  };
   createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><Harness/></QueryClientProvider>);
-`, ["features/surat-jalan/components/SuratJalanReceiptEditor.tsx", "features/surat-jalan/components/SuratJalanMainReceipt.tsx", "features/surat-jalan/components/SuratJalanDocument.tsx", "app/(main)/history/components/TransactionCartEditor.tsx", "components/PrintItemTable.tsx", "../../packages/ui/src/Modal.tsx"]);
+`, ["features/surat-jalan/components/SuratJalanReceiptEditor.tsx", "features/surat-jalan/components/SuratJalanMainReceipt.tsx", "features/surat-jalan/components/SuratJalanDocument.tsx", "app/(main)/history/components/TransactionCartEditor.tsx", "components/PrintItemTable.tsx", "components/InvoicePrintModal.tsx", "components/RegularReceiptPreview.tsx", "../../packages/ui/src/Modal.tsx"]);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
@@ -47,6 +51,7 @@ try {
       ] : [],
     } });
     if (url.pathname === "/api/settings/price-rounding") return route.fulfill({ json: {} });
+    if (url.pathname === "/api/transactions/txn-1") return route.fulfill({ json: mainBundle.transaction });
     if (url.pathname === "/bundle") return route.fulfill({ json: mainBundle });
     if (url.pathname === "/api/transactions/txn-1/items") {
       const body = route.request().postDataJSON();
@@ -86,6 +91,18 @@ try {
   assert.equal(await page.getByText("TOTAL INVOICE",{exact:true}).count(),0);
   assert.equal(requests.length,0);
   const receipt = page.locator("#surat-jalan-print");
+  await page.getByRole("button", { name: "Simpan & Cetak", exact: true }).click();
+  const initialPrintSettings = page.getByRole("dialog", { name: "Pengaturan Cetak Surat Jalan" });
+  await initialPrintSettings.getByRole("button", { name: /Half A4/ }).waitFor();
+  assert.equal(requests.length, 0, "opening paper settings does not save the shipment");
+  await page.keyboard.press("Escape");
+  await initialPrintSettings.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("dialog", { name: "Surat Jalan", exact: true }).count(), 1);
+  const confirmDeliveryPrint = initialPrintSettings.getByRole("button", { name: "Cetak", exact: true });
+  const beginDeliveryPrint = async (button = "Cetak") => {
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await confirmDeliveryPrint.click();
+  };
   const itemRows = receipt.locator("tbody > tr");
   const addBlankRow = receipt.getByRole("button", { name: "Tambah baris kosong" });
   await addBlankRow.click();
@@ -119,7 +136,8 @@ try {
   await page.getByLabel("Jumlah barang 1",{exact:true}).fill("7");
   await page.getByLabel("Keterangan barang 1",{exact:true}).fill("Lantai 2");
   await page.getByLabel("Jumlah barang 2",{exact:true}).fill("0");
-  await page.getByRole("button",{name:"Simpan & Cetak",exact:true}).evaluate(button=>{button.click();button.click();});
+  await page.getByRole("button",{name:"Simpan & Cetak",exact:true}).click();
+  await confirmDeliveryPrint.evaluate(button=>{button.click();button.click();});
   await page.waitForFunction(()=>window.prints.length===1);
   assert.equal(requests.length,1);
   assert.equal(requests[0].method,"POST");
@@ -127,14 +145,16 @@ try {
   assert.equal(requests[0].body.documentNames["line-1"],"Kertas untuk rapat");
   assert.equal(requests[0].body.recipientName,"Gudang Contoh");
   assert.match((await page.evaluate(()=>window.prints))[0],/SJ-CONTOH-001/);
+  assert.match(await page.evaluate(() => window.lastPrintCss), /@page surat-jalan \{ size: 215mm 165mm;/);
   assert.equal(await itemRows.count(), 3, "canonical rows and the handwriting space stay together for printing");
-  await page.getByRole("button",{name:"Cetak",exact:true}).click();
+  await beginDeliveryPrint();
+  await initialPrintSettings.waitFor({ state: "hidden" });
   assert.equal(requests.length,1);
   assert.equal(await page.evaluate(()=>window.prints.length),2);
 
   failSave=true;
   await page.getByLabel("Jumlah barang 1",{exact:true}).fill("6");
-  await page.getByRole("button",{name:"Simpan & Cetak",exact:true}).click();
+  await beginDeliveryPrint("Simpan & Cetak");
   await page.getByRole("alert").filter({hasText:"sudah diubah"}).waitFor();
   assert.equal(await page.getByLabel("Jumlah barang 1",{exact:true}).inputValue(),"6");
   assert.equal(await page.evaluate(()=>window.prints.length),2);
@@ -154,7 +174,8 @@ try {
   await page.waitForFunction(()=>document.querySelector('[aria-label="Jumlah barang 1"]').readOnly);
   assert.equal(await itemRows.count(), 1, "reopening resets the print layout");
   await addBlankRow.click();
-  await page.getByRole("button",{name:"Cetak",exact:true}).click();
+  await beginDeliveryPrint();
+  await initialPrintSettings.waitFor({ state: "hidden" });
   assert.equal(requests.length,2);
 
   await page.setViewportSize({width:390,height:844});
@@ -205,10 +226,10 @@ try {
   // Saves disable close/switch; an externally unmounted editor never prints late.
   failSave=false;holdSave=true;
   const printsBeforeLate=await page.evaluate(()=>window.prints.length);
-  await page.getByRole("button",{name:"Simpan & Cetak",exact:true}).click();
+  await beginDeliveryPrint("Simpan & Cetak");
   await page.waitForFunction(()=>document.querySelector('[aria-label="Pilih surat jalan"]').disabled);
-  await page.getByRole("button",{name:"Tutup modal",exact:true}).click();
-  assert.equal(await page.getByRole("dialog").count(),1);
+  await initialPrintSettings.getByRole("button",{name:"Tutup modal",exact:true}).click();
+  assert.equal(await page.getByRole("dialog").count(),2);
   await page.evaluate(()=>window.setEditorOpen(false));
   while(!releaseSave) await new Promise(resolve=>setTimeout(resolve,20));
   releaseSave();
@@ -229,10 +250,27 @@ try {
   await page.getByLabel("Pilih surat jalan",{exact:true}).selectOption("pending");
   assert.equal(await itemRows.count(), 42, "switching documents resets the print layout");
   await addBlankRow.click();
+  await page.getByRole("button", { name: "Cetak", exact: true }).click();
+  await initialPrintSettings.getByRole("button", { name: /^A4 / }).click();
+  await initialPrintSettings.getByRole("button", { name: "Landscape", exact: true }).click();
+  await initialPrintSettings.getByText("297mm × 210mm", { exact: true }).waitFor();
+  await initialPrintSettings.getByRole("button", { name: "Portrait", exact: true }).click();
+  await confirmDeliveryPrint.click();
+  await initialPrintSettings.waitFor({ state: "hidden" });
+  const a4PrintCss = await page.evaluate(() => window.lastPrintCss);
+  assert.match(a4PrintCss, /@page surat-jalan \{ size: 210mm 297mm;/);
+  const pageSizeStyle = await page.addStyleTag({ content: a4PrintCss });
   await page.emulateMedia({media:"print"});
   assert.equal(await itemRows.count(), 43);
   const pdf = await page.pdf({ path: output && path.join(output, "surat-jalan-long.pdf"), preferCSSPageSize: true, printBackground: true });
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+  const mediaBoxes = [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  assert.ok(mediaBoxes.length > 1, "the selected size still allows multiple pages");
+  for (const [, width, height] of mediaBoxes) {
+    assert.ok(Math.abs(Number(width) - 595.28) < 2 && Math.abs(Number(height) - 841.89) < 2,
+      `expected A4 portrait, got ${width} × ${height} pt`);
+  }
+  await pageSizeStyle.evaluate(style => style.remove());
   assert.match(await page.locator("#surat-jalan-print").innerText(),/Barang contoh panjang 42/);
   await page.emulateMedia({media:"screen"});
   await page.getByRole("button",{name:"Tutup",exact:true}).click();
@@ -241,21 +279,22 @@ try {
   holdSave=false;
   await page.getByLabel("Nama barang 1",{exact:true}).fill("Nama dari editor");
   const beforeRefreshSave=await page.evaluate(()=>window.prints.length);
-  await page.getByRole("button",{name:"Simpan & Cetak",exact:true}).click();
+  await beginDeliveryPrint("Simpan & Cetak");
   await page.waitForFunction(count=>window.prints.length===count+1,beforeRefreshSave);
   await page.evaluate(()=>window.setBundle(current=>({...current,suratJalan:current.suratJalan.map(record=>({...record,updatedAt:"2026-11-05T06:00:00.000Z",items:record.items.map(item=>({...item,productName:"Nama dari pengguna lain",quantity:5}))}))})));
   await page.waitForFunction(()=>document.querySelector('[aria-label="Jumlah barang 1"]').value==="5");
   assert.equal(await page.getByLabel("Nama barang 1",{exact:true}).inputValue(),"Nama dari pengguna lain");
   const beforeRefreshedPrint=requests.length;
-  await page.getByRole("button",{name:"Cetak",exact:true}).click();
+  await beginDeliveryPrint();
+  await initialPrintSettings.waitFor({ state: "hidden" });
   assert.equal(requests.length,beforeRefreshedPrint);
   await page.emulateMedia({media:"print"});
   assert.match(await page.locator("#surat-jalan-print").innerText(),/Nama dari pengguna lain/);
   await page.emulateMedia({media:"screen"});
   await page.getByRole("button",{name:"Tutup",exact:true}).click();
-  const receiptItem = { id: "line-1", productId: "paper", productName: "Kertas HVS A4", quantity: 4, unit: "rim", unitPrice: 7500, subtotal: 30000, printingServiceId: null };
+  const receiptItem = { id: "line-1", productId: "paper", productName: "Kertas HVS A4", quantity: 4, unit: "rim", unitPrice: 7500, subtotal: 30000, printingServiceId: null, product: { unit: "rim" } };
   mainBundle = {
-    transaction: { id: "txn-1", receiptVersion: "v1", invoiceNumber: "INV-CONTOH", customerName: "Pelanggan Contoh", total: 30000, amountPaid: 30000, status: "COMPLETED", stockDeductionSource: "TRANSACTION", items: [receiptItem] },
+    transaction: { id: "txn-1", receiptVersion: "v1", invoiceNumber: "INV-CONTOH", customerName: "Pelanggan Contoh", subtotal: 30000, total: 30000, amountPaid: 30000, change: 0, paymentMethod: "CASH", status: "COMPLETED", invoiceDate: "2026-12-03T02:00:00.000Z", stockDeductionSource: "TRANSACTION", items: [receiptItem] },
     eligibility: { eligible: false }, remainingItems: [], progress: {},
     suratJalan: [{ ...saved, id: "approved", status: "CONFIRMED", number: "SJ-CONTOH-002", items: [{ ...receiptItem, transactionItemId: receiptItem.id, id: "sj-line" }] }],
   };
@@ -263,9 +302,42 @@ try {
   await page.getByRole("button",{name:"Buka surat jalan",exact:true}).click();
   const documents = page.getByLabel("Pilih dokumen", {exact:true});
   await documents.selectOption("main");
+  const mainPreview = page.locator("#print-main-receipt");
+  await mainPreview.getByText("FAKTUR PENJUALAN", { exact: true }).waitFor();
+  assert.match(await mainPreview.innerText(), /Pelanggan Contoh/);
+  assert.match(await mainPreview.innerText(), /30\.000/);
+  assert.equal(await receipt.count(), 0);
+  await page.getByRole("button", { name: "Cetak Invoice", exact: true }).click();
+  const invoiceSettings = page.getByRole("dialog", { name: "Pengaturan Cetak Invoice" });
+  await invoiceSettings.getByRole("button", { name: "Cetak", exact: true }).click();
+  await invoiceSettings.waitFor({ state: "hidden" });
+  assert.match((await page.evaluate(() => window.prints)).at(-1), /FAKTUR PENJUALAN/);
+  const mainPrintStyle = await page.addStyleTag({ content: await page.evaluate(() => window.lastPrintCss) });
+  await page.evaluate(() => {
+    const otherReceipt = document.createElement("div");
+    otherReceipt.id = "print-receipt";
+    otherReceipt.textContent = "Nota lain yang masih terbuka";
+    document.body.appendChild(otherReceipt);
+  });
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await mainPreview.isVisible(), true);
+  assert.equal(await page.locator("#print-receipt").isVisible(), false);
+  const invoicePdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  assert.equal([...invoicePdf.toString("latin1").matchAll(/\/Type\s*\/Page\b/g)].length, 1);
+  await page.emulateMedia({ media: "screen" });
+  await page.locator("#print-receipt").evaluate(element => element.remove());
+  await mainPrintStyle.evaluate(style => style.remove());
   const editMain = page.getByRole("button", {name:"Edit Struk Utama",exact:true});
   await editMain.waitFor();
-  if (output) await page.getByRole("dialog").screenshot({ path: path.join(output, "edit-struk-utama-surat-jalan.png") });
+  if (output) {
+    const dialog = page.getByRole("dialog");
+    await dialog.evaluate(element => Promise.allSettled(element.getAnimations().map(animation => animation.finished)));
+    const bounds = await dialog.boundingBox();
+    await page.screenshot({
+      path: path.join(output, "pratinjau-nota-struk-utama.png"),
+      clip: { ...bounds, height: Math.min(bounds.height, 412) },
+    });
+  }
   await editMain.click();
   await page.getByRole("button", {name:"Kurangi Kertas HVS A4",exact:true}).click();
   await documents.selectOption("approved");
@@ -278,7 +350,8 @@ try {
   assert.deepEqual(receiptRequests.map(body => [body.receiptEdit.preview, body.items[0].quantity]), [[true, 3], [false, 3]]);
   await documents.selectOption("approved");
   assert.equal(await page.getByLabel("Jumlah barang 1",{exact:true}).inputValue(),"3");
-  await page.getByRole("button",{name:"Cetak",exact:true}).click();
+  await beginDeliveryPrint();
+  await initialPrintSettings.waitFor({ state: "hidden" });
   assert.match((await page.evaluate(() => window.prints)).at(-1), /SJ-CONTOH-002/);
   await documents.selectOption("main");
   await editMain.click();
@@ -289,6 +362,7 @@ try {
   await page.getByRole("button", {name:"Simpan dan perbarui Surat Jalan",exact:true}).click();
   await editMain.waitFor();
   const replacement = receiptRequests.at(-1).items[0];
+  assert.match(await page.locator("#print-main-receipt").innerText(), /Cat Akrilik/);
   assert.equal(replacement.sourceItemId, "line-1");
   assert.equal(replacement.productId, "paint");
   await documents.selectOption("approved");

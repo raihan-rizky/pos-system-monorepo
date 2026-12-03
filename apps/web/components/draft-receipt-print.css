@@ -4,7 +4,7 @@
     margin: 12mm 16mm;
   }
 
-  body:has(#draft-receipt-page):not(:has(#surat-jalan-print)) > :not(:has(#draft-receipt-page)),
+  body:has(#draft-receipt-page):not(:has(#surat-jalan-print, #print-main-receipt)) > :not(:has(#draft-receipt-page)),
   div.fixed.inset-0:has(.draft-receipt-modal) > :not(.draft-receipt-modal),
   .draft-receipt-modal > :not(:has(#draft-receipt-page)),
   .draft-receipt-content > :not(.draft-receipt-preview),

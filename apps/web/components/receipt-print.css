@@ -12,20 +12,22 @@
    * on the receipt itself. This is safer than display: none on ancestors
    * which can break modal DOM structures and result in a blank screen.
    * --------------------------------------------------------------- */
-  body:has(#print-receipt) * {
+  body:has(#print-receipt, #print-main-receipt) * {
     visibility: hidden;
   }
 
-  body:has(#print-receipt) #print-receipt,
-  body:has(#print-receipt) #print-receipt * {
+  body:not(:has(#print-main-receipt)) #print-receipt,
+  body:not(:has(#print-main-receipt)) #print-receipt *,
+  #print-main-receipt,
+  #print-main-receipt * {
     visibility: visible !important;
   }
 
   /* Reset positioning and flex centering on modal ancestors to prevent offset */
-  body:has(#print-receipt) div.fixed.inset-0,
-  body:has(#print-receipt) div[role="dialog"],
-  body:has(#print-receipt) div[role="dialog"]>div,
-  body:has(#print-receipt) .w-full.overflow-x-auto {
+  body:has(#print-receipt, #print-main-receipt) div.fixed.inset-0,
+  body:has(#print-receipt, #print-main-receipt) div[role="dialog"],
+  body:has(#print-receipt, #print-main-receipt) div[role="dialog"]>div,
+  body:has(#print-receipt, #print-main-receipt) .w-full.overflow-x-auto {
     position: static !important;
     transform: none !important;
     display: block !important;
@@ -33,7 +35,21 @@
     margin: 0 !important;
   }
 
-  #print-receipt {
+  body:has(#print-main-receipt) > :not(:has(#print-main-receipt)),
+  body:has(#print-main-receipt) div[role="dialog"]:has(#print-main-receipt) > :not(:has(#print-main-receipt)) {
+    display: none !important;
+  }
+
+  body:has(#print-main-receipt) div[role="dialog"]:has(#print-main-receipt),
+  body:has(#print-main-receipt) div[role="dialog"] > div:has(#print-main-receipt) {
+    animation: none !important;
+    opacity: 1 !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  #print-receipt,
+  #print-main-receipt {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;

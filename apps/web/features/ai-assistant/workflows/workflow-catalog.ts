@@ -214,10 +214,10 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Cari transaksi", description: "Temukan transaksi Lunas atau DP yang memiliki produk fisik di halaman Riwayat." },
       { title: "Buka aksi Surat Jalan", description: "Klik menu tiga titik pada baris transaksi, lalu pilih Cetak Surat Jalan." },
       { title: "Pilih dokumen di struk", description: "Struk langsung terbuka, menampilkan dokumen aktif terbaru bila ada. Gunakan pilihan Dokumen untuk pengiriman lain atau Pengiriman baru untuk sisa barang; membuka struk tidak membuat pengiriman." },
-      { title: "Buka Struk Utama", description: "Gunakan pilihan Dokumen → Struk Utama untuk melihat transaksi sumber. Untuk koreksi barang dan sinkronisasi pengiriman, ikuti panduan Edit Struk Utama dari Surat Jalan." },
+      { title: "Buka Struk Utama", description: "Gunakan pilihan Dokumen → Struk Utama untuk melihat pratinjau Faktur Penjualan. Klik Cetak Invoice untuk mencetak nota. Untuk koreksi barang dan sinkronisasi pengiriman, ikuti panduan Edit Struk Utama dari Surat Jalan." },
       { title: "Edit langsung", description: "Klik penerima, nama barang, jumlah, atau keterangan di struk. Jumlah dibatasi sisa invoice setelah pengiriman PENDING dan CONFIRMED lainnya; isi 0 untuk tidak menyertakan barang. Nama barang hanya berubah pada surat jalan ini. Mengubah dokumen tersimpan memerlukan surat_jalan.update; CANCELLED/REJECTED hanya dapat dicetak." },
       { title: "Tambah ruang tulisan tangan", description: "Klik + di tengah tepi bawah baris terakhir untuk menambah baris kosong bergaris. Klik − untuk menghapus baris kosong terakhir. Jumlah baris berlaku untuk pratinjau dokumen yang sedang terbuka. Kendaraan dan No. Polisi dapat ditulis setelah mencetak." },
-      { title: "Simpan dan cetak", description: "Klik Simpan & Cetak, atau Cetak untuk cetak ulang tanpa pengiriman baru. Jika penyimpanan gagal, isian tetap tersedia. Saat menutup atau berpindah dengan perubahan, pilih Lanjut edit atau Buang perubahan. Approval mengikuti surat_jalan.auto_approve dan tombol Setujui surat jalan memerlukan surat_jalan.update. Approval Surat Jalan hanya mengonfirmasi dokumen dan tidak mengurangi stok transaksi baru; perubahan jumlah dokumen CONFIRMED pada transaksi lama SURAT_JALAN menyesuaikan stok hanya jika riwayat terbukti. Void/Hapus transaksi mengikuti panduan Q51 beserta surat jalan terkait." },
+      { title: "Simpan dan cetak", description: "Klik Simpan & Cetak, atau Cetak untuk cetak ulang tanpa pengiriman baru. Pilih ukuran dan orientasi kertas, lalu klik Cetak. Ukuran awal Half A4 lanskap (215 × 165 mm) sama dengan nota reguler. Jika penyimpanan gagal, isian tetap tersedia. Saat menutup atau berpindah dengan perubahan, pilih Lanjut edit atau Buang perubahan. Approval mengikuti surat_jalan.auto_approve dan tombol Setujui surat jalan memerlukan surat_jalan.update. Approval Surat Jalan hanya mengonfirmasi dokumen dan tidak mengurangi stok transaksi baru; perubahan jumlah dokumen CONFIRMED pada transaksi lama SURAT_JALAN menyesuaikan stok hanya jika riwayat terbukti. Void/Hapus transaksi mengikuti panduan Q51 beserta surat jalan terkait." },
     ],
   }),
   workflow({
@@ -1159,7 +1159,7 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { resource: "surat_jalan", action: "read" },
     ],
     steps: [
-      { title: "Buka Struk Utama", description: "Buka Surat Jalan dari Riwayat atau Verifikasi Gudang. Pada pilihan Dokumen, pilih Struk Utama." },
+      { title: "Buka Struk Utama", description: "Buka Surat Jalan dari Riwayat atau Verifikasi Gudang. Pada pilihan Dokumen, pilih Struk Utama untuk melihat pratinjau Faktur Penjualan. Klik Cetak Invoice jika ingin mencetak nota." },
       { title: "Ubah isi struk", description: "Klik Edit Struk Utama. Ubah barang, jumlah, satuan, harga, diskon, nama cetak, atau rincian struk, lalu klik Simpan perubahan." },
       { title: "Tinjau pengiriman", description: "Tinjau Surat Jalan yang ikut berubah, termasuk yang disetujui. Perubahan pada dokumen tersimpan memerlukan izin Ubah Surat Jalan. Konfirmasi, lalu kembali ke dokumen untuk melihat atau mencetak ulang. Tambahan barang pada pengiriman bertahap masuk ke sisa pengiriman." },
     ],
