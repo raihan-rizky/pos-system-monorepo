@@ -28,6 +28,58 @@ function action(tree: ReactElement<any>[], label: string) {
 }
 async function submit() { await render().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} }); }
 beforeEach(() => { state.values = []; preview.mockReset(); save.mockReset(); preview.mockResolvedValue({ version: "v1", oldTotal: "700.00", newTotal: "500.00", paid: "700.00", overpaid: "200.00", stock: [{ productId: "pr1", baseDelta: -2, unit: "rim" }], affectedDates: ["2026-11-01"], changes: [{ field: "receivedQty", before: 7, after: 5 }] }); });
+
+it.each(["Nama daftar", "Catatan"])("mempertahankan total pesanan saat mengubah %s pada penerimaan sebagian", async field => {
+  const data = {
+    ...editor, totalBasis: "ORDERED" as const, totalAmount: "1000.00",
+    payment: { ...editor.payment, schedule: [{ method: "TRANSFER" as const, amount: "1000.00", dueDate: null, note: null }] },
+  };
+  render(data).find(n => n.props["aria-label"] === field)!.props.onChange({ target: { value: "Kertas untuk toko" } });
+  render(data).find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Perjelas data daftar" } });
+  const tree = render(data);
+  expect(tree.find(n => n.type === InboundPaymentFields)!.props.totalAmount).toBe(1000);
+  await tree.find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).toHaveBeenCalledWith(expect.objectContaining({
+    payment: expect.objectContaining({ schedule: data.payment.schedule }),
+  }));
+});
+
+it("menampilkan selisih jadwal tersimpan dan menyamakan satu baris setelah dipilih", async () => {
+  const data = {
+    ...editor,
+    payment: { ...editor.payment, schedule: [{ method: "GIRO" as const, amount: "600.00", dueDate: "2026-12-12", note: "Cicilan" }] },
+  };
+  let tree = render(data);
+  expect(tree.some(n => n.props["aria-label"] === "Selisih jadwal pembayaran" && /Kurang Rp.*100/.test(text(n)))).toBe(true);
+  action(tree, "Samakan nominal jadwal").props.onClick();
+  tree = render(data);
+  expect(tree.find(n => n.type === InboundPaymentFields)!.props.payments).toEqual([
+    { method: "GIRO", amount: 700, dueDate: "2026-12-12", note: "Cicilan" },
+  ]);
+  expect(preview).not.toHaveBeenCalled();
+});
+
+it("menerapkan selisih hanya ke jadwal yang dipilih setelah jumlah diterima berubah", () => {
+  const data = {
+    ...editor, totalBasis: "ORDERED" as const, totalAmount: "1000.00",
+    payment: { ...editor.payment, schedule: [
+      { method: "TRANSFER" as const, amount: "400.00", dueDate: null, note: null },
+      { method: "GIRO" as const, amount: "600.00", dueDate: "2026-12-12", note: "Cicilan" },
+    ] },
+  };
+  render(data).find(n => n.props["aria-label"] === "Diterima Kertas A4 penerimaan 1")!.props.onChange({ target: { value: "5" } });
+  let tree = render(data);
+  expect(tree.find(n => n.type === InboundPaymentFields)!.props.totalAmount).toBe(500);
+  const choice = tree.find(n => n.props["aria-label"] === "Pilih jadwal yang disesuaikan")!;
+  expect(choice.props.value).toBe("");
+  choice.props.onChange({ target: { value: "1" } });
+  action(render(data), "Terapkan selisih ke jadwal").props.onClick();
+  tree = render(data);
+  expect(tree.find(n => n.type === InboundPaymentFields)!.props.payments).toEqual([
+    { method: "TRANSFER", amount: 400, dueDate: null, note: null },
+    { method: "GIRO", amount: 100, dueDate: "2026-12-12", note: "Cicilan" },
+  ]);
+});
 it("pintasan pembayaran menampilkan ringkasan tanpa mencampurkan formulir barang", () => {
   const data = { ...editor, payment: { ...editor.payment, schedule: [{ method: "TRANSFER" as const, amount: "700.00", dueDate: null, note: null }] } };
   const tree = render(data, "payment");

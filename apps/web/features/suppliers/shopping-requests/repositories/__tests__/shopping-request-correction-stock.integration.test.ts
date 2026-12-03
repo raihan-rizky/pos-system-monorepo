@@ -63,6 +63,29 @@ describe.skipIf(!enabled)("penyesuaian stok koreksi di PostgreSQL sementara", ()
     });
   }
 
+  it("menyimpan nama daftar dan mempertahankan total pesanan pada penerimaan sebagian", async () => {
+    const ids = await fixture(20);
+    await db.goodsPurchase.update({ where: { id: ids.purchase }, data: { totalBasis: "ORDERED", totalAmount: 20000, fulfillmentStatus: "PARTIALLY_RECEIVED", paymentMethod: "TRANSFER" } });
+    await db.goodsPurchaseItem.update({ where: { id: ids.purchaseItem }, data: { quantity: 20, lineTotal: 20000 } });
+    await db.goodsPurchasePayment.create({ data: { goodsPurchaseId: ids.purchase, method: "TRANSFER", amount: 20000 } });
+    const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    const data: ShoppingRequestCorrectionInput = {
+      idempotencyKey: "ubah-nama-penerimaan-sebagian", expectedVersion: editor.version, reason: "Perjelas nama daftar",
+      header: { ...editor.header, name: `${editor.header.name} (kertas)` }, items: editor.items, catalog: [],
+      payment: { method: "TRANSFER", dueDate: null, schedule: editor.payment.schedule, allocations: editor.payment.allocations, corrections: [] },
+    };
+    const { preview } = await db.$transaction(tx => planShoppingRequestCorrection(tx, { storeId: actor.storeId, requestId: ids.request, data }));
+    expect(preview.newTotal).toBe("20000.00");
+    await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, { requestId: ids.request, actor, data: { ...data, expectedPreviewVersion: preview.version } }));
+    expect((await db.shoppingRequest.findUniqueOrThrow({ where: { id: ids.request } })).name).toBe(data.header.name);
+    await db.$transaction(tx => refreshReceivedPurchaseTotal(tx, { storeId: actor.storeId, purchaseId: ids.purchase }));
+    const saved = await db.goodsPurchase.findUniqueOrThrow({ where: { id: ids.purchase }, include: { payments: true } });
+    expect(saved.totalBasis).toBe("ORDERED");
+    expect(saved.totalAmount.toFixed(2)).toBe("20000.00");
+    expect(saved.payments[0].amount.toFixed(2)).toBe("20000.00");
+    expect(await db.expense.count({ where: { goodsPurchaseId: ids.purchase } })).toBe(0);
+  });
+
   async function paddedUnitCorrection() {
     const ids = await fixture(20);
     await db.goodsPurchaseItem.update({
@@ -363,7 +386,7 @@ describe.skipIf(!enabled)("penyesuaian stok koreksi di PostgreSQL sementara", ()
     await db.inventoryLog.delete({ where: { id: ids.log } });
     await db.goodsPurchase.update({ where: { id: ids.purchase }, data: { totalBasis: "ORDERED", paymentMethod: null, fulfillmentStatus: "NOT_RECEIVED" } });
     const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
-    await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, { requestId: ids.request, actor, data: { idempotencyKey: "zero-first", expectedVersion: editor.version, reason: "Koreksi pesanan", header: { ...editor.header, note: "Koreksi pesanan" }, items: editor.items, payment: { method: null, dueDate: null, allocations: [], corrections: [] }, catalog: [] } }));
+    await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, { requestId: ids.request, actor, data: { idempotencyKey: "zero-first", expectedVersion: editor.version, reason: "Koreksi pesanan", header: editor.header, items: editor.items.map(item => ({ ...item, orderedQty: 8 })), payment: { method: null, dueDate: null, allocations: [], corrections: [] }, catalog: [] } }));
     await db.inventoryInboundReceipt.create({ data: { id: ids.receipt, storeId: actor.storeId, goodsPurchaseId: ids.purchase, shoppingRequestId: ids.request, status: "APPROVED", lines: { create: { productId: ids.product, goodsPurchaseItemId: ids.purchaseItem, shoppingRequestItemId: ids.requestItem, status: "RECEIVED", expectedQuantity: 10, receivedQuantity: 0, expectedQuantitySnapshot: 10, receivedQuantitySnapshot: 0, productNameSnapshot: "Kertas", skuSnapshot: ids.product } } } });
     await db.$transaction(tx => refreshReceivedPurchaseTotal(tx, { storeId: actor.storeId, purchaseId: ids.purchase }));
     const purchase = await db.goodsPurchase.findUniqueOrThrow({ where: { id: ids.purchase } });

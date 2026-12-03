@@ -13,6 +13,7 @@ import { ProductAutocomplete } from "./ProductAutocomplete";
 import { useCorrectionEditor, usePreviewCorrection, useSaveCorrection } from "../hooks/useShoppingRequestCorrection";
 import type { ShoppingRequestCorrectionEditor } from "../repositories/shopping-request-correction-editor";
 import type { CorrectionPreview, ShoppingRequestCorrectionInput } from "../types/shopping-request-correction";
+import { resolveCorrectionPurchaseTotal } from "../helpers/shopping-request-correction-total";
 import { CorrectionPaymentComparison, correctionDate, correctionMethodLabel, correctionMoney } from "./CorrectionPaymentComparison";
 import styles from "./ShoppingRequestCorrectionModal.module.css";
 
@@ -90,6 +91,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   const [method, setMethod] = useState(editor.payment.method);
   const [dueDate, setDueDate] = useState(editor.payment.dueDate ?? "");
   const [schedule, setSchedule] = useState<InboundPaymentInput[] | undefined>(() => editor.payment.schedule?.length ? editor.payment.schedule.map(row => ({ ...row, amount: Number(row.amount) })) : undefined);
+  const [scheduleAdjustment, selectScheduleAdjustment] = useState<{ schedule: InboundPaymentInput[]; row: string } | null>(null);
   const [allocations, setAllocations] = useState<ShoppingRequestCorrectionInput["payment"]["allocations"]>(() => editor.payment.allocations);
   const [corrections, setCorrections] = useState<ShoppingRequestCorrectionInput["payment"]["corrections"]>([]);
   const [manualPaymentKeys, setManualPaymentKeys] = useState<Set<string>>(() => new Set());
@@ -120,22 +122,31 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   const saveMutation = useSaveCorrection(editor.requestId);
   const busy = adding || refreshing || previewMutation.isPending || saveMutation.isPending;
   const paymentError = !invalidPayment && error && /jadwal|alokasi|giro|pembayaran/i.test(error) ? error : null;
-  const hasReceipts = editor.items.some(item => item.receipts.length) || items.some(item => item.receipts.some(receipt => receipt.receivedQty > 0));
-  const purchaseUnchanged = JSON.stringify(header) === JSON.stringify(editor.header) && JSON.stringify(items) === JSON.stringify(editor.items) &&
-    !catalog.some(entry => entry.costPrice !== null || entry.salePrice !== null);
-  const scheduledTotal = purchaseUnchanged ? Number(editor.totalAmount) : items.reduce((sum, item) => {
-    const quantity = hasReceipts ? item.receipts.reduce((qty, receipt) => qty.plus(String(receipt.receivedQty)), new Decimal(0)).toNumber() : item.orderedQty;
-    return sum.plus(new Decimal(item.unitPrice || "0").mul(String(quantity)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP));
-  }, new Decimal(0)).toNumber();
+  const { newTotal, preservePurchaseTotal } = resolveCorrectionPurchaseTotal(editor, items);
+  const scheduledTotal = Number(newTotal);
   const plannedPayments = schedule ?? (method ? [{ method, amount: scheduledTotal, dueDate: dueDate || null, note: null }] : []);
-  const plannedTransfer = plannedPayments.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
-  const plannedGiro = plannedPayments.filter(row => row.method === "GIRO").reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
+  const plannedTransferCents = plannedPayments.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const plannedGiroCents = plannedPayments.filter(row => row.method === "GIRO").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const plannedTransfer = plannedTransferCents / 100;
+  const plannedGiro = plannedGiroCents / 100;
+  const plannedCents = plannedTransferCents + plannedGiroCents;
+  const scheduleDifference = Math.round(scheduledTotal * 100) - plannedCents;
+  const scheduleRowToAdjust = scheduleAdjustment?.schedule === schedule ? scheduleAdjustment?.row ?? "" : "";
+  const scheduleRowIndex = schedule?.length === 1 ? 0 : scheduleRowToAdjust ? Number(scheduleRowToAdjust) : -1;
+  const scheduleRow = schedule?.[scheduleRowIndex];
+  const adjustedScheduleCents = scheduleRow ? Math.round(scheduleRow.amount * 100) + scheduleDifference : null;
+  const canAdjustSchedule = adjustedScheduleCents !== null && adjustedScheduleCents >= 0 && adjustedScheduleCents <= 999_999_999_999;
+  const applyScheduleDifference = () => {
+    if (!schedule || !canAdjustSchedule || adjustedScheduleCents === null) return;
+    setSchedule(schedule.map((row, index) => index === scheduleRowIndex ? { ...row, amount: adjustedScheduleCents / 100 } : row));
+    setError(null);
+  };
   const giroDates = plannedPayments.filter(row => row.method === "GIRO").map(row => row.dueDate).filter((date): date is string => Boolean(date));
   const singleGiro = plannedPayments.length === 1 && plannedPayments[0].method === "GIRO" ? plannedPayments[0] : null;
   const canMatchRecordedPaymentsToSchedule = initialSection === "payment" && Boolean(schedule?.length) &&
     editor.payment.sources.length > 0 && editor.payment.sources.length === plannedPayments.length &&
     plannedPayments.every(row => Number.isFinite(row.amount) && Math.round(row.amount * 100) > 0) &&
-    plannedPayments.reduce((sum, row) => sum + Math.round(row.amount * 100), 0) === Math.round(scheduledTotal * 100);
+    scheduleDifference === 0;
   const scheduledPayments = canMatchRecordedPaymentsToSchedule
     ? editor.payment.sources.map((source, index) => ({ source, payment: plannedPayments[index] }))
     : [];
@@ -336,7 +347,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
     </div>}
     {stage === "edit" && <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (changedPrices.length) setStage("catalog"); else void loadPreview(); }}>
       <h3 ref={stageRef} tabIndex={-1} className="text-lg font-bold">{initialSection === "payment" ? "Periksa dan ubah pembayaran" : "Perbaiki data daftar belanja"}</h3>
-      <p className="rounded-lg bg-cyan-50 p-3 text-sm text-cyan-950">{purchaseUnchanged ? "Koreksi pembayaran mempertahankan total pembelian yang tersimpan." : "Koreksi barang dapat mengubah total berdasarkan jumlah yang benar-benar diterima."}{initialSection === "details" && " Mengubah kebutuhan atau pesanan saja tidak menambah stok."}</p>
+       <p className="rounded-lg bg-cyan-50 p-3 text-sm text-cyan-950">{preservePurchaseTotal ? "Total pembelian tetap sesuai nilai yang tersimpan." : "Total pembelian mengikuti jumlah dan harga setelah koreksi."}{initialSection === "details" && " Mengubah kebutuhan atau pesanan saja tidak menambah stok."}</p>
       {editor.pendingReceipts.length > 0 && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm">Ada penerimaan yang menunggu persetujuan. Anda tetap dapat mengubah pembayaran; selesaikan penerimaan sebelum mengoreksi barang terkait.</p>}
       <fieldset disabled={busy} className="space-y-4">
         {initialSection === "details" && <>
@@ -393,7 +404,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
           if (next !== "GIRO") setDueDate("");
           setError(null);
         }}><option value="">Belum ditentukan</option><option value="TRANSFER">Transfer</option><option value="GIRO">Giro</option></select></label>{method === "GIRO" && <label>Jatuh tempo<input type="date" className={control} aria-label="Jatuh tempo" value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>}</div>}
-        {schedule ? <InboundPaymentFields payments={schedule} totalAmount={scheduledTotal} allowZeroAmounts context="correction" error={paymentError?.includes("alokasi") ? null : paymentError} onChange={value => { setSchedule(value); setError(null); }} /> : <button type="button" className={action} onClick={() => setSchedule([{ method: method ?? "TRANSFER", amount: scheduledTotal, dueDate: method === "GIRO" ? dueDate || null : null, note: null }])}>Atur rincian Transfer dan Giro</button>}
+         {schedule ? <InboundPaymentFields payments={schedule} totalAmount={scheduledTotal} allowZeroAmounts context="correction" error={paymentError?.includes("alokasi") ? null : paymentError} onChange={value => { setSchedule(value); setError(null); }} /> : <button type="button" className={action} onClick={() => setSchedule([{ method: method ?? "TRANSFER", amount: scheduledTotal, dueDate: method === "GIRO" ? dueDate || null : null, note: null }])}>Atur rincian Transfer dan Giro</button>}
         <p className="text-sm text-slate-600">Rincian jadwal adalah rencana pembayaran. Pembayaran yang sudah terjadi tetap dicatat terpisah di bawah.</p>
         </div>
         <aside aria-label="Ringkasan perubahan" className={`${styles.summary} order-first rounded-xl border p-4 text-sm lg:order-none`}>
@@ -403,7 +414,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
           <dl className="mt-4 space-y-2 border-t border-emerald-200 pt-4 tabular-nums">
             <div className="flex justify-between gap-3"><dt>Transfer</dt><dd className="font-semibold">{money(String(plannedTransfer))}</dd></div>
             <div className="flex justify-between gap-3"><dt>Giro</dt><dd className="font-semibold">{money(String(plannedGiro))}</dd></div>
-            <div className="flex justify-between gap-3"><dt>Selisih jadwal dari total</dt><dd className="font-semibold">{money(String((Math.round(scheduledTotal * 100) - Math.round(plannedTransfer * 100) - Math.round(plannedGiro * 100)) / 100))}</dd></div>
+           <div className="flex justify-between gap-3"><dt>Selisih jadwal dari total</dt><dd className="font-semibold">{money(scheduleDifference / 100)}</dd></div>
           </dl>
           {giroDates.length > 0 && <p className="mt-4 rounded-lg bg-emerald-100 p-3">Jatuh tempo Giro: <strong>{giroDates.length === 1 ? correctionDate(giroDates[0]) : "lihat setiap jadwal"}</strong></p>}
           <p className="mt-3 text-xs">Saldo utang mengikuti pembayaran yang tercatat, bukan hanya jadwal.</p>
@@ -527,7 +538,25 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
         </section>
         <label className="block font-semibold">Alasan perubahan<textarea required className={control} aria-label="Alasan perubahan" value={reason} onChange={e => setReason(e.target.value)} /></label>
       </fieldset>
-      <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-white py-3"><button type="button" className={action} onClick={onClose} disabled={busy}>Batal</button><button type="submit" className={`${action} bg-cyan-700 text-white`} disabled={busy || !reason.trim()}>{busy ? "Memeriksa…" : "Tinjau dampak"}</button></div>
+       <div className="sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3">
+         {schedule && <div className={`space-y-2 rounded-lg border p-3 text-sm ${scheduleDifference ? styles.warning : "border-slate-200"}`}>
+           <p role="status" aria-label="Selisih jadwal pembayaran" className="font-semibold tabular-nums">
+             Total pembelian {money(scheduledTotal)} · Total jadwal {money(plannedCents / 100)} · {scheduleDifference > 0 ? "Kurang" : scheduleDifference < 0 ? "Lebih" : "Selisih"} {money(Math.abs(scheduleDifference) / 100)}
+           </p>
+           {scheduleDifference !== 0 && <div className="flex flex-wrap items-center gap-2">
+             {schedule.length > 1 && <select className={`${control} sm:w-auto`} aria-label="Pilih jadwal yang disesuaikan" value={scheduleRowToAdjust} disabled={busy} onChange={event => selectScheduleAdjustment({ schedule, row: event.target.value })}>
+               <option value="">Pilih jadwal yang disesuaikan</option>
+               {schedule.map((row, index) => <option key={index} value={index}>{index + 1}. {correctionMethodLabel(row.method)} · {money(row.amount)}{row.dueDate ? ` · ${correctionDate(row.dueDate)}` : ""}</option>)}
+             </select>}
+             <button type="button" className={action} disabled={busy || !canAdjustSchedule} onClick={applyScheduleDifference}>{schedule.length === 1 ? "Samakan nominal jadwal" : "Terapkan selisih ke jadwal"}</button>
+             {scheduleRow && !canAdjustSchedule && <p>Selisih tidak dapat diterapkan pada jadwal ini. Sesuaikan nominal di Jadwal pembayaran.</p>}
+           </div>}
+         </div>}
+         <div className="flex flex-wrap justify-end gap-2">
+           <button type="button" className={action} onClick={onClose} disabled={busy}>Batal</button>
+           <button type="submit" className={`${action} bg-cyan-700 text-white`} disabled={busy || !reason.trim()}>{busy ? "Memeriksa…" : "Tinjau dampak"}</button>
+         </div>
+       </div>
     </form>}
     {stage === "catalog" && <section aria-label="Pilihan harga katalog" className="space-y-4">
       <h3 ref={stageRef} tabIndex={-1} className="text-lg font-bold">Harga beli berubah. Koreksi katalog juga?</h3><p className="text-sm">Pilih HPP dan harga jual secara terpisah. Harga yang tidak dipilih tetap seperti semula.</p>

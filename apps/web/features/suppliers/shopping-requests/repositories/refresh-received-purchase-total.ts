@@ -32,7 +32,7 @@ export async function refreshReceivedPurchaseTotal(
   }
   if (purchase.totalBasis === "ORDERED" && audits.every(({ afterSnapshot }) =>
     afterSnapshot && typeof afterSnapshot === "object" && !Array.isArray(afterSnapshot) &&
-    afterSnapshot.kind === "PAYMENT_ONLY")) return;
+    (afterSnapshot.kind === "PAYMENT_ONLY" || afterSnapshot.preservePurchaseTotal === true))) return;
   if (purchase.totalBasis === "ORDERED") {
     const received = await tx.inventoryInboundReceipt.count({ where: { goodsPurchaseId: purchase.id, storeId: input.storeId, status: "APPROVED" } });
     if (!received) return;
