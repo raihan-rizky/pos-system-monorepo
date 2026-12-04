@@ -18,6 +18,9 @@ export const CHANGELOG: ChangeEntry[] = [
       { title: "Buka Giro Pembelian", detail: "Di Keuangan → Hutang Pemasok, periksa jadwal dan sisa Giro." },
       { title: "Perbarui jadwal bila perlu", detail: "Ubah tanggal melalui koreksi pembayaran sebelum Giro lunas." },
       { title: "Periksa laporan bulan jatuh tempo", detail: "Lihat status Lunas dan pengeluaran Giro pada periode tersebut." },
+    ],
+  },
+  {
     id: "filter-status-bayar-piutang",
     date: "2026-12-05",
     revision: 1,
