@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/features/keuangan/services/giro-due-reconciliation", () => ({ reconcileDueGiro: async () => {} }));
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 import * as XLSX from "xlsx-js-style";
 import { buildMonthlyWorkbook, serializeMonthlyWorkbook } from "@/features/financial-report/helpers/monthly-workbook";
