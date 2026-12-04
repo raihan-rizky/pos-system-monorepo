@@ -4,6 +4,8 @@ import { requirePermission, handleAuthError, canAuthenticatedUserPerform } from 
 import { requireReceivableChangePermission } from "@/features/customer-debt/server/receivable-permission";
 import { ReceivableAuthorizationError } from "@/features/customer-debt/helpers/receivable-authorization";
 import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
+import { recordTransactionActivity, type TransactionActivityInput } from "@/features/transaction-activity/server/record";
+import { paymentMethodLabel, recordReceivablePaymentActivity, transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 import { z } from "zod";
 import { containsTransactionNoteAnnotations, mergeTransactionUserNote } from "@/app/(main)/history/helpers/transaction-note";
 
@@ -39,6 +41,43 @@ function canEditTransactionNote(transaction: {
 }) {
   return NOTE_EDITABLE_STATUSES.has(transaction.status) && !transaction.printingSubcategory &&
     !transaction.printingReceipt && transaction.suratJalan.length === 0;
+}
+
+type EditableTransactionDetails = {
+  customerName?: string | null;
+  salesName?: string | null;
+  salespersonId?: string | null;
+  note?: string | null;
+};
+
+async function recordEditedDetails(
+  tx: Prisma.TransactionClient,
+  activity: Pick<TransactionActivityInput, "storeId" | "transactionId" | "invoiceNumber" | "actor">,
+  before: EditableTransactionDetails & { paymentMethod: string; payments?: Array<{ method: string }> },
+  updates: EditableTransactionDetails,
+  paymentMethod?: string,
+) {
+  const changedDetails = [
+    updates.customerName !== undefined && updates.customerName !== before.customerName ? "pelanggan" : null,
+    (updates.salesName !== undefined && updates.salesName !== before.salesName) ||
+      (updates.salespersonId !== undefined && updates.salespersonId !== before.salespersonId) ? "sales" : null,
+    updates.note !== undefined && updates.note !== before.note ? "catatan" : null,
+  ].filter(detail => detail !== null);
+  if (changedDetails.length) {
+    await recordTransactionActivity(tx, {
+      ...activity, source: "transaction", kind: "transaction.edited", label: "Detail transaksi diubah",
+      summary: changedDetails.join(", "),
+    });
+  }
+
+  const priorTender = before.payments?.length === 1 ? before.payments[0].method : before.paymentMethod;
+  if (paymentMethod !== undefined && (paymentMethod !== before.paymentMethod || paymentMethod !== priorTender)) {
+    await recordTransactionActivity(tx, {
+      ...activity, source: "payment", kind: "payment.method_changed", label: "Metode pembayaran diubah",
+      previousValue: paymentMethodLabel(paymentMethod === before.paymentMethod ? priorTender : before.paymentMethod),
+      nextValue: paymentMethodLabel(paymentMethod),
+    });
+  }
 }
 
 const updateTransactionSchema = z.object({
@@ -200,10 +239,7 @@ export async function PATCH(
         printingSubcategory: true,
         printingReceipt: { select: { id: true } },
         suratJalan: { select: { id: true }, take: 1 },
-        payments: {
-          select: { id: true },
-          take: 2,
-        },
+
       },
     });
 
@@ -261,14 +297,6 @@ export async function PATCH(
     if (salespersonId !== undefined) updateData.salespersonId = salespersonId || null;
     if (customerName !== undefined) updateData.customerName = customerName || null;
     if (paymentMethod !== undefined) updateData.paymentMethod = paymentMethod;
-    if (paymentMethod !== undefined && existingTransaction.payments.length === 1) {
-      updateData.payments = {
-        updateMany: {
-          where: {},
-          data: { method: paymentMethod },
-        },
-      };
-    }
     if (status !== undefined && status !== existingTransaction.status) updateData.status = status;
 
     if (Object.keys(updateData).length === 0 && note === undefined) {
@@ -306,18 +334,29 @@ export async function PATCH(
         if (result === "ALREADY_VOIDED" && note !== undefined) {
           throw new TransactionNoteConflictError();
         }
-        if (result === "APPLIED" && note !== undefined) {
+        if (result === "APPLIED" && (note !== undefined || Object.keys(transactionUpdates).length > 0)) {
           const current = await tx.transaction.findFirstOrThrow({
             where: { id, storeId },
-            select: { note: true, printingSubcategory: true, printingReceipt: { select: { id: true } }, suratJalan: { select: { id: true }, take: 1 } },
+            select: {
+              invoiceNumber: true, draftNumber: true, note: true, customerName: true, salesName: true, salespersonId: true,
+              paymentMethod: true, payments: { select: { method: true }, take: 2 },
+              printingSubcategory: true, printingReceipt: { select: { id: true } }, suratJalan: { select: { id: true }, take: 1 },
+            },
           });
-          if (current.note !== expectedNote || !canEditTransactionNote({ ...current, status: statusBeforeReversal })) {
-            throw new TransactionNoteConflictError();
+          if (note !== undefined) {
+            if (current.note !== expectedNote || !canEditTransactionNote({ ...current, status: statusBeforeReversal })) {
+              throw new TransactionNoteConflictError();
+            }
+            transactionUpdates.note = mergeTransactionUserNote(current.note, note);
           }
-          transactionUpdates.note = mergeTransactionUserNote(current.note, note);
-        }
-        if (result === "APPLIED" && Object.keys(transactionUpdates).length > 0) {
+          if (paymentMethod !== undefined && current.payments.length === 1) {
+            transactionUpdates.payments = { updateMany: { where: {}, data: { method: paymentMethod } } };
+          }
           await tx.transaction.update({ where: { id }, data: transactionUpdates });
+          await recordEditedDetails(tx, {
+            storeId, transactionId: id, invoiceNumber: current.invoiceNumber ?? current.draftNumber,
+            actor: { id: user.id, name: user.name || user.username },
+          }, current, transactionUpdates, paymentMethod);
         }
         if (result === "APPLIED" && receiptBefore) {
           await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
@@ -391,79 +430,106 @@ export async function PATCH(
       },
     });
 
-    const updated = user.role === "SALES" || note !== undefined || status !== undefined || paymentMethod !== undefined || customerName !== undefined
-      ? await db.$transaction(async (tx) => {
-          const owner = await tx.transaction.findFirstOrThrow({ where: { id, storeId }, select: { customerId: true } });
-          if (owner.customerId) await tx.$queryRaw`SELECT "id" FROM "pos_customers" WHERE "id" = ${owner.customerId} AND "storeId" = ${storeId} FOR UPDATE`;
-          await tx.$queryRaw`SELECT "id" FROM "pos_transactions" WHERE "id" = ${id} AND "storeId" = ${storeId} FOR UPDATE`;
-          const current = await tx.transaction.findFirstOrThrow({
-            where: { id, storeId },
-            select: { customerId: true, customerName: true, total: true, amountPaid: true, paymentMethod: true, status: true, note: true, printingSubcategory: true, printingReceipt: { select: { id: true } }, suratJalan: { select: { id: true }, take: 1 } },
+    const updated = await db.$transaction(async (tx) => {
+      const owner = await tx.transaction.findFirstOrThrow({ where: { id, storeId }, select: { customerId: true } });
+      if (owner.customerId) await tx.$queryRaw`SELECT "id" FROM "pos_customers" WHERE "id" = ${owner.customerId} AND "storeId" = ${storeId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "pos_transactions" WHERE "id" = ${id} AND "storeId" = ${storeId} FOR UPDATE`;
+      const current = await tx.transaction.findFirstOrThrow({
+        where: { id, storeId },
+        select: {
+          invoiceNumber: true, draftNumber: true, customerId: true, customerName: true,
+          salesName: true, salespersonId: true, total: true, amountPaid: true, paymentMethod: true, status: true,
+          note: true, printingSubcategory: true, printingReceipt: { select: { id: true } },
+          suratJalan: { select: { id: true }, take: 1 }, payments: { select: { method: true }, take: 2 },
+        },
+      });
+      if (current.customerId !== owner.customerId || current.status !== existingTransaction.status) throw new TransactionNoteConflictError();
+      const before = { ...current, total: Number(current.total), amountPaid: Number(current.amountPaid) };
+      const nextStatus = status ?? current.status;
+      const nextPaymentMethod = paymentMethod ?? current.paymentMethod;
+      const remainingBalance = before.total - before.amountPaid;
+      const settlementAmount =
+        nextStatus === "COMPLETED" &&
+        nextPaymentMethod !== "TEMPO" &&
+        isActiveDebt(before) &&
+        Number.isFinite(remainingBalance) &&
+        remainingBalance > 0
+          ? remainingBalance
+          : 0;
+      if (settlementAmount > 0) updateData.amountPaid = before.total;
+      await requireReceivableChangePermission(before, {
+        ...before,
+        status: nextStatus,
+        paymentMethod: nextPaymentMethod,
+        ...(settlementAmount > 0 ? { amountPaid: before.total } : {}),
+        customerName: customerName === undefined ? current.customerName : customerName || null,
+      });
+      if (note !== undefined) {
+        if (current.note !== expectedNote || !canEditTransactionNote(current)) throw new TransactionNoteConflictError();
+        updateData.note = mergeTransactionUserNote(current.note, note);
+      }
+      const receiptBefore = shouldRecordReceiptChange(user, current.status)
+        ? await captureReceiptSnapshot(tx, storeId, id)
+        : null;
+      if (paymentMethod !== undefined && current.payments.length === 1) {
+        updateData.payments = { updateMany: { where: {}, data: { method: paymentMethod } } };
+      }
+      const result = await persistUpdate(tx);
+      const activity = {
+        storeId,
+        transactionId: id,
+        invoiceNumber: current.invoiceNumber ?? current.draftNumber,
+        actor: { id: user.id, name: user.name || user.username },
+      };
+      if (settlementAmount > 0) {
+        if (current.customerId) {
+          const customerUpdate = await tx.customer.updateMany({
+            where: {
+              id: current.customerId,
+              storeId,
+              totalDebt: { gte: settlementAmount },
+            },
+            data: {
+              totalDebt: { decrement: settlementAmount },
+              totalSpent: { increment: settlementAmount },
+              lastVisitAt: new Date(),
+            },
           });
-          if (current.customerId !== owner.customerId || current.status !== existingTransaction.status) throw new TransactionNoteConflictError();
-          const before = { ...current, total: Number(current.total), amountPaid: Number(current.amountPaid) };
-          const nextStatus = status ?? current.status;
-          const nextPaymentMethod = paymentMethod ?? current.paymentMethod;
-          const remainingBalance = before.total - before.amountPaid;
-          const settlementAmount =
-            nextStatus === "COMPLETED" &&
-            nextPaymentMethod !== "TEMPO" &&
-            isActiveDebt(before) &&
-            Number.isFinite(remainingBalance) &&
-            remainingBalance > 0
-              ? remainingBalance
-              : 0;
-          if (settlementAmount > 0) updateData.amountPaid = before.total;
-          await requireReceivableChangePermission(before, {
-            ...before,
-            status: nextStatus,
+
+          if (customerUpdate.count !== 1) throw new ReceivableSettlementConflictError();
+        }
+
+        await tx.debtPaymentLog.createMany({
+          data: [{
+            transactionId: id,
+            customerId: current.customerId,
+            storeId,
+            amount: settlementAmount,
             paymentMethod: nextPaymentMethod,
-            ...(settlementAmount > 0 ? { amountPaid: before.total } : {}),
-            customerName: customerName === undefined ? current.customerName : customerName || null,
-          });
-          if (note !== undefined) {
-            if (current.note !== expectedNote || !canEditTransactionNote(current)) throw new TransactionNoteConflictError();
-            updateData.note = mergeTransactionUserNote(current.note, note);
-          }
-          const receiptBefore = shouldRecordReceiptChange(user, current.status)
-            ? await captureReceiptSnapshot(tx, storeId, id)
-            : null;
-          const result = await persistUpdate(tx);
-          if (settlementAmount > 0) {
-            if (current.customerId) {
-              const customerUpdate = await tx.customer.updateMany({
-                where: {
-                  id: current.customerId,
-                  storeId,
-                  totalDebt: { gte: settlementAmount },
-                },
-                data: {
-                  totalDebt: { decrement: settlementAmount },
-                  totalSpent: { increment: settlementAmount },
-                  lastVisitAt: new Date(),
-                },
-              });
+            note: null,
+          }],
+        });
+        await recordReceivablePaymentActivity(tx, {
+          ...activity, amount: settlementAmount, methods: [nextPaymentMethod],
+          previousBalance: remainingBalance, remainingBalance: 0,
+        });
+      } else if (nextStatus !== current.status) {
+        const refunded = nextStatus === "REFUNDED";
+        await recordTransactionActivity(tx, {
+          ...activity, source: "transaction",
+          kind: refunded ? "transaction.refunded" : "transaction.status_changed",
+          label: refunded ? "Refund transaksi dicatat" : "Status transaksi diubah",
+          previousValue: transactionStatusLabel(current.status), nextValue: transactionStatusLabel(nextStatus),
+        });
+      }
 
-              if (customerUpdate.count !== 1) throw new ReceivableSettlementConflictError();
-            }
+      await recordEditedDetails(tx, activity, current, updateData, settlementAmount > 0 ? undefined : paymentMethod);
 
-            await tx.debtPaymentLog.createMany({
-              data: [{
-                transactionId: id,
-                customerId: current.customerId,
-                storeId,
-                amount: settlementAmount,
-                paymentMethod: nextPaymentMethod,
-                note: null,
-              }],
-            });
-          }
-          if (receiptBefore) {
-            await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
-          }
-          return result;
-        })
-      : await persistUpdate(db);
+      if (receiptBefore) {
+        await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
+      }
+      return result;
+    });
 
     return NextResponse.json(updated);
   } catch (error: any) {

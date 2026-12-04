@@ -6,6 +6,7 @@ import {
 } from "@/features/keuangan/helpers/keuangan-core";
 import { classifyAutomaticExpense } from "@/features/keuangan/helpers/automatic-expense";
 import { getLogger } from "@/lib/logger";
+import { recordLinkedExpenseActivity } from "@/features/transaction-activity/server/expense";
 import { apiError } from "@/lib/api/responses";
 import { NextResponse } from "next/server";
 import { customExpenseCategoryKey } from "@/features/keuangan/helpers/category-meta";
@@ -16,6 +17,20 @@ import { jakartaToday } from "@/features/keuangan/helpers/supplier-payable-input
 import { linkTransferAllocations, type ManualTransferAllocationInput } from "@/features/keuangan/services/manual-transfer-allocation-service";
 import { lockTransferAllocationPayables } from "@/features/keuangan/services/lock-transfer-allocation-payables";
 import { ManualPayableReconciliationError } from "@/features/keuangan/services/manual-payable-reconciliation";
+
+const expenseEditSelect = {
+  id: true, applicantName: true, category: true, reportCategory: true, customCategoryId: true,
+  description: true, amount: true, changeAmount: true, occurredAt: true, createdAt: true,
+  transactionId: true, attachmentUrl: true,
+} as const;
+
+function expenseChanged(before: Prisma.ExpenseGetPayload<{ select: typeof expenseEditSelect }>, after: typeof before) {
+  return before.applicantName !== after.applicantName || before.category !== after.category ||
+    before.reportCategory !== after.reportCategory || before.customCategoryId !== after.customCategoryId ||
+    before.description !== after.description || before.attachmentUrl !== after.attachmentUrl ||
+    Number(before.amount) !== Number(after.amount) || Number(before.changeAmount) !== Number(after.changeAmount) ||
+    before.occurredAt.getTime() !== after.occurredAt.getTime();
+}
 
 const log = getLogger("api:finance:expenses:id");
 export const dynamic = "force-dynamic";
@@ -40,6 +55,7 @@ export async function PATCH(
         backdatedPurchaseDueId: true,
         backdatedPurchasePaymentId: true,
         customCategoryId: true,
+        transactionId: true,
         attachmentUrl: true,
         manualPurchasePaymentMethod: true,
       },
@@ -129,8 +145,8 @@ export async function PATCH(
       if (!category) return apiError("Kategori tidak ditemukan.", 422, { code: "ValidationError" });
     }
     const occurredAt = new Date(`${data.occurredAt}T00:00:00+07:00`);
-    const updateExpense = (client: Pick<Prisma.TransactionClient, "expense">) => client.expense.update({
-      where: { id, storeId, deletedAt: null },
+    const updateExpense = (client: Pick<Prisma.TransactionClient, "expense">, transactionId = existing.transactionId ?? null) => client.expense.update({
+      where: { id, storeId, deletedAt: null, transactionId },
       data: {
         applicantName: data.applicantName.trim(),
         category: data.category,
@@ -144,23 +160,11 @@ export async function PATCH(
         attachmentUrl: nextAttachment,
         manualPurchasePaymentMethod: isManualTransfer ? 'TRANSFER' : null,
       },
-      select: {
-        id: true,
-        applicantName: true,
-        category: true,
-        reportCategory: true,
-        customCategoryId: true,
-        description: true,
-        amount: true,
-        changeAmount: true,
-        occurredAt: true,
-        createdAt: true,
-        transactionId: true,
-        attachmentUrl: true,
-      },
+      select: expenseEditSelect,
     });
+    const actor = { id: user.id, name: user.name || user.username };
     const updated = isManualTransfer ? await db.$transaction(async tx => {
-      const locked = await tx.$queryRaw<{ id: string; updatedAt: Date; attachmentUrl: string | null }[]>`SELECT "id", "updatedAt", "attachmentUrl" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} AND "deletedAt" IS NULL AND "manualPurchasePaymentMethod" = 'TRANSFER' FOR UPDATE`;
+      const locked = await tx.$queryRaw<{ id: string; updatedAt: Date; attachmentUrl: string | null; transactionId: string | null }[]>`SELECT "id", "updatedAt", "attachmentUrl", "transactionId" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} AND "deletedAt" IS NULL AND "manualPurchasePaymentMethod" = 'TRANSFER' FOR UPDATE`;
       const resources = [
         { resource: "expense.manual_transfer", action: "update" as const },
         { resource: "expense.manual_transfer.edit", action: "update" as const },
@@ -193,10 +197,24 @@ export async function PATCH(
           throw new ManualPayableReconciliationError("Nominal atau tanggal transfer tidak sesuai dengan alokasi hutang. Ubah alokasi terlebih dahulu.", 409);
         }
       }
-      const expense = await updateExpense(tx);
+      const expense = await updateExpense(tx, locked[0].transactionId ?? null);
       if (allocations) await linkTransferAllocations(tx, { storeId, expenseId: id, actorId: user.id, todayWib: jakartaToday(), authorizeAfterLocks: () => authorize(), authorizeAutomaticCorrection: () => authorize(true) }, allocations);
+      await recordLinkedExpenseActivity(tx, { storeId, transactionId: locked[0].transactionId, action: "detached", actor });
       return expense;
-    }, { isolationLevel: "ReadCommitted" }) : await updateExpense(db);
+    }, { isolationLevel: "ReadCommitted" }) : existing.transactionId || data.transactionId ? await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} FOR UPDATE`;
+      const before = await tx.expense.findFirst({ where: { id, storeId, deletedAt: null }, select: expenseEditSelect });
+      if (!before) throw new ManualPayableReconciliationError("Pengeluaran tidak ditemukan.", 404);
+
+      const expense = await updateExpense(tx, before.transactionId);
+      if (before.transactionId !== expense.transactionId) {
+        await recordLinkedExpenseActivity(tx, { storeId, transactionId: before.transactionId, action: "detached", actor });
+        await recordLinkedExpenseActivity(tx, { storeId, transactionId: expense.transactionId, action: "attached", actor });
+      } else if (expense.transactionId && expenseChanged(before, expense)) {
+        await recordLinkedExpenseActivity(tx, { storeId, transactionId: expense.transactionId, action: "updated", actor });
+      }
+      return expense;
+    }) : await updateExpense(db);
 
     const amount = Number(updated.amount.toString());
     const changeAmount = Number(updated.changeAmount.toString());
@@ -213,6 +231,7 @@ export async function PATCH(
     const authErr = handleAuthError(error);
     if (authErr) return authErr;
     if (error instanceof ManualPayableReconciliationError) return apiError(error.message, error.status, { code: error.status === 403 ? "Forbidden" : error.status === 404 ? "NotFound" : error.status === 422 ? "ValidationError" : "Conflict" });
+    if ((error as { code?: string })?.code === "P2025") return apiError("Pengeluaran sudah berubah. Muat ulang sebelum mencoba lagi.", 409, { code: "Conflict" });
     log.error("Failed to update expense", error);
     return apiError("Failed to update expense", 500, { code: "InternalError" });
   }
@@ -236,6 +255,7 @@ export async function DELETE(
         goodsPurchaseId: true,
         backdatedPurchaseDueId: true,
         backdatedPurchasePaymentId: true,
+        transactionId: true,
         manualPurchasePaymentMethod: true,
       },
     });
@@ -258,9 +278,14 @@ export async function DELETE(
         data: { id, deletedAt: existing.deletedAt },
       });
     }
-    const removeExpense = (client: Pick<Prisma.TransactionClient, "expense">) => client.expense.update({ where: { id, storeId }, data: { deletedAt: new Date() }, select: { id: true, deletedAt: true } });
+    const removeExpense = (client: Pick<Prisma.TransactionClient, "expense">, transactionId = existing.transactionId ?? null) => client.expense.update({
+      where: { id, storeId, deletedAt: null, transactionId },
+      data: { deletedAt: new Date() },
+      select: { id: true, deletedAt: true },
+    });
+    const actor = { id: user.id, name: user.name || user.username };
     const updated = existing.manualPurchasePaymentMethod === "TRANSFER" ? await db.$transaction(async tx => {
-      const locked = await tx.$queryRaw<{ id: string; deletedAt: Date | null }[]>`SELECT "id", "deletedAt" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} AND "manualPurchasePaymentMethod" = 'TRANSFER' FOR UPDATE`;
+      const locked = await tx.$queryRaw<{ id: string; deletedAt: Date | null; transactionId: string | null }[]>`SELECT "id", "deletedAt", "transactionId" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} AND "manualPurchasePaymentMethod" = 'TRANSFER' FOR UPDATE`;
       if (locked.length && !locked[0].deletedAt) await tx.$executeRaw`LOCK TABLE "pos_expenses" IN ROW EXCLUSIVE MODE`;
       if (!await authorizeInTransaction(tx, user, { resources: [{ resource: "expense.manual_transfer", action: "delete" }], page: "/keuangan" })) {
         throw new ManualPayableReconciliationError("Sesi atau izin pengguna berubah. Muat ulang halaman dan coba lagi.", 403);
@@ -269,8 +294,22 @@ export async function DELETE(
       if (locked[0].deletedAt) return locked[0];
       const linked = await tx.manualTransferAllocation.findMany({ where: { expenseId: id, storeId }, select: { id: true }, take: 1 });
       if (linked.length) throw new ManualPayableReconciliationError("Lepaskan alokasi hutang sebelum menghapus transfer.", 409);
-      return removeExpense(tx);
-    }, { isolationLevel: "ReadCommitted" }) : await removeExpense(db);
+      const removed = await removeExpense(tx, locked[0].transactionId ?? null);
+      await recordLinkedExpenseActivity(tx, { storeId, transactionId: locked[0].transactionId, action: "removed", actor });
+      return removed;
+    }, { isolationLevel: "ReadCommitted" }) : existing.transactionId ? await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "pos_expenses" WHERE "id" = ${id} AND "storeId" = ${storeId} FOR UPDATE`;
+      const before = await tx.expense.findFirst({
+        where: { id, storeId },
+        select: { id: true, deletedAt: true, transactionId: true },
+      });
+      if (!before) throw new ManualPayableReconciliationError("Pengeluaran tidak ditemukan.", 404);
+      if (before.deletedAt) return before;
+
+      const removed = await removeExpense(tx, before.transactionId);
+      await recordLinkedExpenseActivity(tx, { storeId, transactionId: before.transactionId, action: "removed", actor });
+      return removed;
+    }) : await removeExpense(db);
     return NextResponse.json({
       data: { id: updated.id, deletedAt: updated.deletedAt },
     });
@@ -278,6 +317,7 @@ export async function DELETE(
     const authErr = handleAuthError(error);
     if (authErr) return authErr;
     if (error instanceof ManualPayableReconciliationError) return apiError(error.message, error.status, { code: error.status === 403 ? "Forbidden" : error.status === 404 ? "NotFound" : "Conflict" });
+    if ((error as { code?: string })?.code === "P2025") return apiError("Pengeluaran sudah berubah. Muat ulang sebelum mencoba lagi.", 409, { code: "Conflict" });
     log.error("Failed to delete expense", error);
     return apiError("Failed to delete expense", 500, { code: "InternalError" });
   }

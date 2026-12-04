@@ -80,6 +80,7 @@ describe("POST /api/transactions/[id]/pay-debt", () => {
           createMany: debtPaymentLogCreateManyMock,
         },
         transactionReceiptChange: { create: receiptChangeCreateMock },
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
         user: { findMany: ownerFindManyMock },
         notification: { createMany: notificationCreateManyMock },
       }),

@@ -8,6 +8,7 @@ import {
   type ExpenseCategory,
 } from "@/features/keuangan/helpers/keuangan-core";
 import { getLogger } from "@/lib/logger";
+import { recordLinkedExpenseActivity } from "@/features/transaction-activity/server/expense";
 import {
   apiError,
   buildPaginationMeta,
@@ -237,7 +238,14 @@ export async function POST(request: Request) {
         if (allocations.length) await linkTransferAllocations(tx, { storeId, expenseId: expense.id, actorId: user.id, todayWib: jakartaToday(), authorizeAfterLocks: () => authorize(), authorizeAutomaticCorrection: () => authorize(true) }, allocations);
         await tx.manualTransferAttempt.updateMany({ where: { id: attempt.id, storeId, userId: user.id }, data: { completedAt: new Date() } });
         return expense;
-      }, { isolationLevel: "ReadCommitted" }) : await createExpense(db);
+      }, { isolationLevel: "ReadCommitted" }) : data.transactionId ? await db.$transaction(async tx => {
+        const expense = await createExpense(tx);
+        await recordLinkedExpenseActivity(tx, {
+          storeId, transactionId: expense.transactionId, action: "attached",
+          actor: { id: user.id, name: user.name || user.username },
+        });
+        return expense;
+      }) : await createExpense(db);
     } catch (error) {
       if (!isManualTransfer || !error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') throw error;
       const existing = await db.$transaction(async tx => {

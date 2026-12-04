@@ -3,6 +3,7 @@ import { db, type Prisma } from "@pos/db";
 import { z } from "zod";
 import { handleAuthError, requirePermission } from "@/lib/rbac/guard";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 import { calculateQuotationTotals, MAX_QUOTATION_AMOUNT, roundQuotationAmount } from "@/features/nota-penawaran/helpers/quotation-items";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ async function readDraft(client: Pick<Prisma.TransactionClient, "transaction">, 
     where: { id, storeId },
     select: {
       ...totalsSelect,
+      draftNumber: true,
       items: { where: { quotationUnit: { not: null } }, orderBy: [{ quotationPosition: "asc" }, { id: "asc" }], select: itemSelect },
     },
   });
@@ -138,6 +140,11 @@ export async function POST(request: Request, { params }: Context) {
       }
       await tx.transactionItem.createMany({ data: rows });
       const updated = await tx.transaction.update({ where: { id }, data: totals, select: totalsSelect });
+      await recordTransactionActivity(tx, {
+        storeId, transactionId: id, invoiceNumber: draft.draftNumber,
+        source: "transaction", kind: "draft.quotation_items_added", label: "Item penawaran ditambahkan",
+        summary: rows.length + " baris item", actor: { id: user.id, name: user.name || user.username },
+      });
       return {
         items: [...draft.items.map(publicItem), ...rows.map(({ transactionId: _transactionId, unitCost: _cost, ...row }) => publicItem(row))],
         tax: taxResponse(updated),

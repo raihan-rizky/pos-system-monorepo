@@ -162,6 +162,7 @@ describe("POST /api/transactions printing service items", () => {
     dbTransactionMock.mockImplementation(async (callback: any) =>
       callback({
         transaction: { create: transactionCreateMock },
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
         product: {
           findMany: productFindManyMock,
           updateMany: productUpdateManyMock,

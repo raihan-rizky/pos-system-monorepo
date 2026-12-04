@@ -3,6 +3,7 @@ import { db, type Prisma } from "@pos/db";
 import { z } from "zod";
 import { handleAuthError, requirePermission } from "@/lib/rbac/guard";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 
 const log = getLogger("api:transactions:document-item-names");
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ async function readDraft(client: Pick<Prisma.TransactionClient, "transaction">, 
     where: { id, storeId },
     select: {
       id: true,
+      draftNumber: true,
       status: true,
       items: {
         where: { quotationUnit: null },
@@ -104,6 +106,14 @@ export async function PATCH(request: Request, { params }: Context) {
           data: { documentName: change.documentName },
         });
         if (updated.count !== 1) throw new DocumentItemNamesError(409, conflictMessage);
+      }
+      const changedCount = draft.items.filter(item => changes.get(item.id)!.documentName !== item.documentName).length;
+      if (changedCount > 0) {
+        await recordTransactionActivity(tx, {
+          storeId, transactionId: id, invoiceNumber: draft.draftNumber,
+          source: "document", kind: "document.item_names_changed", label: "Nama item pada nota diubah",
+          summary: changedCount + " baris item", actor: { id: user.id, name: user.name || user.username },
+        });
       }
       return draft.items.map(item => ({ ...item, documentName: changes.get(item.id)!.documentName }));
     }, { isolationLevel: "Serializable" });

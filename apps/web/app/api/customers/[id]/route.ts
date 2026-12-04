@@ -16,6 +16,7 @@ import {
 import { requireCustomerDebtIdentityPermission } from "@/features/customer-debt/server/customer-identity-authorization";
 
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivities } from "@/features/transaction-activity/server/record";
 
 const log = getLogger("api:customers:id");
 export const dynamic = "force-dynamic";
@@ -263,8 +264,17 @@ export async function DELETE(
       if (!current) return "missing";
       if (await tx.customerReceivable.count({ where: { customerId: customer.id, storeId } }) > 0) return "history";
       await requireCustomerDebtIdentityPermission(tx, storeId, user, current, null);
-      await tx.transaction.updateMany({ where: { customerId: customer.id, storeId }, data: { customerId: null } });
+      const detached = await tx.transaction.updateManyAndReturn({
+        where: { customerId: customer.id, storeId },
+        data: { customerId: null },
+        select: { id: true, invoiceNumber: true, draftNumber: true },
+      });
       await tx.customer.delete({ where: { id: customer.id } });
+      await recordTransactionActivities(tx, detached.map(invoice => ({
+        storeId, transactionId: invoice.id, invoiceNumber: invoice.invoiceNumber ?? invoice.draftNumber,
+        source: "transaction", kind: "transaction.customer_detached", label: "Tautan pelanggan dilepas setelah pelanggan dihapus",
+        actor: { id: user.id, name: user.name || user.username },
+      })));
       return "deleted";
     });
     if (result === "missing") return NextResponse.json({ message: "Pelanggan tidak ditemukan." }, { status: 404 });

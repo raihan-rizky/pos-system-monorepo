@@ -8,6 +8,7 @@ const expenseCountMock = vi.hoisted(() => vi.fn());
 const expenseCreateMock = vi.hoisted(() => vi.fn());
 const transactionFindFirstMock = vi.hoisted(() => vi.fn());
 const recognizedMock = vi.hoisted(() => vi.fn());
+const activityCreateManyMock = vi.hoisted(() => vi.fn().mockResolvedValue({ count: 1 }));
 
 vi.mock("@/features/keuangan/services/recognized-finance", () => ({ loadRecognizedExpenses: recognizedMock }));
 
@@ -27,6 +28,11 @@ vi.mock("@pos/db", () => ({
     transaction: {
       findFirst: transactionFindFirstMock,
     },
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      expense: { create: expenseCreateMock },
+      transaction: { findFirst: transactionFindFirstMock },
+      transactionActivity: { createMany: activityCreateManyMock },
+    }),
   },
 }));
 
@@ -96,6 +102,25 @@ describe("finance expenses routes", () => {
         hasMissingCostSnapshot: true,
       }),
     );
+  });
+
+  it("records a verified invoice link when an expense is created without exposing private details", async () => {
+    transactionFindFirstMock.mockResolvedValue({ id: "tx-1", invoiceNumber: "INV-1" });
+    expenseCreateMock.mockImplementationOnce(async ({ data }) => ({ ...data, id: "expense-1" }));
+    const response = await POST(new Request("http://localhost/api/finance/expenses", {
+      method: "POST",
+      body: JSON.stringify({
+        applicantName: "Contoh nama", category: "SUPPLIES", amount: 23000, changeAmount: 0,
+        occurredAt: "2026-06-01", transactionId: "tx-1", description: "Rincian privat",
+      }),
+    }));
+    expect(response.status).toBe(201);
+    const activities = activityCreateManyMock.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([expect.objectContaining({
+      storeId: "store-1", transactionId: "tx-1", invoiceNumber: "INV-1", source: "transaction",
+      kind: "transaction.expense-attached", actorId: "user-1", summary: null,
+    })]);
+    expect(JSON.stringify(activities)).not.toMatch(/23000|Rincian privat|Contoh nama/);
   });
 
   it("rejects linked transactions from another store", async () => {

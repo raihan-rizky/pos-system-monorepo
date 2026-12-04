@@ -19,6 +19,7 @@ import { getReceiptShipmentVersion, persistReceiptShipmentChanges } from "@/feat
 import { SuratJalanDocumentError } from "@/features/surat-jalan/helpers/surat-jalan-document";
 import { mergeTransactionUserNote } from "@/app/(main)/history/helpers/transaction-note";
 import { getFinalReceiptDocumentName } from "@/features/transaction-history/helpers/receipt-item-name";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 
 const patchItemsSchema = z.object({
   items: z.array(
@@ -197,7 +198,8 @@ export async function PATCH(
       const current = await tx.transaction.findFirst({
         where: { id, storeId },
         select: {
-          status: true, customerId: true, customerName: true, salesName: true, note: true, paymentMethod: true,
+          invoiceNumber: true, draftNumber: true, status: true, customerId: true, customerName: true,
+          salesName: true, note: true, paymentMethod: true,
           total: true, amountPaid: true, change: true, discount: true, tax: true, taxRate: true, taxMethod: true,
           stockDeductionSource: true, items: true, suratJalan: { orderBy: { sequence: "asc" }, include: { items: true } },
         },
@@ -466,6 +468,8 @@ export async function PATCH(
         };
       });
       const retainedIds = itemWrites.flatMap(item => item.sourceItemId ? [item.sourceItemId] : []);
+      const nextSalesName = receiptEdit?.salesName === undefined ? current.salesName : receiptEdit.salesName || null;
+      const nextNote = receiptEdit?.note === undefined ? current.note : mergeTransactionUserNote(current.note, receiptEdit.note);
       // Keep existing rows until shipment links are reconciled, including rows about to be removed.
       await tx.transaction.update({
         where: { id },
@@ -474,8 +478,8 @@ export async function PATCH(
           tax,
           total,
           ...(receiptEdit?.customerName !== undefined ? { customerName: nextCustomerName } : {}),
-          ...(receiptEdit?.salesName !== undefined ? { salesName: receiptEdit.salesName || null } : {}),
-          ...(receiptEdit?.note !== undefined ? { note: mergeTransactionUserNote(current.note, receiptEdit.note) } : {}),
+          ...(receiptEdit?.salesName !== undefined ? { salesName: nextSalesName } : {}),
+          ...(receiptEdit?.note !== undefined ? { note: nextNote } : {}),
           ...(total !== Number(existingTx.total) ? {
             amountPaid: payment.amountPaid,
             change: payment.change,
@@ -509,6 +513,32 @@ export async function PATCH(
           if (updatedCustomer.count !== 1) throw new Error("TRANSACTION_ITEMS_CHANGED");
         }
       }
+      const changedRows = itemWrites.filter(({ sourceItemId, data }) => {
+        const previous = sourceItemId ? currentItemsById.get(sourceItemId) : null;
+        return !previous || previous.productId !== data.productId || previous.productName !== data.productName ||
+          (previous.receiptDocumentName ?? null) !== data.receiptDocumentName ||
+          previous.quantity !== data.quantity || Number(previous.unitPrice) !== data.unitPrice ||
+          Number(previous.subtotal) !== data.subtotal || Number(previous.discount) !== data.discount ||
+          Number(previous.appliedUnitPrice ?? previous.unitPrice) !== data.appliedUnitPrice ||
+          Number(previous.originalUnitPrice ?? previous.unitPrice) !== data.originalUnitPrice;
+      }).length + removedIds.length;
+      const details = [
+        changedRows > 0 ? changedRows + " baris item" : null,
+        nextCustomerName !== current.customerName ? "pelanggan" : null,
+        nextSalesName !== current.salesName ? "sales" : null,
+        nextNote !== current.note ? "catatan" : null,
+      ].filter(detail => detail !== null);
+      if (details.length || total !== Number(current.total)) {
+        await recordTransactionActivity(tx, {
+          storeId, transactionId: id, invoiceNumber: current.invoiceNumber ?? current.draftNumber,
+          source: receiptEdit ? "document" : "transaction",
+          kind: receiptEdit ? "document.main_receipt_corrected" : "transaction.items_changed",
+          label: receiptEdit ? "Struk utama dikoreksi" : "Item transaksi diubah",
+          summary: details.length ? details.join(", ") : "Total transaksi diperbarui",
+          actor: { id: user.id, name: user.name || user.username },
+        });
+      }
+
       if (receiptBefore) {
         await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });
       }

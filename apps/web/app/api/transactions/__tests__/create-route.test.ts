@@ -21,6 +21,7 @@ const transactionFindManyMock = vi.hoisted(() => vi.fn());
 const transactionFindFirstMock = vi.hoisted(() => vi.fn());
 const transactionCreateMock = vi.hoisted(() => vi.fn());
 const transactionInventoryLogCreateManyMock = vi.hoisted(() => vi.fn());
+const activityCreateManyMock = vi.hoisted(() => vi.fn().mockResolvedValue({ count: 1 }));
 const customerUpdateMock = vi.hoisted(() => vi.fn());
 const invoiceNowMock = vi.hoisted(() => vi.fn());
 const shiftFindFirstMock = vi.hoisted(() => vi.fn());
@@ -716,9 +717,27 @@ describe("POST /api/transactions negative stock", () => {
       transaction: { create: transactionCreateMock },
       transactionItemSnapshot: { createMany: vi.fn() },
       inventoryLog: { createMany: transactionInventoryLogCreateManyMock },
+      transactionActivity: { createMany: activityCreateManyMock },
       customer: { update: customerUpdateMock },
       cashierShift: { updateMany: shiftUpdateManyMock, findFirst: shiftFindFirstMock },
     }));
+  });
+
+  it("records the sale and the net amount received in the checkout transaction", async () => {
+    applyProductStockDeltasMock.mockResolvedValue([]);
+    const response = await POST(new Request("http://localhost/api/transactions", {
+      method: "POST",
+      body: JSON.stringify({
+        paymentMethod: "CASH", amountPaid: 1500,
+        items: [{ productId: "p1", quantity: 1 }],
+      }),
+    }));
+    expect(response.status).toBe(201);
+    const activities = activityCreateManyMock.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([
+      expect.objectContaining({ kind: "transaction.created", source: "transaction", storeId: "store-1", transactionId: "tx-1", actorId: "u1" }),
+      expect.objectContaining({ kind: "payment.initial", source: "payment", transactionId: "tx-1", summary: expect.stringMatching(/1\.000\s*·\s*Tunai/) }),
+    ]);
   });
 
   it("passes allowNegative: true to applyProductStockDeltas to permit negative checkout", async () => {

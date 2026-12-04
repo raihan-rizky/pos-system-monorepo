@@ -7,7 +7,16 @@ const update = vi.hoisted(() => vi.fn());
 const removeAsset = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission, handleAuthError: vi.fn(() => null) }));
-vi.mock("@pos/db", () => ({ db: { transaction: { findFirst, update } } }));
+vi.mock("@pos/db", () => ({
+  db: {
+    transaction: { findFirst },
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      transaction: { findFirst, update },
+      $queryRaw: async () => [{ id: "tx-1" }],
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
+    }),
+  },
+}));
 vi.mock("@/features/proof-upload/server/remove-stored-proof", () => ({ removeStoredProofAsset: removeAsset }));
 
 describe("DELETE transaction proof", () => {

@@ -498,3 +498,9 @@ Di baki pemindahan, pilih **ATK** atau **PERCETAKAN**, lalu subkategori; di pons
 2. Cek tanggal pembanding. Analisis 7 hari membandingkan dua rentang tujuh hari penuh. Analisis bulanan memakai jumlah hari penuh yang sama sejak tanggal 1 di kedua bulan.
 3. Pilih **Analisis grafik** untuk memeriksa periode mingguan. Di analisis bulanan, klik angka tebal untuk melihat cara hitung dan sumbernya, lalu klik nomor nota untuk membuka rincian item.
 4. Jika punya izin, pilih **Analisis AI Keseluruhan** untuk memperbarui analisis bulanan. Untuk persentase, analisis manual memakai hari WIB yang sudah selesai.
+
+### Q61: Bagaimana cara melihat aktivitas transaksi dan timeline invoice?
+
+1. Buka **Operasi → Riwayat → Aktivitas**. Akses tersedia secara bawaan untuk Owner. Untuk role lain, Owner dapat memberikan akses halaman **Riwayat** dan izin **Lihat aktivitas transaksi** di **Pengaturan → RBAC**. Tab disembunyikan jika akses belum tersedia.
+2. Cari nomor invoice atau saring menurut jenis aktivitas, pelaku, dan rentang tanggal WIB. Aktivitas tercatat sejak fitur dirilis. Setiap entri tersedia selama dua bulan kalender WIB sejak pencatatan.
+3. Pilih entri untuk membuka **Timeline invoice**. Daftar dan timeline diperbarui otomatis, termasuk setelah koneksi pulih.

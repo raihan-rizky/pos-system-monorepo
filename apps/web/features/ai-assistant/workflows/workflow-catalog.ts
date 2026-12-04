@@ -1164,6 +1164,22 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
       { title: "Tinjau pengiriman", description: "Tinjau Surat Jalan yang ikut berubah, termasuk yang disetujui. Perubahan pada dokumen tersimpan memerlukan izin Ubah Surat Jalan. Konfirmasi, lalu kembali ke dokumen untuk melihat atau mencetak ulang. Tambahan barang pada pengiriman bertahap masuk ke sisa pengiriman." },
     ],
   }),
+  workflow({
+    faqNumber: 61,
+    slug: "transaction-activity",
+    title: "Bagaimana cara melihat aktivitas transaksi dan timeline invoice?",
+    aliases: ["lihat aktivitas transaksi", "tab aktivitas riwayat", "timeline invoice", "pantau perubahan invoice", "riwayat aktivitas transaksi"],
+    route: "/history?tab=aktivitas",
+    requiredPages: ["/history"],
+    actionLabel: "Buka Aktivitas",
+    iconKey: "history",
+    requiredCapabilities: [{ resource: "transaction.activity", action: "read" }],
+    steps: [
+      { title: "Buka tab Aktivitas", description: "Di Operasi → Riwayat, pilih Aktivitas. Owner punya akses bawaan. Untuk role lain, Owner bisa memberi akses halaman Riwayat dan izin Lihat aktivitas transaksi di Pengaturan → RBAC. Tab disembunyikan jika akses belum tersedia." },
+      { title: "Cari dan saring aktivitas", description: "Cari nomor invoice atau saring berdasarkan jenis aktivitas, pelaku, dan rentang tanggal WIB. Aktivitas tercatat sejak fitur dirilis dan tersedia selama dua bulan kalender WIB sejak pencatatan." },
+      { title: "Buka Timeline invoice", description: "Pilih satu aktivitas untuk membaca urutan perubahan invoice. Daftar dan timeline diperbarui otomatis, termasuk setelah koneksi pulih." },
+    ],
+  }),
 ];
 
 export function getWorkflowPayload(workflow: AssistantWorkflowDefinition): AssistantWorkflowPayload {

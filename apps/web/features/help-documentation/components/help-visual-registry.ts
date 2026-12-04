@@ -105,6 +105,14 @@ export const HELP_VISUAL_PAGE_CONFIG: Record<HelpVisualPage, HelpVisualPageConfi
         ],
       },
       {
+        title: "Aktivitas",
+        targets: [
+          { key: "history-activity-tab", label: "Tab Aktivitas" },
+          { key: "history-activity-filters", label: "Filter aktivitas" },
+          { key: "history-activity-timeline", label: "Timeline invoice" },
+        ],
+      },
+      {
         title: "Detail & Dokumen",
         targets: [
           { key: "history-detail-panel", label: "Panel Detail" },

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   permission: vi.fn(), authError: vi.fn(), find: vi.fn(), lock: vi.fn(),
-  updateItem: vi.fn(), transaction: vi.fn(),
+  updateItem: vi.fn(), transaction: vi.fn(), activity: vi.fn(),
 }));
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission: mocks.permission, handleAuthError: mocks.authError }));
 vi.mock("@/lib/logger", () => ({ getLogger: () => ({ error: vi.fn() }) }));
@@ -29,10 +29,11 @@ describe("draft document item names", () => {
     draft = { id: "draft-1", storeId: "store-main", status: "DRAFT", items: structuredClone(originalItems) };
     mocks.permission.mockResolvedValue({ storeId: "store-main", role: "CASHIER" });
     mocks.authError.mockReturnValue(null);
+    mocks.activity.mockResolvedValue({ count: 1 });
     mocks.lock.mockResolvedValue([{ id: "draft-1" }]);
     mocks.find.mockImplementation(async ({ where }) => {
       if (!draft || draft.id !== where.id || draft.storeId !== where.storeId) return null;
-      return { id: draft.id, status: draft.status, items: structuredClone(visibleItems()) };
+      return { id: draft.id, draftNumber: "PNW-001", status: draft.status, items: structuredClone(visibleItems()) };
     });
     mocks.updateItem.mockImplementation(async ({ where, data }) => {
       const item = draft?.items.find(row => row.id === where.id && row.transactionId === where.transactionId && row.documentName === where.documentName);
@@ -46,6 +47,7 @@ describe("draft document item names", () => {
         return await callback({
           $queryRaw: mocks.lock, transaction: { findFirst: mocks.find },
           transactionItem: { updateMany: mocks.updateItem },
+          transactionActivity: { createMany: mocks.activity },
         });
       } catch (error) {
         draft = before;
@@ -65,6 +67,16 @@ describe("draft document item names", () => {
     expect(mocks.permission).toHaveBeenCalledWith("transaction.draft", "read");
     expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "draft-1", storeId: "store-main" } }));
     expect(mocks.updateItem).not.toHaveBeenCalled();
+  });
+
+  it("records one document activity for several renamed draft items", async () => {
+    const { PATCH } = await import("../route");
+    expect((await PATCH(request(changes()), params)).status).toBe(200);
+    const activities = mocks.activity.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([expect.objectContaining({
+      source: "document", kind: "document.item_names_changed", transactionId: "draft-1",
+      invoiceNumber: "PNW-001", summary: "2 baris item",
+    })]);
   });
 
   it("trims custom names and restores originals without changing products, prices, or quantities", async () => {

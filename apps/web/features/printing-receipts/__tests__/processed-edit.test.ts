@@ -53,6 +53,7 @@ describe("atomic processed receipt correction", () => {
     journalFails = false; calls = [];
     state = { receipt: { id: "receipt", storeId: "store", number: "NT-1", revision: 2, transactionId: "tx", document: document() }, transaction: transaction(), debt: 60, stock: 8, salespersons: [{ id: "sales-1", name: "Sales Lama" }, { id: "sales-2", name: "Sales Baru" }], products: [{ id: "paper", name: "Kertas", unit: "lembar", isActive: true, stockGroupId: null, unitMultiplierToBase: null, conversionNeedsReview: false, costPrice: 1 }], journal: [{ productId: "paper", transactionId: "tx", sourceTransactionRef: "tx", stockGroupIdSnapshot: null, unitMultiplierSnapshot: 1, stockBaseDelta: -2, status: "APPROVED" }] };
     state.spent = 0;
+    state.activity = [];
     mocks.get.mockImplementation(async () => state.receipt);
     mocks.transaction.mockImplementation(async (fn: any) => {
       const local = structuredClone(state);
@@ -69,6 +70,10 @@ describe("atomic processed receipt correction", () => {
         product: { findMany: async () => local.products },
         customer: { findFirst: async () => ({ id: "customer", totalDebt: local.debt, totalSpent: local.spent }), updateMany: async ({ data }: any) => { local.debt += data.totalDebt.increment ?? -(data.totalDebt.decrement ?? 0); local.spent += data.totalSpent?.increment ?? 0; return { count: 1 }; } },
         inventoryLog: { findMany: async () => local.journal, createMany: async ({ data }: any) => { if (journalFails) throw new Error("journal failed"); local.journal.push(...data); } },
+        transactionActivity: { createMany: async ({ data }: { data: unknown[] }) => {
+          local.activity.push(...data);
+          return { count: data.length };
+        } },
         transactionLifecycleAudit: { findMany: async () => local.voidAudits ?? [] },
         invoiceDateChangeLog: { create: async ({ data }: any) => { local.dateAudit = data; } },
         transactionReceiptChange: { create: async ({ data }: any) => { local.receiptChange = data; return { id: "receipt-change" }; } },
@@ -375,6 +380,10 @@ describe("atomic processed receipt correction", () => {
     expect(state.transaction.status).toBe("DP");
     expect(state.debt).toBe(85);
     expect(state.spent).toBe(25);
+    expect(state.activity).toEqual([
+      expect.objectContaining({ transactionId: "tx", invoiceNumber: "NT-1", source: "document", kind: "document.printing_receipt_corrected" }),
+      expect.objectContaining({ transactionId: "tx", invoiceNumber: "NT-1", source: "payment", kind: "payment.installment" }),
+    ]);
   });
 
   it("completes the transaction when a new payment settles the recalculated total", async () => {

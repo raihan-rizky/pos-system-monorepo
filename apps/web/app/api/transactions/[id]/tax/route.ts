@@ -4,13 +4,14 @@ import { z } from "zod";
 import { getCurrentUser, requirePermission, handleAuthError } from "@/lib/rbac/guard";
 import { calculateTransactionTax, calculateTaxPaymentState, getTransactionTaxMethod } from "@/features/transaction-tax/helpers/tax-calculation";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 import { requireReceivableChangePermission } from "@/features/customer-debt/server/receivable-permission";
 import { captureReceiptSnapshot, recordReceiptChange, shouldRecordReceiptChange } from "@/features/receipt-changes/server/receipt-change-audit";
 
 export const dynamic = "force-dynamic";
 const log = getLogger("api:transactions:tax");
 type Context = { params: Promise<{ id: string }> };
-const select = { id: true, storeId: true, customerId: true, customerName: true, subtotal: true, discount: true, tax: true, taxRate: true, taxMethod: true, total: true, amountPaid: true, change: true, status: true, paymentMethod: true, printingSubcategory: true } as const;
+const select = { id: true, storeId: true, invoiceNumber: true, draftNumber: true, customerId: true, customerName: true, subtotal: true, discount: true, tax: true, taxRate: true, taxMethod: true, total: true, amountPaid: true, change: true, status: true, paymentMethod: true, printingSubcategory: true } as const;
 type TaxRecord = Prisma.TransactionGetPayload<{ select: typeof select }>;
 type TaxView = Omit<TaxRecord, "tax" | "taxRate" | "total" | "amountPaid" | "change"> & {
   tax: Prisma.Decimal | number; taxRate: Prisma.Decimal | number | null; total: Prisma.Decimal | number;
@@ -99,6 +100,17 @@ export async function PATCH(request: Request, { params }: Context) {
           });
           if (customer.count !== 1) throw new TaxConflict();
         }
+      }
+      const previousRate = Number(fresh.taxRate ?? 0);
+      if (previousRate !== data.taxRate || fresh.taxMethod !== data.taxMethod ||
+          Number(fresh.tax) !== data.tax || Number(fresh.total) !== data.total) {
+        await recordTransactionActivity(tx, {
+          storeId, transactionId: id, invoiceNumber: fresh.invoiceNumber ?? fresh.draftNumber,
+          source: "document", kind: "document.tax_changed", label: "Pajak nota diubah",
+          previousValue: previousRate.toLocaleString("id-ID") + "%",
+          nextValue: data.taxRate.toLocaleString("id-ID") + "%",
+          actor: { id: user.id, name: user.name || user.username },
+        });
       }
       if (receiptBefore) {
         await recordReceiptChange(tx, { storeId, transactionId: id, actor: user, before: receiptBefore });

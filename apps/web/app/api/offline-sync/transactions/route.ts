@@ -29,6 +29,8 @@ import {
 } from "@/features/customer-category-pricing/helpers/pricing-rules";
 
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { recordInitialPaymentActivity, recordProductionStartActivity, transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 
 const log = getLogger("api:offline-sync:transactions");
 class OfflineShiftConflict extends Error {}
@@ -681,6 +683,25 @@ async function createSyncedTransaction({
             }),
           });
         }
+
+        const status = isPendingApproval ? "PENDING_APPROVAL" : isDP ? "DP" : "COMPLETED";
+        const activity = {
+          storeId, transactionId: transaction.id, invoiceNumber,
+          actor: { id: user.id, name: user.name || user.username },
+        };
+        await recordTransactionActivity(tx, {
+          ...activity,
+          source: "transaction",
+          kind: "transaction.offline_synced",
+          label: "Transaksi offline disinkronkan",
+          summary: decision.items.length + " baris item" + (isPendingApproval ? "" : " · Disetujui otomatis"),
+          nextValue: transactionStatusLabel(status),
+        });
+        await recordInitialPaymentActivity(tx, {
+          ...activity, status, paymentMethod, amount: isDP || isTempo ? amountPaid : decision.total,
+          methods: payments.map(payment => payment.method),
+        });
+        if (txData.isJobOrder) await recordProductionStartActivity(tx, activity);
 
         return transaction;
       });

@@ -341,6 +341,7 @@ describe("POST /api/transactions/draft", () => {
           create: transactionCreateMock,
         },
         productPriceLog: { createMany: productPriceLogCreateManyMock },
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
       }),
     );
     transactionCreateMock.mockImplementation(async ({ data }: any) => ({

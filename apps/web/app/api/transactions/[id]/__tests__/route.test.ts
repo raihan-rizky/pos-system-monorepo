@@ -192,6 +192,7 @@ describe("PATCH /api/transactions/[id]", () => {
         customerName: null,
         total: 100_000,
         amountPaid: 100_000,
+        payments: [{ method: "CASH" }],
         paymentMethod: "CASH",
         status: "COMPLETED",
         note: null,
@@ -201,6 +202,7 @@ describe("PATCH /api/transactions/[id]", () => {
       });
     dbTransactionMock.mockImplementation((callback) => callback({
       $queryRaw: stockRowLockMock,
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       transaction: {
         findFirstOrThrow: transactionFindFirstOrThrowMock,
         update: transactionUpdateMock,
@@ -246,6 +248,7 @@ describe("PATCH /api/transactions/[id]", () => {
         customerName: "MADRASAH BULAKAN",
         total: 13_500,
         amountPaid: 0,
+        payments: [{ method: "TEMPO" }],
         paymentMethod: "TEMPO",
         status: "COMPLETED",
         note: null,
@@ -266,6 +269,7 @@ describe("PATCH /api/transactions/[id]", () => {
     debtPaymentLogCreateManyMock.mockResolvedValue({ count: 1 });
     dbTransactionMock.mockImplementation((callback) => callback({
       $queryRaw: stockRowLockMock,
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       transaction: {
         findFirstOrThrow: transactionFindFirstOrThrowMock,
         update: transactionUpdateMock,

@@ -114,6 +114,15 @@ export const RBAC_PERMISSION_MODULES: RbacPermissionModule[] = [
     sensitivity: "critical",
   },
   {
+    id: "transaction-activity",
+    groupId: "operations",
+    label: "Aktivitas Transaksi",
+    description: "Daftar aktivitas toko dan timeline per invoice di halaman Riwayat.",
+    pageTargets: [],
+    resourceTargets: ["transaction.activity"],
+    sensitivity: "sensitive",
+  },
+  {
     id: "production",
     groupId: "catalog",
     label: "Produksi",

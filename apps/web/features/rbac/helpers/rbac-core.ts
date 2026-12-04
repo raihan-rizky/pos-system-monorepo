@@ -72,6 +72,7 @@ export const RESOURCE_TARGETS = [
   "transaction.request",
   "transaction.auto_approve",
   "transaction.approve",
+  "transaction.activity",
   "transaction.draft",
   "printing_receipt.processed",
   "surat_jalan",

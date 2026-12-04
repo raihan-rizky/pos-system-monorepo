@@ -1185,7 +1185,7 @@ function TransactionCategoryLabel({ transaction }: { transaction: Transaction })
   );
 }
 
-export default function HistoryClientPage({ initialSearch = "" }: { initialSearch?: string }) {
+export default function HistoryClientPage({ initialSearch = "", activityTabs }: { initialSearch?: string; activityTabs?: React.ReactNode }) {
   const { role, canPerform } = useRole();
   const isSalesRole = role === "SALES";
   const canUpdateTransactions = shouldShowUpdateAction("transaction", canPerform);
@@ -1346,6 +1346,7 @@ export default function HistoryClientPage({ initialSearch = "" }: { initialSearc
                 Daftar seluruh transaksi dan invoice toko
               </p>
             </div>
+            {activityTabs}
           </header>
 
           {/* Filters */}

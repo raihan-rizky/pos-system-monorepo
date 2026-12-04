@@ -5,6 +5,7 @@ import { AuthError, canAuthenticatedUserAccessPage, requirePermission, handleAut
 import { isActiveDebt } from "@/features/customer-debt/helpers/payment-terms";
 
 import { getLogger } from "@/lib/logger";
+import { recordReceivablePaymentActivity } from "@/features/transaction-activity/server/payments";
 import { captureReceiptSnapshot, recordReceiptChange, shouldRecordReceiptChange } from "@/features/receipt-changes/server/receipt-change-audit";
 
 const log = getLogger("api:transactions:id:pay-debt");
@@ -163,6 +164,8 @@ export async function POST(
         where: { id, storeId },
         select: {
           id: true,
+          invoiceNumber: true,
+          draftNumber: true,
           status: true,
           paymentMethod: true,
           total: true,
@@ -256,6 +259,13 @@ export async function POST(
           paymentMethod: p.method,
           note: note || null,
         })),
+      });
+
+      await recordReceivablePaymentActivity(tx, {
+        storeId, transactionId: id, invoiceNumber: fresh.invoiceNumber ?? fresh.draftNumber,
+        actor: { id: user.id, name: user.name || user.username },
+        amount: totalPaymentAmount, methods: resolvedPayments.map(payment => payment.method),
+        previousBalance: freshTotal - freshPaid, remainingBalance: freshTotal - newAmountPaid,
       });
 
       if (receiptBefore) {

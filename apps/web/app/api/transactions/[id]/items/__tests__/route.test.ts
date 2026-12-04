@@ -124,6 +124,7 @@ describe("PATCH /api/transactions/[id]/items", () => {
     dbTransactionMock.mockImplementation(async (callback) =>
       callback({
         $queryRaw: transactionLockMock,
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
         transaction: { update: transactionUpdateMock, findFirst: transactionFindLockedMock },
         transactionItem: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
         product: { findMany: vi.fn().mockImplementation(async ({ where }) => where.id.in.map((id: string) => ({

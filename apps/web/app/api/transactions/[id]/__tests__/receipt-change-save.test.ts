@@ -16,6 +16,7 @@ vi.mock("@pos/db", () => {
     update: async ({ data }: any) => { Object.assign(state.row, data); return structuredClone(state.row); },
   };
   const tx = {
+    transactionActivity: { createMany: async () => ({ count: 1 }) },
     transaction,
     $queryRaw: async () => { state.locks++; return [{ id: state.row.id }]; },
     transactionReceiptChange: { create: async ({ data }: any) => {

@@ -53,8 +53,8 @@ describe("RBAC editor catalog", () => {
 
   it("makes every module reachable exactly once through the shared grouped navigation", () => {
     const ids = ui.buildModuleGroups().flatMap((group) => group.modules.map((module) => module.id));
-    expect(ids).toHaveLength(25);
-    expect(new Set(ids).size).toBe(25);
+    expect(ids).toHaveLength(26);
+    expect(new Set(ids).size).toBe(26);
     expect([...ids].sort()).toEqual(ui.RBAC_PERMISSION_MODULES.map((module) => module.id).sort());
     expect(ui.buildModuleGroups("nota percetakan").flatMap((group) => group.modules.map((module) => module.id)))
       .toEqual(["processed-printing-receipts"]);
@@ -130,10 +130,13 @@ describe("RBAC editor catalog", () => {
     expect(catalog.buildEffectiveActivities("SALES", permissions).every((activity) => !activity.available)).toBe(true);
     permissions.SALES.pages["/history"] = true;
     const preview = catalog.buildEffectiveActivities("SALES", permissions);
-    expect(preview.every((activity) => activity.available)).toBe(true);
+    expect(preview.filter((activity) => activity.id !== "history-activity").every((activity) => activity.available)).toBe(true);
+    expect(preview.find((activity) => activity.id === "history-activity")?.available).toBe(false);
     expect(preview.find((activity) => activity.id === "history-draft")?.note).toContain("requestedById");
     expect(preview.find((activity) => activity.id === "history-draft")?.note).toContain("tidak dapat menyetujui draft yang dibuat Sales");
     expect(permissions.SALES.resources).toEqual(before.SALES.resources);
+    permissions.SALES.resources["transaction.activity"].read = true;
+    expect(catalog.buildEffectiveActivities("SALES", permissions).find((activity) => activity.id === "history-activity")?.available).toBe(true);
     permissions.SALES.resources["transaction.approve"].delete = false;
     expect(catalog.buildEffectiveActivities("SALES", permissions).find((activity) => activity.id === "history-reject")?.available).toBe(false);
   });

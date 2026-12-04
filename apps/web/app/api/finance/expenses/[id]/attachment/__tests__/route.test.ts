@@ -8,6 +8,7 @@ const removeAsset = vi.hoisted(() => vi.fn());
 const transaction = vi.hoisted(() => vi.fn());
 const lock = vi.hoisted(() => vi.fn());
 const authorizeInTransaction = vi.hoisted(() => vi.fn());
+const activityCreateMany = vi.hoisted(() => vi.fn());
 const requestKey = "e3b8e0f4-b158-4868-9d59-0ac0f05c4cee";
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission, authorizeInTransaction, canAuthenticatedUserAccessPage: async () => true, handleAuthError: vi.fn((error: unknown) => error instanceof Error && error.message === "forbidden" ? new Response(null, { status: 403 }) : null) }));
 vi.mock("@pos/db", () => ({ db: { expense: { findFirst, update }, $transaction: transaction } }));
@@ -22,7 +23,12 @@ describe("DELETE expense attachment", () => {
     update.mockResolvedValue({ id: "expense-1", attachmentUrl: null });
     lock.mockResolvedValue([{ id: "expense-1", attachmentUrl: "https://prnt.sc/abc", updatedAt: new Date("2026-11-01T00:00:00Z") }]);
     authorizeInTransaction.mockResolvedValue(true);
-    transaction.mockImplementation(async callback => callback({ $queryRaw: lock, $executeRaw: async () => 1, expense: { update } }));
+    activityCreateMany.mockResolvedValue({ count: 1 });
+    transaction.mockImplementation(async callback => callback({
+      $queryRaw: lock, $executeRaw: async () => 1, expense: { update },
+      transaction: { findFirst: async () => ({ id: "tx-1", invoiceNumber: "INV-001" }) },
+      transactionActivity: { createMany: activityCreateMany },
+    }));
   });
   it.each([false, true])("menolak perubahan dan replay jika izin dicabut saat menunggu kunci (replay: %s)", async (replay) => {
     const url = replay ? null : "https://prnt.sc/abc";
@@ -42,6 +48,17 @@ describe("DELETE expense attachment", () => {
     expect(removeAsset).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { attachmentUrl: null } }));
   });
+  it("records removal from an invoice-linked expense without retaining the proof URL", async () => {
+    const attachmentUrl = "https://prnt.sc/example-private-proof";
+    findFirst.mockResolvedValue({ id: "expense-1", transactionId: "tx-1", attachmentUrl, deletedAt: null });
+    const response = await DELETE(new Request("http://localhost", { method: "DELETE" }), { params: Promise.resolve({ id: "expense-1" }) });
+    expect(response.status).toBe(200);
+    expect(activityCreateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ transactionId: "tx-1", kind: "transaction.expense-proof-removed" })],
+    }));
+    expect(JSON.stringify(activityCreateMany.mock.calls)).not.toContain(attachmentUrl);
+  });
+
   it("reports a database reference failure as 500", async () => {
     findFirst.mockResolvedValueOnce({ id: "expense-1", attachmentUrl: "https://prnt.sc/abc", deletedAt: null }).mockResolvedValueOnce(null);
     update.mockRejectedValue(new Error("database unavailable"));
