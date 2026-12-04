@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/features/keuangan/services/giro-due-reconciliation", () => ({ reconcileDueGiro: async () => {} }));
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), permissions: vi.fn(), sales: vi.fn(), expenses: vi.fn(), manual: vi.fn(), report: vi.fn() }));
