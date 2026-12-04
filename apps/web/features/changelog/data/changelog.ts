@@ -3,6 +3,24 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "giro-otomatis-lunas-20261205",
+    date: "2026-12-05",
+    revision: 1,
+    kind: "feature",
+    impact: "major",
+    title: "Giro lunas otomatis pada jatuh tempo",
+    summary: "Sisa Giro dengan riwayat terverifikasi dilunasi pada tanggal jatuh tempo WIB. Pengeluaran masuk ke laporan bulan tersebut.",
+    highlight: { title: "Giro lunas saat jatuh tempo", summary: "Sisa Giro otomatis masuk laporan pada tanggal jatuh tempo terbaru." },
+    area: "Keuangan",
+    href: "/keuangan",
+    visual: "financial",
+    steps: [
+      { title: "Buka Giro Pembelian", detail: "Di Keuangan → Hutang Pemasok, periksa jadwal dan sisa Giro." },
+      { title: "Perbarui jadwal bila perlu", detail: "Ubah tanggal melalui koreksi pembayaran sebelum Giro lunas." },
+      { title: "Periksa laporan bulan jatuh tempo", detail: "Lihat status Lunas dan pengeluaran Giro pada periode tersebut." },
+    ],
+  },
+  {
     id: "aktivitas-riwayat-transaksi-20261204",
     date: "2026-12-04",
     revision: 1,

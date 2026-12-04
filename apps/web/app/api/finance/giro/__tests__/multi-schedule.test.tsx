@@ -1,4 +1,5 @@
 import React from "react";
+vi.mock("@/features/keuangan/services/giro-due-reconciliation", () => ({ reconcileDueGiro: async () => {} }));
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

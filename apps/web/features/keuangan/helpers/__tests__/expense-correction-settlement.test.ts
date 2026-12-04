@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { planExpensePaymentSettlement } from "../expense-correction-settlement";
 
+it("does not allow an automatic Giro entry to fund a refund or credit", () => {
+  const payment = { id: "giro-due:purchase:installment:2026-12-07", amountCents: 75000, paidAt: "2026-12-07" };
+  expect(planExpensePaymentSettlement([payment], [], "2026-12-08").blockers).toEqual([]);
+  expect(planExpensePaymentSettlement([payment], [{
+    kind: "refund", paymentId: payment.id, amountCents: 75000, date: "2026-12-08", reference: "Refund",
+  }], "2026-12-08")).toMatchObject({ refundedCents: 0, blockers: [{ paymentId: payment.id }] });
+});
+
 const example = [{ id: "payment-1", amountCents: 200_000_000, paidAt: "2026-11-10" }];
 const today = "2026-11-20";
 

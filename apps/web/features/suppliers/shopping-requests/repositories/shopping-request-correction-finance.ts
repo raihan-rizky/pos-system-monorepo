@@ -86,9 +86,11 @@ export async function applyCorrectionFinance(tx: Prisma.TransactionClient, input
   });
   const purchase = await tx.goodsPurchase.findFirst({
     where: { id: input.purchaseId, storeId: input.storeId, shoppingRequestId: audit.shoppingRequestId, status: "APPROVED" },
-    select: { id: true, shoppingRequestId: true, number: true, totalAmount: true, paymentMethod: true, supplierNameSnapshot: true,
+    select: { id: true, shoppingRequestId: true, number: true, totalAmount: true, paymentMethod: true, paymentDueDate: true, supplierNameSnapshot: true,
       payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, method: true, amount: true, dueDate: true, note: true } },
-      expense: { select: { id: true, storeId: true, deletedAt: true, occurredAt: true } }, shoppingRequest: { select: { expense: { select: { id: true, storeId: true, deletedAt: true, occurredAt: true } } } }, supplierPayable: { select: { id: true, storeId: true } } },
+      expense: { select: { id: true, storeId: true, deletedAt: true, occurredAt: true } }, shoppingRequest: { select: { expense: { select: { id: true, storeId: true, deletedAt: true, occurredAt: true } } } }, supplierPayable: { select: { id: true, storeId: true,
+        payments: { where: { origin: "AUTO", automaticKey: { startsWith: "giro-due:" } }, select: { paidAt: true } },
+      } } },
   });
   if (!purchase) throw new Error("Pembelian tidak tersedia.");
   let expense = purchase.expense ?? purchase.shoppingRequest?.expense;
@@ -127,6 +129,18 @@ export async function applyCorrectionFinance(tx: Prisma.TransactionClient, input
   const schedule = resolveCorrectionSchedule({ total: plan.newTotal, schedule: input.schedule,
     previous: purchase.payments.map(row => ({ ...row, amount: row.amount.toFixed(2), dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null })),
     method: input.method, dueDate: input.dueDate?.toISOString().slice(0, 10) ?? null });
+  for (const payment of purchase.supplierPayable?.payments ?? []) {
+    const day = payment.paidAt.toISOString().slice(0, 10);
+    const previous = purchase.payments.length
+      ? purchase.payments.filter(row => row.method === "GIRO" && row.dueDate?.toISOString().slice(0, 10) === day)
+        .map(row => row.amount.toFixed(2))
+      : purchase.paymentMethod === "GIRO" && purchase.paymentDueDate?.toISOString().slice(0, 10) === day
+        ? [purchase.totalAmount.toFixed(2)] : [];
+    const updated = schedule.filter(row => row.method === "GIRO" && row.dueDate === day).map(row => row.amount);
+    if (previous.sort().join(",") !== updated.sort().join(",")) {
+      throw new Error("Jadwal Giro yang sudah lunas otomatis tidak dapat diubah. Periksa riwayat pembayarannya.");
+    }
+  }
   const method = schedule.length && schedule.every(row => row.method === schedule[0].method) ? schedule[0].method : null;
   const dueDate = schedule.filter(row => row.method === "GIRO").map(row => row.dueDate!).sort()[0];
   const giroDueDate = dueDate ? new Date(`${dueDate}T00:00:00.000Z`) : null;

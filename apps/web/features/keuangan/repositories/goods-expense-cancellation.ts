@@ -11,7 +11,7 @@ import { ShoppingRequestCorrectionError } from "@/features/suppliers/shopping-re
 import { ShoppingRequestDeletionError } from "@/features/suppliers/shopping-requests/services/shopping-request-deletion-error";
 import type { ShoppingRequestActor } from "@/features/suppliers/shopping-requests/types/shopping-request";
 import type { ExpenseCorrectionConfirmationInput, ExpenseCorrectionPreviewInput } from "../helpers/expense-correction-input";
-import { planExpensePaymentSettlement } from "../helpers/expense-correction-settlement";
+import { cashPaymentsForDisposition, planExpensePaymentSettlement } from "../helpers/expense-correction-settlement";
 import { buildGoodsExpensePaymentCorrection } from "../helpers/goods-expense-payment-correction";
 import { fingerprint, loadEditor } from "./goods-expense-edit-repository";
 
@@ -92,7 +92,8 @@ async function prepare(
     remainingCents: payment ? Math.max(0, amountCents - paidAfter - creditCents) : 0,
   };
   const version = fingerprint({ subject, draft, editorVersion: editor.version, creditCents, stockMovements, blockers, paymentVersion: paymentCorrection?.version });
-  return { editor, payment, paymentCorrection, review: { version, blockers, impact: { before, after, paymentsToSettle, stockMovements, settlements } } };
+  return { editor, payment, paymentCorrection, review: { version, blockers, impact: { before, after,
+    paymentsToSettle: cashPaymentsForDisposition(paymentsToSettle), stockMovements, settlements } } };
 }
 
 export function previewGoodsExpenseCancellation(input: ExpenseCorrectionPreviewInput, actor: ShoppingRequestActor, now = new Date()) {

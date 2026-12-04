@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile POS Giro payments daily at 00:05 WIB (%i)
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 Asia/Jakarta
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
