@@ -14,3 +14,11 @@ it("uses independent explicit add and pay grants",()=>{
   const html=renderToStaticMarkup(<CustomerReceivablesSection customerId="c1" canAdd canPay/>);
   expect(html).toContain('Tambah Piutang');expect(html).toContain('Bayar Piutang');
 });
+
+it("uses the shared payment status and renders an overdue balance in amber", () => {
+  const html = renderToStaticMarkup(<CustomerReceivablesSection customerId="c1" paymentStatus="open" />);
+  expect(html).toContain("Belum Lunas");
+  expect(html).toContain("Lewat jatuh tempo");
+  expect(html).toContain("border-amber-200");
+  expect(html).not.toContain('aria-label="Status piutang manual"');
+});

@@ -25,6 +25,30 @@ describe("customer receivables API", () => {
     mocks.customer.mockResolvedValue({ id: "customer-1" }); mocks.findMany.mockResolvedValue([]); mocks.count.mockResolvedValue(0);
     mocks.transaction.mockImplementation((callback) => callback("transaction-client")); mocks.create.mockResolvedValue({ id: "debt-1" }); mocks.pay.mockResolvedValue({ id: "debt-1", amountPaid: "50000" });
   });
+  it("filters settled manual debts before pagination", async () => {
+    const response = await GET(new Request("http://localhost/api/customer-receivables?customerId=customer-1&status=paid"));
+    expect(response.status).toBe(200);
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { storeId: "store-1", customerId: "customer-1", amountPaid: { gte: "AMOUNT_FIELD" } },
+      skip: 0,
+      take: 20,
+    }));
+  });
+
+  it("orders manual debt by remaining balance across pages", async () => {
+    const balances = Array.from({ length: 21 }, (_, index) => ({
+      id: String(index), amount: 100, amountPaid: 100 - index,
+    }));
+    mocks.findMany.mockResolvedValueOnce(balances).mockResolvedValueOnce([]);
+
+    const response = await GET(new Request("http://localhost/api/customer-receivables?customerId=customer-1&sort=remaining&page=2"));
+
+    expect(await response.json()).toEqual({ data: [], pagination: { page: 2, total: 21, totalPages: 2 } });
+    expect(mocks.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ storeId: "store-1", customerId: "customer-1", id: { in: ["0"] } }),
+    }));
+  });
+
   it("returns the stored report category and corrected payment date", async () => {
     mocks.findMany.mockResolvedValueOnce([{
       id: "debt-1", customerId: "customer-1", customer: { id: "customer-1", name: "Pelanggan" },

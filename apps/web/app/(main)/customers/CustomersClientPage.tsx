@@ -58,6 +58,7 @@ import {
   isValidDebtPayment,
 } from "@/features/customer-debt/helpers/debt-payment";
 import { buildCustomerRecapRange } from "@/features/customer-recap/helpers/recap-core";
+import type { ReceivableStatus } from "@/features/customer-debt/hooks/useCustomerReceivables";
 import { CustomerReceivablesSection } from "@/features/customer-debt/components/CustomerReceivablesSection";
 import type { CustomerRecapQuery } from "@/features/customer-recap/types/customer-recap";
 
@@ -314,7 +315,11 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
   const [error, setError] = useState("");
   const [payingTransactionId, setPayingTransactionId] = useState<string | null>(null);
 
-  const dpTransactions = (dpTransactionsQuery.data ?? []) as DpTransaction[];
+  const [paymentStatus, setPaymentStatus] = useState<ReceivableStatus>("all");
+  const dpTransactions = ((dpTransactionsQuery.data ?? []) as DpTransaction[])
+    .map((transaction) => ({ transaction, remaining: getTransactionDebtRemaining(transaction) }))
+    .filter(({ remaining }) => paymentStatus === "all" || (paymentStatus === "paid" ? remaining === 0 : remaining > 0))
+    .sort((a, b) => b.remaining - a.remaining);
   const debt = Number(customerDetailQuery.data?.totalDebt ?? customer.totalDebt);
 
   const updateAmount = useCallback((transactionId: string, amount: number) => {
@@ -424,8 +429,22 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
               </div>
             ) : null}
 
-            {/* Payment Method */}
+            <label className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-700">
+              Status tagihan
+              <select
+                value={paymentStatus}
+                onChange={(event) => setPaymentStatus(event.target.value as ReceivableStatus)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+              >
+                <option value="all">Semua</option>
+                <option value="open">Belum Lunas</option>
+                <option value="paid">Lunas</option>
+              </select>
+            </label>
+
             <CustomerReceivablesSection
+              key={paymentStatus}
+              paymentStatus={paymentStatus}
               customerId={customer.id}
               customerName={customer.name}
               canAdd={false}
@@ -465,8 +484,8 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                 </div>
               ) : dpTransactions.length > 0 ? (
                 <div className="space-y-4">
-                  {dpTransactions.map((transaction) => {
-                    const remaining = getTransactionDebtRemaining(transaction);
+                  {dpTransactions.map(({ transaction, remaining }) => {
+                    const settled = remaining === 0;
                     const amount = Number(amountByTransaction[transaction.id] ?? 0);
                     const canPay = isValidDebtPayment({ amount, remaining });
                     const isFullPayment = amount >= remaining && remaining > 0;
@@ -475,19 +494,22 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                     return (
                       <div
                         key={transaction.id}
-                        className="overflow-hidden rounded-3xl border border-slate-200 bg-white transition-shadow hover:shadow-md"
+                        className={`overflow-hidden rounded-3xl border transition-shadow hover:shadow-md ${settled ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/60"}`}
                       >
                         {/* Transaction Info */}
                         <div className="p-5">
                           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">
                                   INVOICE
                                 </span>
                                 <p className="break-words text-sm font-black text-slate-900">
                                   {transaction.invoiceNumber || transaction.id}
                                 </p>
+                                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${settled ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                  {settled ? "Lunas" : "Belum Lunas"}
+                                </span>
                               </div>
                               <p className="mt-1.5 text-xs font-semibold text-slate-500">
                                 {formatDateTime(transaction.createdAt)} •{" "}
@@ -517,7 +539,7 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                                 <p className="text-xs font-medium text-slate-500">
                                   Sisa Tagihan
                                 </p>
-                                <p className="font-black text-amber-600">
+                                <p className={`font-black ${settled ? "text-emerald-700" : "text-amber-800"}`}>
                                   {formatCurrency(remaining)}
                                 </p>
                               </div>
@@ -532,7 +554,7 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                         </div>
 
                         {/* Payment Input Area */}
-                        <div className="border-t border-slate-100 bg-slate-50/80 p-5">
+                        {!settled && <div className="border-t border-amber-100 bg-white/60 p-5">
                           <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr_auto] lg:items-start">
                             <div>
                               <label className="mb-1.5 block text-xs font-bold text-slate-700">
@@ -580,7 +602,7 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                                   }
                                   className="rounded-lg bg-red-100 px-2.5 py-1 text-[10px] font-bold text-red-700 transition hover:bg-red-200"
                                 >
-                                  LUNAS
+                                  Bayar penuh
                                 </button>
                               </div>
                             </div>
@@ -617,7 +639,7 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                               )}
                             </button>
                           </div>
-                        </div>
+                        </div>}
                       </div>
                     );
                   })}
@@ -628,7 +650,7 @@ function PayDebtModal({ customer, onClose }: PayDebtModalProps) {
                     <CheckCircle2 className="h-6 w-6 text-emerald-500" />
                   </div>
                   <p className="mt-3 text-sm font-bold text-slate-900">
-                    Tidak Ada Invoice Belum Lunas
+                    {paymentStatus === "paid" ? "Tidak ada invoice yang lunas." : paymentStatus === "open" ? "Tidak ada invoice yang belum lunas." : "Belum ada invoice."}
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
                     Pembayaran piutang manual tersedia di bagian Piutang Manual.

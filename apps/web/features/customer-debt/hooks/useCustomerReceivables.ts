@@ -21,11 +21,14 @@ export interface CustomerReceivable {
   payments: { id: string; amount: number | string; method: ReceivablePaymentMethod; note: string | null; createdAt: string; paidAt?: string | null }[];
 }
 
+export type ReceivableStatus = "all" | "open" | "paid";
+
 export interface ReceivableListParams {
   customerId?: string;
   page?: number;
   search?: string;
-  status: "open" | "all";
+  status: ReceivableStatus;
+  sort?: "remaining";
 }
 
 async function readResponse<T>(response: Response): Promise<T> {
@@ -45,6 +48,7 @@ export function useCustomerReceivables(params: ReceivableListParams) {
     queryFn: async () => {
       const search = new URLSearchParams({ page: String(params.page ?? 1), status: params.status });
       if (params.customerId) search.set("customerId", params.customerId);
+      if (params.sort) search.set("sort", params.sort);
       if (params.search) search.set("search", params.search);
       return readResponse<{ data: CustomerReceivable[]; pagination: { page: number; total: number; totalPages: number } }>(await fetch(`/api/customer-receivables?${search}`));
     },

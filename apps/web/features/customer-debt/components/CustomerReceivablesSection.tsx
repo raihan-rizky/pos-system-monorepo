@@ -7,7 +7,7 @@ import {
   loadCustomerReceivablesExpanded,
   saveCustomerReceivablesExpanded,
 } from "../helpers/customer-receivables-preferences";
-import { CustomerReceivable, ReceivablePaymentMethod, useCreateCustomerReceivable, useCustomerReceivables, usePayCustomerReceivable } from "../hooks/useCustomerReceivables";
+import { CustomerReceivable, ReceivablePaymentMethod, type ReceivableStatus, useCreateCustomerReceivable, useCustomerReceivables, usePayCustomerReceivable } from "../hooks/useCustomerReceivables";
 import { isManualReceiptReportCategory, MANUAL_RECEIPT_REPORT_CATEGORIES, MANUAL_RECEIPT_REPORT_LABELS, type ManualReceiptReportCategory } from "@/features/keuangan/helpers/manual-report-categories";
 import { useRole } from "@/components/providers/RoleProvider";
 import { ReceivableCorrectionForm } from "./ReceivableCorrectionForm";
@@ -258,7 +258,7 @@ function ReceivablePaymentForm({ entry, onSaved, onClose }: { entry: CustomerRec
   </form>;
 }
 
-function ReceivableCard({ entry, canPay, canEdit, canEditPayment }: { entry: CustomerReceivable; canPay: boolean; canEdit: boolean; canEditPayment: boolean }) {
+function ReceivableCard({ entry, canPay, canEdit, canEditPayment, showPaymentStatus }: { entry: CustomerReceivable; canPay: boolean; canEdit: boolean; canEditPayment: boolean; showPaymentStatus: boolean }) {
   const [paying, setPaying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editingPayment, setEditingPayment] = useState<string | null>(null);
@@ -266,7 +266,7 @@ function ReceivableCard({ entry, canPay, canEdit, canEditPayment }: { entry: Cus
   const remaining = Math.max(0, Number(entry.amount) - Number(entry.amountPaid));
   const overdue = remaining > 0 && entry.dueDate.slice(0, 10) < todayWib();
   return <article
-    className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
+    className={`min-w-0 rounded-2xl border p-4 ${showPaymentStatus ? (remaining > 0 ? "border-amber-200 bg-amber-50/60" : "border-emerald-200 bg-emerald-50/60") : "border-slate-200 bg-white"}`}>
     <div
       className="flex flex-wrap items-start justify-between gap-3">
       <div
@@ -277,7 +277,8 @@ function ReceivableCard({ entry, canPay, canEdit, canEditPayment }: { entry: Cus
           className="mt-1 text-xs font-semibold text-slate-500">Piutang manual · {date(entry.debtDate)} · {entry.reportCategory ? MANUAL_RECEIPT_REPORT_LABELS[entry.reportCategory] : "Belum berkategori"}</p>
       </div>
       <span
-        className={`rounded-full px-2.5 py-1 text-xs font-bold ${remaining <= 0 ? "bg-emerald-50 text-emerald-700" : overdue ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>{remaining <= 0 ? "Lunas" : overdue ? "Lewat jatuh tempo" : "Belum lunas"}</span>
+        className={`rounded-full px-2.5 py-1 text-xs font-bold ${remaining <= 0 ? "bg-emerald-50 text-emerald-700" : overdue && !showPaymentStatus ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>{remaining <= 0 ? "Lunas" : overdue && !showPaymentStatus ? "Lewat jatuh tempo" : showPaymentStatus ? "Belum Lunas" : "Belum lunas"}</span>
+      {showPaymentStatus && overdue && <span className="text-xs font-semibold text-red-700">Lewat jatuh tempo</span>}
     </div>
     <dl
       className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-sm">
@@ -336,7 +337,7 @@ function ReceivableCard({ entry, canPay, canEdit, canEditPayment }: { entry: Cus
   </article>;
 }
 
-export function CustomerReceivablesSection({ customerId, customerName, canAdd = false, canPay = false, canEdit, canEditPayment, collapsible = false }: { customerId?: string; customerName?: string; canAdd?: boolean; canPay?: boolean; canEdit?: boolean; canEditPayment?: boolean; collapsible?: boolean }) {
+export function CustomerReceivablesSection({ customerId, customerName, canAdd = false, canPay = false, canEdit, canEditPayment, collapsible = false, paymentStatus }: { customerId?: string; customerName?: string; canAdd?: boolean; canPay?: boolean; canEdit?: boolean; canEditPayment?: boolean; collapsible?: boolean; paymentStatus?: ReceivableStatus }) {
   const { canPerform } = useRole();
   const mayEdit = canEdit ?? canPerform("customer.receivable.manual", "update");
   const mayEditPayment = canEditPayment ?? canPerform("customer.receivable.manual.payment", "update");
@@ -346,10 +347,11 @@ export function CustomerReceivablesSection({ customerId, customerName, canAdd = 
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<"open" | "all">(customerId ? "all" : "open");
+  const [localStatus, setStatus] = useState<"open" | "all">(customerId ? "all" : "open");
   const [success, setSuccess] = useState("");
   const debouncedSearch = useDebounce(search, 300);
-  const query = useCustomerReceivables({ customerId, page, search: debouncedSearch, status });
+  const status = paymentStatus ?? localStatus;
+  const query = useCustomerReceivables({ customerId, page, search: debouncedSearch, status, sort: paymentStatus ? "remaining" : undefined });
   const totalPages = query.data?.pagination.totalPages;
   useEffect(() => {
     if (collapsible) {
@@ -421,7 +423,7 @@ export function CustomerReceivablesSection({ customerId, customerName, canAdd = 
         aria-label="Cari piutang manual" placeholder="Cari nama pelanggan atau catatan..."
         value={search}
         onChange={e => { setSearch(e.target.value); setPage(1); }}
-        className={`${inputClass} flex-1`} />}<select
+        className={`${inputClass} flex-1`} />}{!paymentStatus && <select
           aria-label="Status piutang manual"
           value={status}
           onChange={e => { setStatus(e.target.value as "open" | "all"); setPage(1); }}
@@ -430,7 +432,7 @@ export function CustomerReceivablesSection({ customerId, customerName, canAdd = 
           value="open">Belum lunas</option>
         <option
           value="all">Semua piutang</option>
-      </select>
+      </select>}
     </div>
     {query.isLoading ? <p role="status"
       className="py-8 text-center text-sm text-slate-600">Memuat piutang manual...</p> : query.isError ? <div role="alert"
@@ -442,8 +444,8 @@ export function CustomerReceivablesSection({ customerId, customerName, canAdd = 
           onClick={() => void query.refetch()}
           className={`${secondaryClass} mt-2`}>Coba lagi</button>
       </div> : <div
-        className="mt-4 space-y-3">{query.data?.data.length ? query.data.data.map(entry => <ReceivableCard key={entry.id} entry={entry} canPay={canPay} canEdit={mayEdit} canEditPayment={mayEditPayment} />) : <p
-          className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-600">{status === "open" ? "Tidak ada piutang manual yang belum lunas." : "Belum ada piutang manual."}</p>}</div>}
+        className="mt-4 space-y-3">{query.data?.data.length ? query.data.data.map(entry => <ReceivableCard key={entry.id} entry={entry} canPay={canPay} canEdit={mayEdit} canEditPayment={mayEditPayment} showPaymentStatus={paymentStatus !== undefined} />) : <p
+          className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-600">{status === "open" ? "Tidak ada piutang manual yang belum lunas." : status === "paid" ? "Tidak ada piutang manual yang lunas." : "Belum ada piutang manual."}</p>}</div>}
       {query.data && query.data.pagination.totalPages > 1 && <nav
       aria-label="Halaman piutang manual"
       className="mt-4 flex flex-wrap items-center justify-between gap-2">
