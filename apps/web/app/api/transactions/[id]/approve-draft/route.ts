@@ -8,6 +8,8 @@ import {
   requirePermission,
 } from "@/lib/rbac/guard";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { recordInitialPaymentActivity, recordProductionStartActivity, transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 import {
   compactJakartaDateKey,
   jakartaDateKey,
@@ -420,6 +422,21 @@ export async function POST(
                 }),
               });
             }
+
+            const activity = {
+              storeId, transactionId: id, invoiceNumber,
+              actor: { id: user.id, name: user.name || user.username },
+            };
+            await recordTransactionActivity(tx, {
+              ...activity, source: "transaction", kind: "draft.approved", label: "Faktur sementara disetujui",
+              summary: draft.draftNumber ? "Dari faktur " + draft.draftNumber : null,
+              previousValue: transactionStatusLabel("DRAFT"), nextValue: transactionStatusLabel(newStatus),
+            });
+            await recordInitialPaymentActivity(tx, {
+              ...activity, status: newStatus, paymentMethod,
+              amount: finalAmountPaid - change, methods: paymentRows.map(payment => payment.method),
+            });
+            if (draft.isJobOrder) await recordProductionStartActivity(tx, activity);
 
             return { invoiceNumber, items: approved.items };
           },

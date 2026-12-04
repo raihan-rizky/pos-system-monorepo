@@ -18,6 +18,7 @@ const transactionFindManyMock = vi.hoisted(() => vi.fn());
 const transactionCreateMock = vi.hoisted(() => vi.fn());
 const productCostFindManyMock = vi.hoisted(() => vi.fn());
 const inventoryLogCreateManyMock = vi.hoisted(() => vi.fn());
+const activityCreateManyMock = vi.hoisted(() => vi.fn().mockResolvedValue({ count: 1 }));
 const applyProductStockDeltasMock = vi.hoisted(() => vi.fn());
 const customerUpdateMock = vi.hoisted(() => vi.fn());
 const shiftUpdateManyMock = vi.hoisted(() => vi.fn());
@@ -588,6 +589,7 @@ describe("POST /api/offline-sync/transactions", () => {
         },
         product: { findMany: productCostFindManyMock },
         inventoryLog: { createMany: inventoryLogCreateManyMock },
+        transactionActivity: { createMany: activityCreateManyMock },
         customer: { update: customerUpdateMock },
         cashierShift: { updateMany: shiftUpdateManyMock, findFirst: shiftFindFirstMock },
       }),
@@ -600,6 +602,23 @@ describe("POST /api/offline-sync/transactions", () => {
           baseDelta: item.delta,
         })),
     );
+  });
+
+  it("records an offline invoice once when a sent sale is replayed", async () => {
+    const original = await POST(request([offlineTx()]));
+    const firstResult = (await original.json()).results[0];
+    expect(firstResult.serverTransactionId).toBe("tx-1");
+
+    transactionFindUniqueMock.mockResolvedValue({
+      id: "tx-1", status: "PENDING_APPROVAL", storeId: "store-main", cashierId: null, requestedById: "cashier-1",
+    });
+    const retry = await POST(request([offlineTx()]));
+    expect((await retry.json()).results[0].message).toBe("Already synced");
+
+    const activities = activityCreateManyMock.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([expect.objectContaining({
+      kind: "transaction.offline_synced", source: "transaction", transactionId: "tx-1", actorId: "cashier-1",
+    })]);
   });
 
   it("returns a per-transaction SYNCED result when create hits a duplicate mutation id race", async () => {

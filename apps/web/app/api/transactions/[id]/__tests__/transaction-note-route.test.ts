@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   row: {} as Record<string, any>,
   changes: [] as Record<string, any>[],
   notifications: [] as Record<string, any>[],
+  activity: [] as Record<string, unknown>[],
 }));
 
 vi.mock("@/lib/rbac/guard", () => ({
@@ -38,6 +39,10 @@ vi.mock("@pos/db", () => {
     update: async ({ data }: any) => { Object.assign(state.row, data); return structuredClone(state.row); },
   };
   const tx = {
+    transactionActivity: { createMany: async ({ data }: { data: Record<string, unknown>[] }) => {
+      state.activity.push(...data);
+      return { count: data.length };
+    } },
     transaction,
     $queryRaw: async () => {
       if (state.statusOnLock) state.row.status = state.statusOnLock;
@@ -54,7 +59,7 @@ vi.mock("@pos/db", () => {
     } },
   };
   return { Prisma: {}, db: { ...tx, $transaction: async (operation: (client: unknown) => Promise<unknown>) => {
-    const previous = structuredClone({ row: state.row, changes: state.changes, notifications: state.notifications });
+    const previous = structuredClone({ row: state.row, changes: state.changes, notifications: state.notifications, activity: state.activity });
     try { return await operation(tx); } catch (error) { Object.assign(state, previous); throw error; }
   } } };
 });
@@ -74,6 +79,7 @@ describe("mengubah catatan transaksi", () => {
     state.reverseResult = "APPLIED";
     state.changes = [];
     state.notifications = [];
+    state.activity = [];
     state.row = {
       id: "tx-1", storeId: "store-main", invoiceNumber: "INV-001", invoiceDate: new Date("2026-11-04T02:00:00Z"),
       customerId: null, customerName: "Pelanggan", salespersonId: null, salesName: "Rani", note: null,
@@ -119,6 +125,16 @@ describe("mengubah catatan transaksi", () => {
     expect((await save({ status: "VOIDED", note: "Perubahan saya", expectedNote: "Catatan lama" })).status).toBe(409);
     expect(state.row.status).toBe("COMPLETED");
     expect(state.row.note).toBe("Catatan terbaru");
+  });
+
+  it("mencatat perubahan catatan saat void tanpa menyalin isi catatan", async () => {
+    const response = await save({ status: "VOIDED", note: "Kirim sore", expectedNote: null });
+    expect(response.status).toBe(200);
+    expect(state.row.note).toBe("Kirim sore");
+    expect(state.activity).toEqual([expect.objectContaining({
+      transactionId: "tx-1", kind: "transaction.edited", summary: "catatan",
+    })]);
+    expect(JSON.stringify(state.activity)).not.toContain("Kirim sore");
   });
 
   it("melaporkan konflik jika transaksi sudah di-void sebelum catatan disimpan", async () => {

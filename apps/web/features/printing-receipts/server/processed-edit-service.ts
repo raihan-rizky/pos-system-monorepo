@@ -12,6 +12,8 @@ import { parsePrintingReceiptRevision } from "./route-support";
 import { assertReceivableChangeAllowed, type ReceivableAccess } from "@/features/customer-debt/helpers/receivable-authorization";
 import { captureReceiptSnapshot, recordReceiptChange, shouldRecordReceiptChange } from "@/features/receipt-changes/server/receipt-change-audit";
 import { hasAuditedVoidStockReturns } from "@/features/transactions-stock/helpers/audited-void-stock-returns";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { paymentMethodLabel, recordReceivablePaymentActivity } from "@/features/transaction-activity/server/payments";
 
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; name?: string | null; role?: Role };
@@ -202,7 +204,8 @@ export async function saveProcessedPrintingReceipt(storeId: string, id: string, 
           return { productId: movement.productId, type: movement.baseDelta > 0 ? "IN" as const : "OUT" as const, reason: "USAGE" as const, status: "APPROVED" as const, quantity, unitCost: product.costPrice, createdBy: actor.id, person: actor.name || null, note: `Koreksi nota ${current.number} revisi ${input.revision + 1}`, transactionId: transaction.id, sourceTransactionRef: transaction.id, stockGroupIdSnapshot: movement.stockGroupId, unitMultiplierSnapshot: movement.stockGroupId ? Math.abs(movement.baseDelta) / quantity : 1, stockBaseDelta: movement.baseDelta };
         }) });
       }
-      const previousLines = getPrintingReceiptCheckoutLines(parsePrintingReceiptDocument(current.document));
+      const previousDocument = parsePrintingReceiptDocument(current.document);
+      const previousLines = getPrintingReceiptCheckoutLines(previousDocument);
       if (JSON.stringify(previousLines) !== JSON.stringify(plan.lines)) {
         const unmatched = [...transaction.items];
         const previousCosts = new Map<string, { productId: string | null; unitCost: Prisma.Decimal | null }>();
@@ -220,6 +223,35 @@ export async function saveProcessedPrintingReceipt(storeId: string, id: string, 
           return { transactionId: transaction.id, productName: line.name, documentName: line.name, material: line.material || null, quantity: line.quantity, unitPrice: line.price, subtotal: Math.round(line.quantity * line.price * 100) / 100, discount: 0, productId: null, printingServiceId: null, rawMaterialProductId: productId, rawMaterialQuantity: line.stockLink?.quantity ?? null, rawMaterialUnit: line.stockLink?.unit ?? null, unitCost };
         }) });
       }
+      const activity = { storeId, transactionId: transaction.id, invoiceNumber: current.number, actor };
+      if (JSON.stringify(previousDocument) !== JSON.stringify(input.document) ||
+          review.transaction.salesperson.before.id !== review.transaction.salesperson.after.id ||
+          review.transaction.salesperson.before.name !== review.transaction.salesperson.after.name) {
+        await recordTransactionActivity(tx, {
+          ...activity, source: "document", kind: "document.printing_receipt_corrected", label: "Nota percetakan dikoreksi",
+          eventKey: "document.printing_receipt_corrected:" + id + ":" + input.revision,
+        });
+      }
+      const expectedPaymentRows = transaction.payments.length || (initialPaymentPlan.initialPaymentsBefore > 0 ? 1 : 0);
+      const paymentAllocationsChanged = initialPaymentPlan.initialPayments.length !== expectedPaymentRows ||
+        initialPaymentPlan.initialPayments.some(payment => payment.method !== payment.beforeMethod);
+      const { before: oldMethod, after: newMethod } = initialPaymentPlan.summaryPaymentMethod;
+      if (paymentAllocationsChanged || oldMethod !== newMethod) {
+        await recordTransactionActivity(tx, {
+          ...activity, source: "payment", kind: "payment.adjusted", label: "Pembayaran awal dikoreksi",
+          previousValue: oldMethod !== newMethod ? paymentMethodLabel(oldMethod) : null,
+          nextValue: oldMethod !== newMethod ? paymentMethodLabel(newMethod) : null,
+          summary: paymentAllocationsChanged ? initialPaymentPlan.initialPayments.length + " alokasi pembayaran" : null,
+        });
+      }
+      if (additionalPaymentsTotal > 0) {
+        await recordReceivablePaymentActivity(tx, {
+          ...activity, amount: additionalPaymentsTotal,
+          methods: initialPaymentPlan.additionalPayments.map(payment => payment.method),
+          previousBalance: plan.after.debt + additionalPaymentsTotal, remainingBalance: plan.after.debt,
+        });
+      }
+
       if (receiptBefore) {
         await recordReceiptChange(tx, { storeId, transactionId: transaction.id, actor, before: receiptBefore });
       }

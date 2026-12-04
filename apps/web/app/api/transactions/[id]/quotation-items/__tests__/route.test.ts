@@ -22,6 +22,7 @@ describe("quotation items", () => {
     mocks.findProducts.mockResolvedValue([{ id: "p-1", name: "Produk katalog", unit: "pak", costPrice: 400 }]);
     mocks.transaction.mockImplementation(callback => callback({
       $queryRaw: mocks.lock, transaction: { findFirst: mocks.find, update: mocks.update },
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       product: { findMany: mocks.findProducts }, transactionItem: { createMany: mocks.create },
     }));
     mocks.update.mockImplementation(({ data }) => ({ ...base, ...data }));

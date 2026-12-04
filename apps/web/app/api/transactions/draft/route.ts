@@ -19,6 +19,8 @@ import { canRolePerformAction } from "@/features/rbac/helpers/rbac-core";
 import { getGlobalRolePermissions } from "@/features/rbac/helpers/rbac-server";
 import type { Role } from "@/lib/rbac/permissions";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 import {
   compactJakartaDateKey,
   jakartaDateKey,
@@ -474,6 +476,12 @@ export async function POST(request: Request) {
             },
           });
 
+          await recordTransactionActivity(tx, {
+            storeId, transactionId: created.id, invoiceNumber: draftNumber,
+            source: "transaction", kind: "draft.created", label: "Faktur sementara dibuat",
+            nextValue: transactionStatusLabel("DRAFT"),
+            actor: { id: user.id, name: user.name || user.username },
+          });
           return created;
         });
         break;

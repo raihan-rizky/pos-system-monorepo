@@ -6,6 +6,22 @@ import { matchAssistantWorkflow } from "../assistant-workflow-matcher";
 describe("assistant workflow matcher", () => {
   const permissions = buildDefaultRolePermissions();
 
+  it("opens Aktivitas only with the History page and the delegated read permission", () => {
+    const message = "lihat aktivitas transaksi";
+    const delegated = buildDefaultRolePermissions();
+    const activity = { id: "faq-q61-transaction-activity", route: "/history?tab=aktivitas" };
+    expect(matchAssistantWorkflow({ message, role: "OWNER", permissions: delegated }))
+      .toMatchObject({ kind: "matched", workflow: activity });
+    expect(matchAssistantWorkflow({ message, role: "ADMIN", permissions: delegated }))
+      .toMatchObject({ kind: "denied", workflow: activity, missingRequirements: ["resource:transaction.activity.read"] });
+    delegated.ADMIN.resources["transaction.activity"].read = true;
+    expect(matchAssistantWorkflow({ message, role: "ADMIN", permissions: delegated }))
+      .toMatchObject({ kind: "matched", workflow: activity });
+    delegated.ADMIN.pages["/history"] = false;
+    expect(matchAssistantWorkflow({ message, role: "ADMIN", permissions: delegated }))
+      .toMatchObject({ kind: "denied", workflow: activity, missingRequirements: ["page:/history"] });
+  });
+
   it.each([
     ["hapus riwayat harga", "faq-q46-reset-database-subdata"],
     ["Bagaimana cara mereset hanya riwayat harga atau sub-data tertentu?", "faq-q46-reset-database-subdata"],

@@ -9,6 +9,7 @@ const customerFindFirstMock = vi.hoisted(() => vi.fn());
 const customerUpdateMock = vi.hoisted(() => vi.fn());
 const customerUpdateManyMock = vi.hoisted(() => vi.fn());
 const txCustomerFindFirstMock = vi.hoisted(() => vi.fn());
+const activityCreateManyMock = vi.hoisted(() => vi.fn().mockResolvedValue({ count: 1 }));
 const transactionFindFirstMock = vi.hoisted(() => vi.fn());
 const transactionFindManyMock = vi.hoisted(() => vi.fn());
 const transactionUpdateMock = vi.hoisted(() => vi.fn());
@@ -96,6 +97,7 @@ describe("POST /api/customers/[id]/pay-debt", () => {
           updateMany: transactionUpdateManyMock,
         },
         debtPaymentLog: { create: debtPaymentLogCreateMock },
+        transactionActivity: { createMany: activityCreateManyMock },
       }),
     );
   });
@@ -139,6 +141,19 @@ describe("POST /api/customers/[id]/pay-debt", () => {
         note: "Pelunasan sebagian",
       },
     });
+  });
+
+  it("records an installment on the invoice that received the customer payment", async () => {
+    const response = await POST(new Request("http://localhost/api/customers/customer-1/pay-debt", {
+      method: "POST",
+      body: JSON.stringify({ amount: 50000, paymentMethod: "TRANSFER" }),
+    }), { params: Promise.resolve({ id: "customer-1" }) });
+
+    expect(response.status).toBe(200);
+    const activities = activityCreateManyMock.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([expect.objectContaining({
+      kind: "payment.installment", source: "payment", transactionId: "tx-dp-1", summary: expect.stringMatching(/50\.000\s*·\s*Transfer/),
+    })]);
   });
 
   it("does not expose total spent to a payment role without customer-read access", async () => {
@@ -201,6 +216,8 @@ describe("POST /api/customers/[id]/pay-debt", () => {
       orderBy: { createdAt: "asc" },
       select: {
         id: true,
+        invoiceNumber: true,
+        draftNumber: true,
         total: true,
         amountPaid: true,
         status: true,

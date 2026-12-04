@@ -110,6 +110,7 @@ model Store {
   productionActivityLogs       ProductionActivityLog[]
   invoiceDateChangeLogs        InvoiceDateChangeLog[]
   transactionLifecycleAudits   TransactionLifecycleAudit[]
+  transactionActivities       TransactionActivity[]
   products                     Product[]
   salespersons                 Salesperson[]
   shoppingRequests             ShoppingRequest[]
@@ -965,6 +966,33 @@ model TransactionLifecycleAudit {
   @@index([storeId, createdAt])
   @@index([transactionId, createdAt])
   @@map("pos_transaction_lifecycle_audits")
+}
+
+model TransactionActivity {
+  id              String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId         String
+  transactionId   String
+  invoiceNumber   String?
+  source          String
+  kind            String
+  label           String
+  actorId         String?
+  actorName       String
+  summary         String?
+  previousValue   String?
+  nextValue       String?
+  eventKey        String?
+  occurredAt      DateTime
+  activityDay     String
+  expiresAt       DateTime
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, eventKey], map: "pos_transaction_activities_event_key")
+  @@index([storeId, occurredAt(sort: Desc), id(sort: Desc)], map: "pos_transaction_activities_store_occurred_idx")
+  @@index([storeId, transactionId, occurredAt(sort: Desc), id(sort: Desc)], map: "pos_transaction_activities_invoice_idx")
+  @@index([storeId, activityDay], map: "pos_transaction_activities_store_day_idx")
+  @@index([expiresAt, id], map: "pos_transaction_activities_expiry_idx")
+  @@map("pos_transaction_activities")
 }
 
 model InventoryLogVerification {

@@ -14,6 +14,7 @@ vi.mock("@/lib/rbac/guard", () => ({
 }));
 vi.mock("@pos/db", () => {
   const tx = {
+    transactionActivity: { createMany: async () => ({ count: 1 }) },
     customer: {
       findFirst: async () => ({ id: "customer-1", name: "Pelanggan", totalDebt: state.debt, totalSpent: state.spent }),
       updateMany: async ({ data }: any) => {

@@ -3,6 +3,31 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "aktivitas-riwayat-transaksi-20261204",
+    date: "2026-12-04",
+    revision: 1,
+    highlight: {
+      title: "Aktivitas transaksi langsung",
+      summary: "Pantau perubahan di Riwayat dan telusuri timeline per invoice.",
+    },
+    title: "Aktivitas transaksi langsung di Riwayat",
+    summary: "Lihat perubahan transaksi, pembayaran, dan dokumen terkait dalam satu daftar yang diperbarui otomatis. Pilih aktivitas untuk membuka timeline invoice.",
+    kind: "feature",
+    impact: "major",
+    area: "Riwayat Transaksi",
+    href: "/history?tab=aktivitas",
+    visual: "history-table",
+    screenshot: {
+      src: "/images/changelog/aktivitas-riwayat-transaksi.png",
+      alt: "Tab Aktivitas menampilkan kejadian toko dan timeline satu invoice dengan data contoh.",
+    },
+    steps: [
+      { title: "Buka Aktivitas", detail: "Di Operasi → Riwayat, pilih tab Aktivitas sesuai izin akun." },
+      { title: "Temukan aktivitas", detail: "Cari nomor invoice atau saring menurut jenis aktivitas, pelaku, dan tanggal WIB." },
+      { title: "Buka timeline", detail: "Pilih satu entri untuk melihat urutan perubahan invoice tersebut." },
+    ],
+  },
+  {
     id: "shopping-request-correction-schedule-balance",
     date: "2026-12-03",
     revision: 1,

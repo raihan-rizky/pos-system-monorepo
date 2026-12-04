@@ -76,9 +76,10 @@ describe("RbacSettingsView", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Review dan simpan perubahan permission"/);
   });
 
-  it("renders all 25 mobile module options and an accessible search and disclosures", async () => {
+  it("renders all 26 mobile module options and an accessible search and disclosures", async () => {
     const html = await renderEditor("dashboard");
-    expect(html.match(/<option /g)).toHaveLength(25);
+    expect(html.match(/<option /g)).toHaveLength(26);
+    expect(html).toContain('value="transaction-activity"');
     expect(html).toContain('aria-label="Cari modul hak akses"');
     expect(html).toContain('aria-controls="rbac-module-matrix"');
     expect(html).toContain('aria-expanded="false"');

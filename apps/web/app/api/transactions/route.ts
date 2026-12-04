@@ -21,6 +21,8 @@ import { loadCustomerPricingRules } from "@/features/customer-category-pricing/s
 import { apiList, buildPaginationMeta, parsePagination } from "@/lib/api/responses";
 
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { recordInitialPaymentActivity, recordProductionStartActivity, transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 import { sendRolePushEvent } from "@/lib/push-events";
 import {
   compactJakartaDateKey,
@@ -1354,6 +1356,25 @@ export async function POST(request: Request) {
               await tx.inventoryLog.createMany({ data: journalRows });
             }
           }
+
+          const activity = {
+            storeId, transactionId: txn.id, invoiceNumber,
+            actor: { id: user.id, name: user.name || user.username },
+          };
+          const replayed = Boolean(parsed.data.offlineReplay);
+          await recordTransactionActivity(tx, {
+            ...activity,
+            source: "transaction",
+            kind: replayed ? "transaction.offline_synced" : requiresApproval ? "transaction.submitted" : "transaction.created",
+            label: replayed ? "Transaksi offline disinkronkan" : requiresApproval ? "Pengajuan transaksi dikirim" : "Transaksi POS dibuat",
+            summary: serverItems.length + " baris item" + (requiresApproval ? "" : " · Disetujui otomatis"),
+            nextValue: transactionStatusLabel(finalStatus),
+          });
+          await recordInitialPaymentActivity(tx, {
+            ...activity, status: finalStatus, paymentMethod: primaryPaymentMethod,
+            amount: amountPaidComputed - changeComputed, methods: resolvedPayments.map(payment => payment.method),
+          });
+          if (isJobOrder) await recordProductionStartActivity(tx, activity);
 
           return txn;
         },

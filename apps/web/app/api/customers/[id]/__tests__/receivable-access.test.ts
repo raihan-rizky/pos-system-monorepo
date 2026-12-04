@@ -74,7 +74,7 @@ beforeEach(() => {
   mocks.lockedCustomer.mockResolvedValue(identity);
   mocks.lock.mockResolvedValue(undefined);
   mocks.receivableCount.mockResolvedValue(0);
-  mocks.unlink.mockResolvedValue({ count: 0 });
+  mocks.unlink.mockResolvedValue([]);
   mocks.requireCustomerDebtIdentityPermission.mockResolvedValue(undefined);
   mocks.transaction.mockImplementation((callback) => callback({
     $queryRaw: mocks.lock,
@@ -84,7 +84,7 @@ beforeEach(() => {
       delete: mocks.remove,
     },
     customerReceivable: { count: mocks.receivableCount },
-    transaction: { updateMany: mocks.unlink },
+    transaction: { updateManyAndReturn: mocks.unlink },
   }));
   mocks.loadDebt.mockResolvedValue(new Map());
   mocks.applyDebt.mockImplementation((customers: Array<Record<string, unknown>>) =>

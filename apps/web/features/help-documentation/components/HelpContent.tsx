@@ -1135,10 +1135,23 @@ const OFFLINE_SYNC_GUIDE: AccordionItem = {
   ],
 };
 
+const TRANSACTION_ACTIVITY_GUIDE: AccordionItem = {
+  id: "transaction-activity",
+  title: "Melihat aktivitas transaksi dan timeline invoice",
+  description: "Pantau perubahan yang tercatat di toko aktif sejak fitur dirilis. Setiap aktivitas tersedia selama dua bulan kalender WIB sejak dicatat.",
+  icon: <History className="w-5 h-5 text-brand-600" />,
+  steps: [
+    { title: "Buka tab Aktivitas", description: "Buka Operasi → Riwayat, lalu pilih Aktivitas di samping Transaksi. Owner punya akses bawaan. Untuk role lain, Owner dapat memberikan akses halaman Riwayat dan izin Lihat aktivitas transaksi di Pengaturan → RBAC. Tab disembunyikan jika akses belum tersedia.", icon: <History className="w-8 h-8" /> },
+    { title: "Cari dan saring aktivitas", description: "Masukkan nomor invoice, atau saring menurut jenis aktivitas, pelaku, dan rentang tanggal WIB. Entri terbaru muncul di atas. Daftar diperbarui otomatis, termasuk setelah koneksi pulih. Jika daftar gagal dimuat, pilih Coba lagi.", icon: <Search className="w-8 h-8" /> },
+    { title: "Buka Timeline invoice", description: "Pilih satu entri untuk melihat perubahan invoice yang masih tersedia, termasuk aktivitas di luar filter daftar. Pilih Tutup timeline untuk kembali ke daftar, atau Hanya invoice ini untuk menerapkan nomor invoice sebagai pencarian.", icon: <FileText className="w-8 h-8" /> },
+  ],
+};
+
 export const HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = Object.fromEntries(
   Object.entries(RAW_HELP_ROLE_CONTENT).map(([role, guides]) => [
     role,
     [...guides,
+      ...(role === "AI_ASSISTANT" ? [] : [TRANSACTION_ACTIVITY_GUIDE]),
       ...(role === "OWNER" || role === "ADMIN" ? [
         { ...MONTHLY_FINANCIAL_AI_GUIDE, id: `${role.toLowerCase()}-monthly-financial-analysis` },
         { ...FINANCIAL_AI_GUIDE, id: `${role.toLowerCase()}-financial-ai-review` },

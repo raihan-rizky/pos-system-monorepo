@@ -4,6 +4,20 @@ import { readFileSync } from "node:fs";
 import { FAQ_WORKFLOWS } from "../workflow-catalog";
 
 describe("FAQ workflow catalog", () => {
+  it("guides scoped invoice activity from the matching FAQ", () => {
+    const activity = FAQ_WORKFLOWS.find(workflow => workflow.faqNumber === 61);
+    expect(activity).toMatchObject({
+      id: "faq-q61-transaction-activity",
+      route: "/history?tab=aktivitas",
+      requiredPages: ["/history"],
+      requiredCapabilities: [{ resource: "transaction.activity", action: "read" }],
+    });
+    expect(activity?.steps).toHaveLength(3);
+    expect(activity?.steps[2].title).toBe("Buka Timeline invoice");
+    const faq = readFileSync(new URL("../../docs/help/faq.md", import.meta.url), "utf8");
+    expect(faq).toContain("### Q61: Bagaimana cara melihat aktivitas transaksi dan timeline invoice?");
+  });
+
   it("guides operators through confirmed and uncertain WhatsApp replies", () => {
     const reply = FAQ_WORKFLOWS.find((workflow) => workflow.faqNumber === 58);
     expect(reply).toMatchObject({
@@ -36,7 +50,7 @@ describe("FAQ workflow catalog", () => {
   });
   it("mempertahankan urutan nomor FAQ saat panduan perubahan nota ditambahkan", () => {
     expect(FAQ_WORKFLOWS.map(workflow => workflow.faqNumber)).toEqual(
-      Array.from({ length: 60 }, (_, index) => index + 1),
+      Array.from({ length: 61 }, (_, index) => index + 1),
     );
   });
 
@@ -152,9 +166,9 @@ describe("FAQ workflow catalog", () => {
   });
 
   it("defines one serializable guided workflow for each numbered FAQ", () => {
-    expect(FAQ_WORKFLOWS).toHaveLength(60);
+    expect(FAQ_WORKFLOWS).toHaveLength(61);
     expect(FAQ_WORKFLOWS.map((workflow) => workflow.faqNumber).sort((a, b) => a - b))
-      .toEqual(Array.from({ length: 60 }, (_, index) => index + 1));
+      .toEqual(Array.from({ length: 61 }, (_, index) => index + 1));
 
     for (const workflow of FAQ_WORKFLOWS) {
       expect(workflow.id).toMatch(/^faq-q\d{2}-[a-z0-9-]+$/);

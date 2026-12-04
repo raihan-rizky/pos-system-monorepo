@@ -13,6 +13,8 @@ import {
 } from "@/features/transactions-draft/services/approval-quote";
 
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
+import { recordInitialPaymentActivity, transactionStatusLabel } from "@/features/transaction-activity/server/payments";
 import {
   buildInvoiceDocumentNumber,
   chooseDocumentSequence,
@@ -299,6 +301,7 @@ export async function POST(
           tax: transaction.tax,
           taxRate: transaction.taxRate,
           taxMethod: transaction.taxMethod,
+          ...(hasCustomInvoiceDate ? { invoiceDate: transaction.invoiceDate, invoiceNumber: transaction.invoiceNumber } : {}),
           ...(transaction.status !== "PENDING_APPROVAL"
             ? { requestedById: { not: null }, cashierId: null }
             : {}),
@@ -329,6 +332,19 @@ export async function POST(
 
       if (updateResult.count !== 1) {
         throw new Error("TRANSACTION_NOT_PENDING");
+      }
+
+      if (hasCustomInvoiceDate && (transaction.invoiceDate.getTime() !== resolvedInvoiceDate.getTime() ||
+          transaction.invoiceNumber !== finalInvoiceNumber)) {
+        await tx.invoiceDateChangeLog.create({
+          data: {
+            storeId, transactionId: id,
+            oldInvoiceDate: transaction.invoiceDate, newInvoiceDate: resolvedInvoiceDate,
+            oldDocumentNumber: transaction.invoiceNumber, newDocumentNumber: finalInvoiceNumber,
+            reason: parsed.data.invoiceDateReason?.trim() || "Tanggal atau nomor invoice diubah saat persetujuan",
+            actorId: user.id, actorName: user.name || user.username, actorRole: user.role,
+          },
+        });
       }
 
       if (transaction.printingSubcategory) {
@@ -482,6 +498,19 @@ export async function POST(
           });
         }
       }
+
+      const activity = {
+        storeId, transactionId: id, invoiceNumber: finalInvoiceNumber,
+        actor: { id: user.id, name: user.name || user.username },
+      };
+      await recordTransactionActivity(tx, {
+        ...activity, source: "transaction", kind: "transaction.approved", label: "Pengajuan transaksi disetujui",
+        previousValue: transactionStatusLabel(transaction.status), nextValue: transactionStatusLabel(newStatus),
+      });
+      await recordInitialPaymentActivity(tx, {
+        ...activity, status: newStatus, paymentMethod,
+        amount: finalAmountPaid - change, methods: paymentRows.map(payment => payment.method),
+      });
 
       return {
         ...(approvedTransaction ?? transaction),

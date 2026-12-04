@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  currentUser: vi.fn(), permission: vi.fn(), find: vi.fn(), update: vi.fn(), customer: vi.fn(), raw: vi.fn(), transaction: vi.fn(), auth: vi.fn(),
+  currentUser: vi.fn(), permission: vi.fn(), find: vi.fn(), update: vi.fn(), customer: vi.fn(), raw: vi.fn(), transaction: vi.fn(), auth: vi.fn(), activity: vi.fn(),
 }));
 vi.mock("@pos/db", () => ({ db: { transaction: { findFirst: mocks.find }, $transaction: mocks.transaction } }));
 vi.mock("@/lib/rbac/guard", () => ({ getCurrentUser: mocks.currentUser, requirePermission: mocks.permission, handleAuthError: mocks.auth }));
@@ -22,7 +22,8 @@ beforeEach(() => {
   mocks.update.mockResolvedValue({ count: 1 });
   mocks.customer.mockResolvedValue({ count: 1 });
   mocks.raw.mockResolvedValue([]);
-  mocks.transaction.mockImplementation(callback => callback({ transaction: { findFirst: mocks.find, updateMany: mocks.update }, customer: { updateMany: mocks.customer }, $queryRawUnsafe: mocks.raw }));
+  mocks.activity.mockResolvedValue({ count: 1 });
+  mocks.transaction.mockImplementation(callback => callback({ transaction: { findFirst: mocks.find, updateMany: mocks.update }, customer: { updateMany: mocks.customer }, transactionActivity: { createMany: mocks.activity }, $queryRawUnsafe: mocks.raw }));
 });
 
 describe("transaction tax endpoint", () => {
@@ -53,12 +54,22 @@ describe("transaction tax endpoint", () => {
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ taxRate: 12, taxMethod: "STANDARD", tax: 84720, total: 790720, status: "DP", amountPaid: 706000 }) }));
     expect(mocks.customer).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ totalDebt: { increment: 84720 } }) }));
   });
+  it("records the effective tax rate change on the invoice", async () => {
+    expect((await PATCH(request(12), context)).status).toBe(200);
+    const activities = mocks.activity.mock.calls.flatMap(([args]) => args.data);
+    expect(activities).toEqual([expect.objectContaining({
+      source: "document", kind: "document.tax_changed", transactionId: "tx-1",
+      previousValue: "0%", nextValue: "12%",
+    })]);
+  });
+
   it("preserves tender and change when saving the same zero tax", async () => {
     const row = { ...base, subtotal: 90000, total: 90000, amountPaid: 100000, change: 10000 };
     mocks.find.mockResolvedValue(row);
     expect((await PATCH(request(0, row), context)).status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amountPaid: 100000, change: 10000, total: 90000 }) }));
     expect(mocks.customer).not.toHaveBeenCalled();
+    expect(mocks.activity).not.toHaveBeenCalled();
   });
   it("stores the DPP method on drafts without booking customer debt", async () => {
     const draft = { ...base, status: "DRAFT", amountPaid: 0 };

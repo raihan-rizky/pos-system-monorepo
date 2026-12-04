@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ permission: vi.fn(), authError: vi.fn(), find: vi.fn(), update: vi.fn(), proof: vi.fn(), journal: vi.fn(), lock: vi.fn(), stock: vi.fn(), stockLocks: vi.fn(), products: vi.fn(), transaction: vi.fn() }));
+const recordActivity = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@pos/db", () => ({ db: { $transaction: mocks.transaction } }));
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission: mocks.permission, handleAuthError: mocks.authError }));
 vi.mock("@/lib/logger", () => ({ getLogger: () => ({ error: vi.fn() }) }));
 vi.mock("@/features/transactions-stock/services/transaction-reversal-service", () => ({ lockTransactionForStockMutation: mocks.lock }));
 vi.mock("@/features/product-stock-groups/stock-mutations", () => ({ applyProductStockDelta: mocks.stock, StockMutationError: class extends Error {} }));
 vi.mock("@/features/product-stock-groups/stock-group-lock", () => ({ lockStockMutationRows: mocks.stockLocks, isStockMutationConflict: () => false }));
+vi.mock("@/features/transaction-activity/server/record", () => ({ recordTransactionActivity: recordActivity }));
 
 const version = "2026-11-05T02:00:00.000Z";
 const line = { id: "sj-item", transactionItemId: "line-1", productId: "paper", productName: "Kertas", quantity: 4, unit: "rim", keterangan: "", stockBefore: null, stockAfter: null, product: { id: "paper", stockGroupId: null, unitMultiplierToBase: 1 } };
@@ -44,6 +46,10 @@ describe("PATCH surat jalan document", () => {
     expect(mocks.permission).toHaveBeenCalledWith("surat_jalan", "update");
     expect(mocks.stock).not.toHaveBeenCalled();
     expect(mocks.journal).not.toHaveBeenCalled();
+    expect(recordActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      storeId: "store-main", transactionId: "txn-1", source: "dispatch", kind: "dispatch.edited",
+      actor: expect.objectContaining({ id: "owner" }),
+    }));
     expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "sj-1", storeId: "store-main" } }));
   });
 
@@ -67,6 +73,13 @@ describe("PATCH surat jalan document", () => {
     expect(response.status).toBe(409);
     expect((await response.json()).message).toMatch(/diubah|terbaru/i);
     expect(mocks.update).not.toHaveBeenCalled();
+    expect(recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("does not record activity when document data is unchanged", async () => {
+    const response = await request({ ...changes, recipientName: "Pelanggan", quantities: { "line-1": 4 }, documentNames: {}, keterangan: {} });
+    expect(response.status).toBe(200);
+    expect(recordActivity).not.toHaveBeenCalled();
   });
 
   it.each(["VOIDED", "REFUNDED"])("rejects a parent transaction changed to %s", async status => {

@@ -185,6 +185,7 @@ describe("POST /api/transactions/[id]/approve-draft", () => {
           count: transactionCountMock,
           update: transactionUpdateMock,
         },
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
         transactionPayment: {
           deleteMany: transactionPaymentDeleteManyMock,
           createMany: transactionPaymentCreateManyMock,

@@ -84,6 +84,7 @@ describe("checkout nota Percetakan", () => {
     }));
     mocks.dbTransaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
       printingReceipt: {updateMany:mocks.lock,update:mocks.link,findFirst:mocks.receipt},
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       transaction: {create:mocks.create,findFirst:mocks.findTransaction},
       inventoryLog:{createMany:mocks.journal},customer:{update:mocks.customerUpdate},
       product:{findMany:mocks.products},$queryRaw:mocks.stockLock,

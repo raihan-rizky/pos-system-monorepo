@@ -6,6 +6,11 @@ const same = (page: HelpVisualPage, target: string, count: number): AuditedHelpS
   Array.from({ length: count }, () => [page, target] as const);
 
 export const AUDITED_HELP_STEP_TARGETS: Record<string, readonly AuditedHelpStepTarget[]> = {
+  "transaction-activity": [
+    ["history", "history-activity-tab"],
+    ["history", "history-activity-filters"],
+    ["history", "history-activity-timeline"],
+  ],
   "wa-manual-reply": [
     ["whatsapp", "wa-inbox"],
     ["whatsapp", "wa-send"],

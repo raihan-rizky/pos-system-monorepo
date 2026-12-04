@@ -66,6 +66,7 @@ beforeEach(() => {
   mocks.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "transaction-1", ...data, items: [], payments: [] }));
   mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
     printingReceipt: { updateMany: mocks.lock, update: mocks.link, findFirst: mocks.receipt },
+    transactionActivity: { createMany: async () => ({ count: 1 }) },
     transaction: { create: mocks.create, findFirst: mocks.findTransaction },
     inventoryLog: { createMany: mocks.journal }, customer: { update: mocks.customerUpdate },
     product: { findMany: mocks.products }, $queryRaw: mocks.stockLock,

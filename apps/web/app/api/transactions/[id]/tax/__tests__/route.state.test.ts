@@ -76,6 +76,7 @@ beforeEach(() => {
     const working = structuredClone(state);
     const result = await callback({
       $queryRawUnsafe: async () => [],
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       transaction: {
         findFirst: async ({ where }: { where: Where }) =>
           matches(working.invoice, where) ? structuredClone(working.invoice) : null,

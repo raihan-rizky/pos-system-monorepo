@@ -24,6 +24,7 @@ vi.mock("@pos/db", () => {
     },
   };
   const tx = {
+    transactionActivity: { createMany: async () => ({ count: 1 }) },
     customer,
     $queryRawUnsafe: async () => {
       // Another transaction commits a note edit after findMany but before this lock.

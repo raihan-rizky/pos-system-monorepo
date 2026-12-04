@@ -15,7 +15,42 @@ const actionTargets = new Set([
   "history-receipt-changes-action",
 ]);
 
+const activityTargets = ["history-activity-tab", "history-activity-filters", "history-activity-timeline"];
+
+function HistoryActivityHelpPreview({ ctx }: { ctx: PreviewContext }) {
+  return (
+    <PreviewPageRoot ctx={ctx} className="bg-surface-50 px-6 py-5">
+      <PreviewHeader title="Riwayat Transaksi" subtitle="Perubahan di toko aktif" icon={WalletCards} />
+      <GuideTarget ctx={ctx} target="history-activity-tab" className="mt-4 flex gap-2 border-b border-surface-200 text-sm">
+        <span className="px-3 py-2 text-surface-600">Transaksi</span>
+        <span className="border-b-2 border-brand-600 px-3 py-2 font-semibold text-brand-800">Aktivitas</span>
+      </GuideTarget>
+      <GuideTarget ctx={ctx} target="history-activity-filters" className="my-4 flex flex-wrap gap-2 text-xs">
+        {["Cari nomor invoice…", "Semua jenis", "Cari pelaku…", "Tanggal"].map(label => (
+          <span key={label} className="rounded-lg border border-surface-200 bg-white px-3 py-2">{label}</span>
+        ))}
+      </GuideTarget>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-surface-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <strong>Aktivitas toko</strong><span className="text-xs text-emerald-700">Langsung</span>
+          </div>
+          <p className="mt-3 rounded-lg bg-brand-50 p-3 text-xs text-brand-900">09.15 WIB · Invoice diperbarui</p>
+        </div>
+        <GuideTarget ctx={ctx} target="history-activity-timeline" className="rounded-xl border border-surface-200 bg-white p-4">
+          <h3 className="text-sm font-semibold">Timeline invoice</h3>
+          <p className="mt-2 text-xs text-surface-600">INV-CONTOH-01</p>
+          <p className="mt-3 text-xs">09.15 WIB · Invoice diperbarui</p>
+          <p className="mt-2 text-xs">09.00 WIB · Transaksi dibuat</p>
+        </GuideTarget>
+      </div>
+    </PreviewPageRoot>
+  );
+}
+
 export function HistoryPreview(ctx: PreviewContext) {
+  if (activityTargets.includes(ctx.activeTarget)) return <HistoryActivityHelpPreview ctx={ctx} />;
+
   if (ctx.activeTarget === "history-receipt-comparison") {
     return (
       <PreviewPageRoot ctx={ctx} className="bg-surface-50 p-8">

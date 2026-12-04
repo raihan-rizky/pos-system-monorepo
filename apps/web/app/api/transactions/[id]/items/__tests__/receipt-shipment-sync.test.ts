@@ -30,6 +30,7 @@ vi.mock("@pos/db", () => ({
   db: {
     transaction: { findFirst: state.read },
     $transaction: (run: (tx: unknown) => unknown) => run({
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
       $queryRaw: vi.fn(),
       transaction: { findFirst: state.locked, update: state.save },
       suratJalanItem: { findMany: async () => [{ transactionItemId: "line" }] },

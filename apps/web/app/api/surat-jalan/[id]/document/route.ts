@@ -9,6 +9,7 @@ import { lockStockMutationRows, isStockMutationConflict } from "@/features/produ
 import { lockTransactionForStockMutation } from "@/features/transactions-stock/services/transaction-reversal-service";
 import { planSuratJalanDocumentUpdate, SuratJalanDocumentError } from "@/features/surat-jalan/helpers/surat-jalan-document";
 import type { SuratJalanStatus } from "@/features/surat-jalan/types/surat-jalan";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 
 export const dynamic = "force-dynamic";
 const log = getLogger("api:surat-jalan:document");
@@ -115,6 +116,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         include: { items: true },
       });
       if (inventoryRows.length) await tx.inventoryLog.createMany({ data: inventoryRows });
+      const updatedItems = new Map(plan.items.map(item => [item.id, item]));
+      const changedItems = record.items.filter(item => {
+        const next = updatedItems.get(item.id);
+        return !next || item.quantity !== next.quantity || item.productName !== next.productName ||
+          (item.keterangan ?? "") !== (next.keterangan ?? "");
+      }).length;
+      const recipientChanged = record.recipientName !== plan.recipientName;
+      if (changedItems || recipientChanged) {
+        const summary = [record.number];
+        if (changedItems) summary.push(`${changedItems} item diperbarui`);
+        if (recipientChanged) summary.push("Penerima diperbarui");
+        await recordTransactionActivity(tx, {
+          storeId, transactionId: record.transactionId, invoiceNumber: record.transaction.invoiceNumber,
+          source: "dispatch", kind: "dispatch.edited", label: "Surat jalan diubah",
+          actor: user, eventKey: `shipment-edit:${id}:${record.updatedAt.toISOString()}`, summary: summary.join(" · "),
+        });
+      }
       return updated;
     }, { maxWait: 5000, timeout: 20000 });
     return NextResponse.json(result);

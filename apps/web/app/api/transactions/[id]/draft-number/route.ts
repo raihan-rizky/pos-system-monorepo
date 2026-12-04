@@ -5,6 +5,7 @@ import { handleAuthError, requirePermission } from "@/lib/rbac/guard";
 import { compactJakartaDateKey } from "@/features/invoice-date/helpers/invoice-date-core";
 import { buildDraftNumber, nextDraftSequence, normalizeDraftNumberInput } from "@/features/transactions-draft/helpers/draft-number";
 import { getLogger } from "@/lib/logger";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 
 const log = getLogger("api:transactions:draft-number");
 export const dynamic = "force-dynamic";
@@ -59,11 +60,22 @@ export async function PATCH(request: Request, { params }: Context) {
       const number = parsed.data.draftNumber ?? await automaticNumber(draft, storeId);
       if (number === draft.draftNumber) return NextResponse.json({ draftNumber: number });
       try {
-        const result = await db.transaction.updateMany({
-          where: { id: draft.id, storeId, status: "DRAFT", draftNumber: draft.draftNumber },
-          data: { draftNumber: number },
+        const changed = await db.$transaction(async (tx) => {
+          const result = await tx.transaction.updateMany({
+            where: { id: draft.id, storeId, status: "DRAFT", draftNumber: draft.draftNumber },
+            data: { draftNumber: number },
+          });
+          if (result.count !== 1) return false;
+
+          await recordTransactionActivity(tx, {
+            storeId, transactionId: draft.id, invoiceNumber: number,
+            source: "document", kind: "document.draft_number_changed", label: "Nomor faktur sementara diubah",
+            previousValue: draft.draftNumber, nextValue: number,
+            actor: { id: user.id, name: user.name || user.username },
+          });
+          return true;
         });
-        if (result.count !== 1) return NextResponse.json({ message: "Faktur sudah berubah. Tutup dan buka kembali nota sebelum mencoba lagi." }, { status: 409 });
+        if (!changed) return NextResponse.json({ message: "Faktur sudah berubah. Tutup dan buka kembali nota sebelum mencoba lagi." }, { status: 409 });
         return NextResponse.json({ draftNumber: number });
       } catch (error) {
         if ((error as { code?: string }).code !== "P2002") throw error;

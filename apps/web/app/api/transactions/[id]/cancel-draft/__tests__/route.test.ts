@@ -18,7 +18,10 @@ vi.mock("@/lib/rbac/guard", () => ({
 
 vi.mock("@pos/db", () => ({
   db: {
-    transaction: { updateMany: transactionUpdateManyMock },
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      transaction: { updateMany: transactionUpdateManyMock, findFirstOrThrow: async () => ({ draftNumber: "PNW-001" }) },
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
+    }),
   },
 }));
 

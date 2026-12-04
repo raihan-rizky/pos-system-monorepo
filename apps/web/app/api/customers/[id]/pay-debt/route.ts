@@ -6,6 +6,7 @@ import { allocateCustomerDebtPayment } from "@/features/customer-debt/helpers/cu
 import { captureReceiptSnapshot, recordReceiptChange, shouldRecordReceiptChange } from "@/features/receipt-changes/server/receipt-change-audit";
 
 import { getLogger } from "@/lib/logger";
+import { recordReceivablePaymentActivity } from "@/features/transaction-activity/server/payments";
 
 const log = getLogger("api:customers:id:pay-debt");
 export const dynamic = "force-dynamic";
@@ -126,6 +127,8 @@ export async function POST(
         orderBy: { createdAt: "asc" },
         select: {
           id: true,
+          invoiceNumber: true,
+          draftNumber: true,
           total: true,
           amountPaid: true,
           status: true,
@@ -194,6 +197,14 @@ export async function POST(
             note: note || null,
           },
         });
+        await recordReceivablePaymentActivity(tx, {
+          storeId, transactionId: transaction.id, invoiceNumber: transaction.invoiceNumber ?? transaction.draftNumber,
+          actor: { id: user.id, name: user.name || user.username },
+          amount: allocation.amount, methods: [paymentMethod],
+          previousBalance: Number(transaction.total) - Number(transaction.amountPaid),
+          remainingBalance: Number(transaction.total) - allocation.amountPaid,
+        });
+
         if (receiptBefore) {
           await recordReceiptChange(tx, { storeId, transactionId: transaction.id, actor: user, before: receiptBefore });
         }

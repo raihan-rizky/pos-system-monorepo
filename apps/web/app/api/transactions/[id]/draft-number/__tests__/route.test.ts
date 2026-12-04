@@ -4,7 +4,15 @@ const mocks = vi.hoisted(() => ({
   permission: vi.fn(), authError: vi.fn(), find: vi.fn(), siblings: vi.fn(), update: vi.fn(),
 }));
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission: mocks.permission, handleAuthError: mocks.authError }));
-vi.mock("@pos/db", () => ({ db: { transaction: { findFirst: mocks.find, findMany: mocks.siblings, updateMany: mocks.update } } }));
+vi.mock("@pos/db", () => ({
+  db: {
+    transaction: { findFirst: mocks.find, findMany: mocks.siblings },
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      transaction: { updateMany: mocks.update },
+      transactionActivity: { createMany: async () => ({ count: 1 }) },
+    }),
+  },
+}));
 vi.mock("@/lib/logger", () => ({ getLogger: () => ({ error: vi.fn() }) }));
 
 const existing = { id: "draft-1", status: "DRAFT", draftNumber: "PNW-TLD-20261018-003", invoiceDate: new Date("2026-10-17T20:30:00Z"), createdAt: new Date("2026-10-17T20:30:00Z") };

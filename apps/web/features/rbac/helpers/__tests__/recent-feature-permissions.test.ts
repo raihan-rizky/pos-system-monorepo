@@ -57,7 +57,7 @@ describe("recent feature permission compatibility", () => {
   });
 
   it.each(transitions)("offers %s once in the existing modules with readable audit labels", (target, _parent, supported) => {
-    expect(RBAC_PERMISSION_MODULES).toHaveLength(25);
+    expect(RBAC_PERMISSION_MODULES).toHaveLength(26);
     expect(RBAC_PERMISSION_MODULES.filter(module => module.resourceTargets.includes(target))).toHaveLength(1);
     expect(RBAC_RESOURCE_METADATA[target]?.actions).toEqual(supported);
     const presentation = buildPermissionPresentation({ scope: "resource", target, action: supported[0] });

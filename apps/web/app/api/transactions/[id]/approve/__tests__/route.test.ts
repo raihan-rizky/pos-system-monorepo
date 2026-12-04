@@ -21,6 +21,7 @@ const canRolePerformActionMock = vi.hoisted(() => vi.fn());
 const getGlobalRolePermissionsMock = vi.hoisted(() => vi.fn());
 const paymentDeleteManyMock = vi.hoisted(() => vi.fn());
 const paymentCreateManyMock = vi.hoisted(() => vi.fn());
+const invoiceDateChangeMock = vi.hoisted(() => vi.fn());
 vi.mock("@/features/invoice-date/services/internet-clock", () => ({ getInvoiceNow: async () => new Date() }));
 
 vi.mock("next/server", async () => {
@@ -254,6 +255,8 @@ describe("POST /api/transactions/[id]/approve", () => {
           update: transactionUpdateMock,
           findUniqueOrThrow: transactionFindUniqueOrThrowMock,
         },
+        transactionActivity: { createMany: async () => ({ count: 1 }) },
+        invoiceDateChangeLog: { create: invoiceDateChangeMock },
         product: {
           findMany: productFindManyMock,
           updateMany: productUpdateManyMock,
@@ -701,6 +704,14 @@ describe("POST /api/transactions/[id]/approve", () => {
     const body = await response.json();
     expect(body.invoiceNumber).toBe("INV-20260702-0007");
     expect(body.invoiceDate).toBe("2026-07-02T09:30:00.000Z");
+    expect(invoiceDateChangeMock).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        transactionId: "tx-1", storeId: "store-main", actorId: "owner-1",
+        oldInvoiceDate: new Date("2026-05-20T03:00:00.000Z"),
+        newInvoiceDate: new Date("2026-07-02T09:30:00.000Z"),
+        oldDocumentNumber: "INV-20260520-0007", newDocumentNumber: "INV-20260702-0007",
+      }),
+    });
     expect(transactionFindManyMock).toHaveBeenCalledWith({
       where: {
         storeId: "store-main",
