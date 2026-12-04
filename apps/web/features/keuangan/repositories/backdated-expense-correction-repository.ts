@@ -7,7 +7,7 @@ import {
 } from "@/features/suppliers/backdated-purchases/repositories/backdated-purchase-repository";
 import { planBackdatedExpenseCorrection } from "../helpers/backdated-expense-correction";
 import type { ExpenseCorrectionConfirmationInput, ExpenseCorrectionPreviewInput } from "../helpers/expense-correction-input";
-import { planExpensePaymentSettlement, type ExpensePaymentDisposition } from "../helpers/expense-correction-settlement";
+import { cashPaymentsForDisposition, planExpensePaymentSettlement, type ExpensePaymentDisposition } from "../helpers/expense-correction-settlement";
 
 const jakartaDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
@@ -94,7 +94,7 @@ async function prepare(
     subject,
     version: hash({ active, subject, operation: input.operation, draft: input.draft }),
     blockers: settlements.blockers,
-    impact: { ...plan, settlements, stockMovements: [] },
+    impact: { ...plan, paymentsToSettle: cashPaymentsForDisposition(plan.paymentsToSettle), settlements, stockMovements: [] },
   };
 }
 
@@ -144,6 +144,10 @@ export async function commitBackdatedExpenseCorrection(
 
       const { before, after } = preview.impact;
       const paymentId = preview.subject.payment?.id;
+      if (!paymentId && !after.cancelled && before.dueDate !== after.dueDate &&
+        before.payments.some(payment => payment.id.startsWith("giro-due:"))) {
+        throw new BackdatedPurchaseError("Tanggal Giro yang sudah lunas otomatis tidak dapat diubah. Periksa riwayat pembayarannya.", 409);
+      }
       const audit = await tx.expenseCorrection.create({
         data: {
           storeId: actor.storeId, requestId: input.requestId, actorId: actor.id, actorName: actor.name ?? actor.id,

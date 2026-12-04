@@ -1,0 +1,16 @@
+[Unit]
+Description=Reconcile due POS Giro payments (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=posapp
+Group=posapp
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ExecStart=/usr/bin/python3 /usr/local/lib/pos-deploy/giro_due_reconciliation.py %i
+TimeoutStartSec=16min

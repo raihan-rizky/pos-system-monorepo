@@ -5,6 +5,7 @@ import { canAuthenticatedUserAccessPage, handleAuthError, requirePermission } fr
 import { getLogger } from '@/lib/logger';
 import { jakartaToday } from '@/features/keuangan/helpers/supplier-payable-input';
 import { summarizeGiro } from '@/features/keuangan/helpers/giro-ledger';
+import { reconcileDueGiro } from '@/features/keuangan/services/giro-due-reconciliation';
 import { projectPayableLedger, type ManualPayablePayment } from '@/features/keuangan/helpers/payable-ledger';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,7 @@ export async function GET(request: Request): Promise<Response> {
       if (summaryOnly || handleAuthError(error)?.status !== 403) throw error;
     }
     const today = jakartaToday();
+    await reconcileDueGiro(user.storeId);
     const giroQuery = db.$queryRaw<GiroRow[]>`
       SELECT g."id" AS "goodsPurchaseId", g."number", g."supplierNameSnapshot" AS "supplierName",
         CASE WHEN g."status" = 'APPROVED' AND EXISTS (

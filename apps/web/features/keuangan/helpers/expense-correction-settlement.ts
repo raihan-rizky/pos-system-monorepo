@@ -18,13 +18,18 @@ export type ExpensePaymentDisposition = SettlementDetails & (
   | { kind: "entryError" }
 );
 
+export function cashPaymentsForDisposition<T extends ExpensePaymentToSettle>(payments: readonly T[]): T[] {
+  return payments.filter(payment => !payment.id.startsWith("giro-due:"));
+}
+
 export function planExpensePaymentSettlement(
   payments: readonly ExpensePaymentToSettle[],
   dispositions: readonly ExpensePaymentDisposition[],
   today: string,
 ) {
-  const paymentById = new Map(payments.map(payment => [payment.id, payment]));
-  const remaining = new Map(payments.map(payment => [payment.id, payment.amountCents]));
+  const cash = cashPaymentsForDisposition(payments);
+  const paymentById = new Map(cash.map(payment => [payment.id, payment]));
+  const remaining = new Map(cash.map(payment => [payment.id, payment.amountCents]));
   const invalid = new Map<string, string>();
   const references = new Set<string>();
   const totals = { refund: 0, credit: 0, entryError: 0 };

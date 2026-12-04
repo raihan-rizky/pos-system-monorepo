@@ -1,5 +1,6 @@
 import { db, type Prisma } from "@pos/db";
 import { recognizePurchaseExpenses, type PurchaseExpensePayment, type PurchaseExpenseSchedule } from "../helpers/purchase-expense-recognition";
+import { giroDuePaymentId } from "./giro-due-plan";
 import type { ExpensePaymentSource } from "../helpers/expense-correction-contract";
 import { loadExpenseCorrectionCash } from "../repositories/expense-correction-cash-repository";
 import { buildKeuanganMonthRange, type ExpenseCategoryKey } from "../helpers/keuangan-core";
@@ -250,7 +251,14 @@ export function buildRecognizedExpenses(input: {
       id: `credit:${credit.id}`, amountCents: cents(credit.amount), paidAt: jakartaDate(credit.appliedAt),
       method: "GIRO", nonCash: true,
     }));
-    const projected = recognizePurchaseExpenses({ asOf, schedule, payments: [...payments, ...credits],
+    const dueScheduleByPayment = new Map(schedule.flatMap(row => row.method === "GIRO" && row.dueDate
+      ? [[giroDuePaymentId(purchase.id, row.id, row.dueDate), row.id] as const] : []));
+    const allocations = payments.flatMap(payment => {
+      const scheduleId = payment.paymentSource.kind === "SUPPLIER_PAYABLE_PAYMENT" && payment.method === "GIRO"
+        ? dueScheduleByPayment.get(payment.paymentSource.id) : undefined;
+      return scheduleId ? [{ paymentId: payment.id, scheduleId, amountCents: payment.amountCents }] : [];
+    });
+    const projected = recognizePurchaseExpenses({ asOf, schedule, payments: [...payments, ...credits], allocations,
       historyVerified: (!purchase.supplierPayable || Boolean(purchase.supplierPayable.giroHistoryVerifiedAt)) &&
         (!schedule.some(row => row.method === "GIRO") || Boolean(purchase.supplierPayable?.storeId === input.storeId)) });
     if (projected.incomplete) {
@@ -297,7 +305,8 @@ export function buildRecognizedExpenses(input: {
     }
     if (actualCash) {
       for (const payment of purchase.payments) {
-        addCash(calendarDate(payment.paidAt), cents(payment.amount), { id: payment.id, label: `Pembayaran ${purchase.reference}` });
+        addCash(calendarDate(payment.paidAt), cents(payment.amount), { id: payment.id, label: `Pembayaran ${purchase.reference}` },
+          !payment.id.startsWith("giro-due:"));
       }
     }
     for (const entry of projected.rows) {

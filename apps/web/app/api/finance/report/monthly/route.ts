@@ -5,6 +5,7 @@ import { apiError } from '@/lib/api/responses';
 import { getLogger } from '@/lib/logger';
 import { buildMonthlyPeriod } from '@/features/financial-report/helpers/monthly-report-core';
 import { getMonthlyFinancialReport } from '@/features/financial-report/services/monthly-report';
+import { reconcileDueGiro } from '@/features/keuangan/services/giro-due-reconciliation';
 import type { IncomeGroup, MonthlyExpense, MonthlyFinancialReport, MonthlyIncome, MonthlyPurchasePayment, MonthlyGiroPayment } from '@/features/financial-report/helpers/monthly-report-types';
 
 export const dynamic = 'force-dynamic';
@@ -134,6 +135,7 @@ export async function GET(request: Request) {
     } catch {
       return apiError('Pilih tahun dan bulan yang valid. Bulan mendatang belum dapat diekspor.', 422, { code: 'ValidationError' });
     }
+    await reconcileDueGiro(user.storeId, now);
     const report = await getMonthlyFinancialReport(user.storeId, year, month, now, { basis: 'keuangan' });
     return NextResponse.json(restrictMonthlyDetails(report, access), { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
   } catch (error) {
