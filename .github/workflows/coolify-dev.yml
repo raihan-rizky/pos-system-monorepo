@@ -91,6 +91,7 @@ jobs:
       - name: Uji web dan worker pada database CI
         env:
           POS_TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
+          POS_TEST_DB_NETWORK: ${{ job.services.postgres.network }}
         run: |
           docker exec "$POS_TEST_DB_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 \
             -c 'CREATE EXTENSION IF NOT EXISTS vector' \
@@ -102,7 +103,8 @@ jobs:
             -c 'SELECT system_identifier FROM pg_control_system()')"
           fingerprint="$(docker run --rm --network host -e DATABASE_URL "$POS_DEV_IMAGE_TAG" \
             node scripts/deploy/probe-db.cjs /opt/pos/runtime)"
-          docker run --rm --network host --add-host db:127.0.0.1 \
+          database_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$POS_TEST_DB_CONTAINER")"
+          docker run --rm --network "$POS_TEST_DB_NETWORK" --add-host "db:$database_ip" \
             -e "DATABASE_URL=${DATABASE_URL/127.0.0.1/db}" \
             -e "POS_DEV_DATABASE_SYSTEM_ID=$system_id" -e "POS_DEV_DATABASE_FINGERPRINT=$fingerprint" \
             "$POS_DEV_IMAGE_TAG" node scripts/deploy/check-coolify-db.cjs
