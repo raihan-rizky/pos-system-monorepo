@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 const log = getLogger("api:customer-receivables");
 const querySchema = z.object({
   customerId: z.string().min(1).optional(), search: z.string().trim().max(100).default(""),
-  page: z.coerce.number().int().min(1).max(1000000).default(1), status: z.enum(["open", "all"]).optional(),
+  page: z.coerce.number().int().min(1).max(1000000).default(1), status: z.enum(["open", "paid", "all"]).optional(),
+  sort: z.literal("remaining").optional(),
 });
 
 export async function GET(request: Request) {
@@ -20,30 +21,45 @@ export async function GET(request: Request) {
     const storeId = user.storeId;
     const parsed = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) return NextResponse.json({ message: "Filter piutang tidak valid.", errors: parsed.error.flatten() }, { status: 422 });
-    const { customerId, search, page } = parsed.data;
+    const { customerId, search, page, sort } = parsed.data;
     if (customerId && !await db.customer.findFirst({ where: { id: customerId, storeId }, select: { id: true } })) return NextResponse.json({ message: "Pelanggan tidak ditemukan." }, { status: 404 });
     const status = parsed.data.status ?? (customerId ? "all" : "open");
     const where: Prisma.CustomerReceivableWhereInput = {
       storeId,
       ...(customerId ? { customerId } : {}),
       ...(status === "open" ? { amountPaid: { lt: db.customerReceivable.fields.amount } } : {}),
+      ...(status === "paid" ? { amountPaid: { gte: db.customerReceivable.fields.amount } } : {}),
       ...(search ? { OR: [
         { customer: { name: { contains: search, mode: "insensitive" } } },
         { note: { contains: search, mode: "insensitive" } },
       ] } : {}),
     };
+    const offset = (page - 1) * 20;
+    // Rank one customer's balances before paging, and load payment details only for the requested page.
+    const balances = customerId && sort === "remaining"
+      ? await db.customerReceivable.findMany({
+        where, select: { id: true, amount: true, amountPaid: true },
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      })
+      : undefined;
+    const remaining = (entry: { amount: unknown; amountPaid: unknown }) =>
+      Math.max(0, Math.round(Number(entry.amount) * 100) - Math.round(Number(entry.amountPaid) * 100));
+    const pageIds = balances?.sort((a, b) => remaining(b) - remaining(a))
+      .slice(offset, offset + 20).map(({ id }) => id);
+    const rank = new Map(pageIds?.map((id, index) => [id, index]));
     const [total, data] = await Promise.all([
-      db.customerReceivable.count({ where }),
+      balances?.length ?? db.customerReceivable.count({ where }),
       db.customerReceivable.findMany({
-        where,
+        where: pageIds ? { ...where, id: { in: pageIds } } : where,
         select: {
           id: true, customerId: true, customer: { select: { id: true, name: true } },
           amount: true, amountPaid: true, debtDate: true, dueDate: true, note: true, createdAt: true, updatedAt: true, reportCategory: true,
           payments: { select: { id: true, amount: true, method: true, note: true, createdAt: true, paidAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
         },
-        orderBy: [{ dueDate: "asc" }, { id: "asc" }], skip: (page - 1) * 20, take: 20,
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }], skip: pageIds ? 0 : offset, take: 20,
       }),
     ]);
+    if (pageIds) data.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
     const entries = data.map((entry) => ({
       id: entry.id, customerId: entry.customerId, customer: { id: entry.customer.id, name: entry.customer.name },
       amount: entry.amount, amountPaid: entry.amountPaid, debtDate: entry.debtDate, dueDate: entry.dueDate,

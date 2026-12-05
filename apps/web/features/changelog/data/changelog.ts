@@ -21,6 +21,27 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
   {
+    id: "filter-status-bayar-piutang",
+    date: "2026-12-05",
+    revision: 1,
+    highlight: {
+      title: "Filter status Bayar Piutang",
+      summary: "Saring invoice dan piutang manual menurut status pelunasannya.",
+    },
+    title: "Filter status di Bayar Piutang",
+    summary: "Lihat invoice dan piutang manual yang lunas atau masih bersisa. Pilihan Semua menampilkan sisa terbesar di atas pada masing-masing daftar.",
+    kind: "improvement",
+    impact: "minor",
+    area: "Pelanggan",
+    href: "/customers",
+    visual: "manual-receivables",
+    steps: [
+      { title: "Buka Bayar Piutang", detail: "Di Pelanggan, pilih pelanggan lalu buka Bayar Piutang." },
+      { title: "Pilih status", detail: "Pilih Semua, Belum Lunas, atau Lunas pada filter Status tagihan." },
+      { title: "Periksa tagihan", detail: "Lihat badge dan warna baris pada invoice atau piutang manual." },
+    ],
+  },
+  {
     id: "aktivitas-riwayat-transaksi-20261204",
     date: "2026-12-04",
     revision: 1,
