@@ -89,7 +89,8 @@ jobs:
           POS_TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           docker exec "$POS_TEST_DB_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 \
-            -c 'CREATE EXTENSION IF NOT EXISTS vector'
+            -c 'CREATE EXTENSION IF NOT EXISTS vector' \
+            -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
           docker run --rm --network host -e DATABASE_URL -e DIRECT_URL "$POS_DEV_IMAGE_TAG" \
             node packages/db/node_modules/prisma/build/index.js db push \
             --schema packages/db/prisma/schema.prisma --skip-generate
