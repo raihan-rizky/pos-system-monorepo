@@ -123,7 +123,7 @@ def verify_public_release(release, auth_url, anon_key, deployment_id):
             time.sleep(min(4, remaining))
 
 
-DATABASE_PROBE_COMMAND = "node /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs --report"
+DATABASE_PROBE_COMMAND = "node --env-file=/run/pos-runtime.env /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs --report"
 
 
 def verify_database_gate(api, app_uuid, token):

@@ -10,6 +10,43 @@ PROD = ROOT / "deploy" / "coolify" / "prod"
 
 
 class CoolifyProdTopologyTests(unittest.TestCase):
+    def test_bind_mounts_use_coolify_compatible_sources_and_require_existing_host_paths(self):
+        for filename in ("app.compose.yaml", "supabase.compose.yaml"):
+            compose = yaml.safe_load((PROD / filename).read_text(encoding="utf-8"))
+            for name, service in compose["services"].items():
+                for volume in service.get("volumes", []):
+                    with self.subTest(compose=filename, service=name, target=volume["target"]):
+                        self.assertEqual(volume["type"], "bind")
+                        self.assertRegex(volume["source"], r"^\$\{[A-Z0-9_]+\}(?:/[\w.-]+)*$")
+                        self.assertIs(volume.get("bind", {}).get("create_host_path"), False)
+
+    def test_runtime_env_is_loaded_from_a_read_only_mount(self):
+        compose = yaml.safe_load((PROD / "app.compose.yaml").read_text(encoding="utf-8"))
+        services = compose["services"]
+        path = "/run/pos-runtime.env"
+        env_file_option = f"--env-file={path}"
+        for name in ("web", "worker"):
+            with self.subTest(service=name):
+                service = services[name]
+                self.assertNotIn("env_file", service)
+                mount = next((volume for volume in service["volumes"] if volume["target"] == path), None)
+                self.assertIsNotNone(mount)
+                self.assertEqual(mount["source"], "${POS_PROD_RUNTIME_ENV_FILE}")
+                self.assertIs(mount["read_only"], True)
+                node_commands = [
+                    line for line in service["command"][-1].splitlines()
+                    if re.search(r"\bnode\b", line)
+                ]
+                self.assertEqual(len(node_commands), 2)
+                for command in node_commands:
+                    self.assertIn(env_file_option, command)
+        self.assertNotIn(path, [mount["target"] for mount in services["gateway"]["volumes"]])
+        runner = (PROD / "systemd/run-job.sh").read_text(encoding="utf-8")
+        self.assertIn(f"node {env_file_option} scripts/deploy/check-coolify-db.cjs", runner)
+        self.assertIn(f"node {env_file_option} --import tsx", runner)
+        promoter = (ROOT / "scripts/deploy/coolify_prod.py").read_text(encoding="utf-8")
+        self.assertIn(f"node {env_file_option} /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs --report", promoter)
+
     def test_web_and_worker_share_the_production_image_and_private_network(self):
         compose = yaml.safe_load((PROD / "app.compose.yaml").read_text(encoding="utf-8"))
         services = compose["services"]

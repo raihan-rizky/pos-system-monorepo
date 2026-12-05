@@ -24,25 +24,25 @@ services:
     restart: unless-stopped
     volumes:
     - type: bind
-      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/envoy.yaml
+      source: ${POS_PROD_ENVOY_DIR}/envoy.yaml
       target: /etc/envoy/envoy.yaml
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/cds.yaml
+      source: ${POS_PROD_ENVOY_DIR}/cds.yaml
       target: /etc/envoy/cds.yaml
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/lds.template.yaml
+      source: ${POS_PROD_ENVOY_DIR}/lds.template.yaml
       target: /etc/envoy/lds.template.yaml
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/docker-entrypoint.sh
+      source: ${POS_PROD_ENVOY_DIR}/docker-entrypoint.sh
       target: /docker-entrypoint.sh
       read_only: true
       bind:
@@ -138,12 +138,12 @@ services:
     restart: unless-stopped
     volumes:
     - type: bind
-      source: ${POS_PROD_PGDATA:?Set restored PostgreSQL data directory}
+      source: ${POS_PROD_PGDATA}
       target: /var/lib/postgresql/data
       bind:
         create_host_path: false
     - type: bind
-      source: ${POS_PROD_PG_CONFIG:?Set restored PostgreSQL custom configuration directory}
+      source: ${POS_PROD_PG_CONFIG}
       target: /etc/postgresql-custom
       bind:
         create_host_path: false
@@ -174,7 +174,7 @@ services:
     restart: unless-stopped
     volumes:
     - type: bind
-      source: ${POS_PROD_STORAGE_DIR:?Set the restored production storage directory}
+      source: ${POS_PROD_STORAGE_DIR}
       target: /var/lib/storage
       read_only: true
       bind:
@@ -310,7 +310,7 @@ services:
     restart: unless-stopped
     volumes:
     - type: bind
-      source: ${POS_PROD_STORAGE_DIR:?Set the restored production storage directory}
+      source: ${POS_PROD_STORAGE_DIR}
       target: /var/lib/storage
       bind:
         create_host_path: false

@@ -1,15 +1,21 @@
 x-runtime: &runtime
   image: ${POS_PROD_IMAGE:?Set the verified production image}
-  env_file:
-    - ${POS_PROD_RUNTIME_ENV_FILE:?Set the production runtime environment file}
   init: true
   restart: unless-stopped
   networks: [prod]
   volumes:
     - type: bind
-      source: ${POS_PROD_DB_GUARD:?Set the production database guard path}
+      source: ${POS_PROD_DB_GUARD}
       target: /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs
       read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${POS_PROD_RUNTIME_ENV_FILE}
+      target: /run/pos-runtime.env
+      read_only: true
+      bind:
+        create_host_path: false
 
 services:
   gateway:
@@ -18,13 +24,17 @@ services:
     networks: [prod]
     volumes:
       - type: bind
-        source: ${POS_PROD_NGINX_CONFIG:?Set the production gateway configuration path}
+        source: ${POS_PROD_NGINX_CONFIG}
         target: /etc/nginx/conf.d/default.conf
         read_only: true
+        bind:
+          create_host_path: false
       - type: bind
-        source: ${POS_PROD_INGRESS_STATE:?Set the production ingress state directory}
+        source: ${POS_PROD_INGRESS_STATE}
         target: /run/pos-prod
         read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/health]
       interval: 10s
@@ -38,8 +48,8 @@ services:
       - /bin/sh
       - -ec
       - |
-        node scripts/deploy/check-coolify-db.cjs
-        exec node apps/web/node_modules/next/dist/bin/next start apps/web -H 0.0.0.0 -p 3000
+        node --env-file=/run/pos-runtime.env scripts/deploy/check-coolify-db.cjs
+        exec node --env-file=/run/pos-runtime.env apps/web/node_modules/next/dist/bin/next start apps/web -H 0.0.0.0 -p 3000
 
     healthcheck:
       test:
@@ -64,8 +74,8 @@ services:
       - -ec
       - |
         if [ "$$POS_PROD_WORKER_ENABLED" = true ]; then
-          node /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs
-          exec node --import tsx src/index.ts
+          node --env-file=/run/pos-runtime.env /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs
+          exec node --env-file=/run/pos-runtime.env --import tsx src/index.ts
         fi
         exec sleep infinity
 

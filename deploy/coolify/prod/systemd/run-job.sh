@@ -47,13 +47,14 @@ if [[ ! "$container" =~ ^[a-f0-9]{12,64}$ ]]; then
 fi
 
 if [[ "$service" == web ]]; then
-  docker exec -w /opt/pos/runtime "$container" node scripts/deploy/check-coolify-db.cjs
+  docker exec -w /opt/pos/runtime "$container" \
+    node --env-file=/run/pos-runtime.env scripts/deploy/check-coolify-db.cjs
 fi
 
 node_job() {
   docker exec -w /opt/pos/runtime/packages/db \
     -e TSX_TSCONFIG_PATH=/opt/pos/runtime/apps/web/tsconfig.json \
-    "$container" node --import tsx "/opt/pos/runtime/apps/web/features/$1" "${@:2}"
+    "$container" node --env-file=/run/pos-runtime.env --import tsx "/opt/pos/runtime/apps/web/features/$1" "${@:2}"
 }
 
 case "$job" in
