@@ -60,6 +60,22 @@ class CoolifyDevTopologyTests(unittest.TestCase):
                 with self.subTest(service=name, variable=key):
                     self.assertIn("@db:5432/postgres", services[name]["environment"][key])
 
+    def test_coolify_mount_names_use_supported_defaults_that_require_provisioning(self):
+        gateway = self.compose("app.compose.yaml")["services"]["gateway"]
+        state = next(mount for mount in gateway["volumes"] if mount["target"] == "/run/pos-dev")
+        self.assertTrue(state["source"].replace("\\", "/").endswith(
+            "${POS_DEV_GATEWAY_STATE_DIR:-/srv/pos-coolify-dev/unconfigured}"
+        ))
+        self.assertFalse(state["bind"]["create_host_path"])
+        volumes = self.compose("supabase.compose.yaml")["volumes"]
+        for name, variable in (
+            ("postgres-data", "POS_DEV_PGDATA_VOLUME"),
+            ("postgres-config", "POS_DEV_PGCONFIG_VOLUME"),
+            ("storage-files", "POS_DEV_STORAGE_VOLUME"),
+        ):
+            self.assertEqual(volumes[name]["name"], "${" + variable + ":-pos-coolify-dev-unconfigured-" + name + "}")
+            self.assertTrue(volumes[name]["external"])
+
     @unittest.skipUnless(os.environ.get("POS_COOLIFY_GATEWAY_TEST") == "1",
                          "Gateway smoke requires local Docker images")
     def test_gateway_fences_writes_and_preserves_public_route_policy(self):

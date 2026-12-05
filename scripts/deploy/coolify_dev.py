@@ -74,11 +74,14 @@ def promote_dev_release(release, app_uuid, expected_sha):
     resource_url = f"{api}/applications/{app_uuid}"
     resource = request_json("GET", resource_url, token=token)
     repository = resource.get("git_repository", "").removesuffix(".git")
+    base_directory = (resource.get("base_directory") or "/").rstrip("/")
+    compose_file = (resource.get("docker_compose_location") or "").lstrip("/")
+    compose_location = f"{base_directory}/{compose_file}".lstrip("/")
     if (resource.get("uuid") != app_uuid or resource.get("git_branch") != "dev"
             or repository not in {REPOSITORY, "https://github.com/" + REPOSITORY,
                                   "git@github.com:" + REPOSITORY}
             or resource.get("build_pack") != "dockercompose"
-            or resource.get("docker_compose_location", "").lstrip("/") != COMPOSE_LOCATION
+            or compose_location != COMPOSE_LOCATION
             or resource.get("is_auto_deploy_enabled") is not False):
         raise ReleaseError("Resource Coolify bukan aplikasi Compose dev yang telah disetujui")
 

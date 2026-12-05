@@ -349,10 +349,10 @@ networks:
 volumes:
   postgres-data:
     external: true
-    name: "${POS_DEV_PGDATA_VOLUME:?Set the dev PostgreSQL volume}"
+    name: "${POS_DEV_PGDATA_VOLUME:-pos-coolify-dev-unconfigured-postgres-data}"
   postgres-config:
     external: true
-    name: "${POS_DEV_PGCONFIG_VOLUME:?Set the dev PostgreSQL config volume}"
+    name: "${POS_DEV_PGCONFIG_VOLUME:-pos-coolify-dev-unconfigured-postgres-config}"
   storage-files:
     external: true
-    name: "${POS_DEV_STORAGE_VOLUME:?Set the dev Storage volume}"
+    name: "${POS_DEV_STORAGE_VOLUME:-pos-coolify-dev-unconfigured-storage-files}"

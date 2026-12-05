@@ -26,7 +26,8 @@ RESOURCE = {
     "git_repository": RELEASE["repository"],
     "git_branch": "dev",
     "build_pack": "dockercompose",
-    "docker_compose_location": "/deploy/coolify/dev/app.compose.yaml",
+    "base_directory": "/deploy/coolify/dev",
+    "docker_compose_location": "/app.compose.yaml",
     "is_auto_deploy_enabled": False,
 }
 

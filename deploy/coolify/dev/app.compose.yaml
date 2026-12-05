@@ -36,7 +36,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${POS_DEV_GATEWAY_STATE_DIR:?Set the dev gateway state directory}
+        source: ${POS_DEV_GATEWAY_STATE_DIR:-/srv/pos-coolify-dev/unconfigured}
         target: /run/pos-dev
         read_only: true
         bind:
