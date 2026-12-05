@@ -1,0 +1,324 @@
+services:
+  api-gw:
+    image: envoyproxy/envoy:v1.39.6
+    entrypoint:
+    - /bin/sh
+    - /docker-entrypoint.sh
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      ANON_KEY_ASYMMETRIC: ${ANON_KEY_ASYMMETRIC:-}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD}
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      SERVICE_ROLE_KEY_ASYMMETRIC: ${SERVICE_ROLE_KEY_ASYMMETRIC:-}
+      SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+    healthcheck:
+      interval: 10s
+      retries: 3
+      test:
+      - CMD-SHELL
+      - timeout 1 bash -c '</dev/tcp/127.0.0.1/8000'
+      timeout: 5s
+    restart: unless-stopped
+    volumes:
+    - type: bind
+      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/envoy.yaml
+      target: /etc/envoy/envoy.yaml
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/cds.yaml
+      target: /etc/envoy/cds.yaml
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/lds.template.yaml
+      target: /etc/envoy/lds.template.yaml
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${POS_PROD_ENVOY_DIR:?Set production Envoy files directory}/docker-entrypoint.sh
+      target: /docker-entrypoint.sh
+      read_only: true
+      bind:
+        create_host_path: false
+    networks:
+    - prod
+    profiles:
+    - active
+  auth:
+    image: supabase/gotrue:v2.197.0
+    environment:
+      API_EXTERNAL_URL: ${API_EXTERNAL_URL}
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POS_PROD_DB_PASSWORD_URI:?Set the URL-encoded production
+        DB password}@db:5432/postgres
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DISABLE_SIGNUP: 'true'
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: ${ENABLE_ANONYMOUS_USERS}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: ${ENABLE_EMAIL_SIGNUP}
+      GOTRUE_EXTERNAL_PHONE_ENABLED: ${ENABLE_PHONE_SIGNUP}
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY}
+      GOTRUE_JWT_ISSUER: ${API_EXTERNAL_URL}
+      GOTRUE_JWT_KEYS: ${JWT_KEYS:-[]}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_MAILER_AUTOCONFIRM: 'false'
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: ${MAILER_URLPATHS_CONFIRMATION}
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: ${MAILER_URLPATHS_EMAIL_CHANGE}
+      GOTRUE_MAILER_URLPATHS_INVITE: ${MAILER_URLPATHS_INVITE}
+      GOTRUE_MAILER_URLPATHS_RECOVERY: ${MAILER_URLPATHS_RECOVERY}
+      GOTRUE_SITE_URL: ${SITE_URL}
+      GOTRUE_SMS_AUTOCONFIRM: ${ENABLE_PHONE_AUTOCONFIRM}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
+      GOTRUE_SMTP_USER: ${SMTP_USER}
+      GOTRUE_URI_ALLOW_LIST: ${ADDITIONAL_REDIRECT_URLS}
+    healthcheck:
+      interval: 5s
+      retries: 3
+      test:
+      - CMD
+      - wget
+      - --no-verbose
+      - --tries=1
+      - --spider
+      - http://localhost:9999/health
+      timeout: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+    restart: unless-stopped
+    networks:
+    - prod
+    profiles:
+    - active
+  db:
+    image: supabase/postgres:17.6.1.136
+    command:
+    - postgres
+    - -c
+    - config_file=/etc/postgresql/postgresql.conf
+    - -c
+    - log_min_messages=fatal
+    - -c
+    - cron.launch_active_jobs=${POS_PROD_DB_CRON_ACTIVE:-off}
+    environment:
+      JWT_EXP: ${JWT_EXPIRY}
+      PGDATABASE: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPORT: '5432'
+      POSTGRES_DB: postgres
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PORT: '5432'
+    healthcheck:
+      interval: 5s
+      retries: 10
+      test:
+      - CMD
+      - pg_isready
+      - -U
+      - postgres
+      - -h
+      - localhost
+      timeout: 5s
+    restart: unless-stopped
+    volumes:
+    - type: bind
+      source: ${POS_PROD_PGDATA:?Set restored PostgreSQL data directory}
+      target: /var/lib/postgresql/data
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${POS_PROD_PG_CONFIG:?Set restored PostgreSQL custom configuration directory}
+      target: /etc/postgresql-custom
+      bind:
+        create_host_path: false
+    networks:
+    - prod
+    entrypoint:
+    - /bin/sh
+    - -ec
+    - test -s /var/lib/postgresql/data/PG_VERSION; exec docker-entrypoint.sh "$$@"
+    - --
+  imgproxy:
+    image: darthsim/imgproxy:v4.0.21
+    environment:
+      IMGPROXY_AUTO_WEBP: ${IMGPROXY_AUTO_WEBP:-true}
+      IMGPROXY_BIND: :5001
+      IMGPROXY_LOCAL_FILESYSTEM_ROOT: /
+      IMGPROXY_MAX_SRC_RESOLUTION: 16.8
+      IMGPROXY_USE_ETAG: 'true'
+      IMGPROXY_ENABLE_WEBP_DETECTION: ${IMGPROXY_AUTO_WEBP:-true}
+    healthcheck:
+      interval: 5s
+      retries: 3
+      test:
+      - CMD
+      - imgproxy
+      - health
+      timeout: 5s
+    restart: unless-stopped
+    volumes:
+    - type: bind
+      source: ${POS_PROD_STORAGE_DIR:?Set the restored production storage directory}
+      target: /var/lib/storage
+      read_only: true
+      bind:
+        create_host_path: false
+    networks:
+    - prod
+    profiles:
+    - active
+  realtime:
+    image: supabase/realtime:v2.148.3
+    environment:
+      API_JWT_JWKS: ${JWT_JWKS:-{"keys":[]}}
+      API_JWT_SECRET: ${REALTIME_ADMIN_JWT_SECRET:?REALTIME_ADMIN_JWT_SECRET is required}
+      APP_NAME: realtime
+      DB_AFTER_CONNECT_QUERY: SET search_path TO _realtime
+      DB_ENC_KEY: ${REALTIME_DB_ENC_KEY:-supabaserealtime}
+      DB_HOST: db
+      DB_NAME: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_PORT: '5432'
+      DB_USER: supabase_admin
+      DISABLE_HEALTHCHECK_LOGGING: 'true'
+      DNS_NODES: ''''''
+      ERL_AFLAGS: -proto_dist inet_tcp +S 2:2 +SDcpu 2:2
+      METRICS_JWT_SECRET: ${JWT_SECRET}
+      PORT: '4000'
+      RLIMIT_NOFILE: '10000'
+      RUN_JANITOR: 'true'
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      SEED_SELF_HOST: ${POS_PROD_REALTIME_SEED:-false}
+      SELF_HOST_TENANT_NAME: realtime-prod
+    healthcheck:
+      interval: 30s
+      retries: 3
+      start_period: 10s
+      test:
+      - CMD
+      - python3
+      - -c
+      - import os,time,hmac,hashlib,base64,json,urllib.request; b=lambda x:base64.urlsafe_b64encode(x).rstrip(b'=');
+        a=b(b'{"alg":"HS256","typ":"JWT"}'); now=int(time.time()); p=b(json.dumps({'role':'service_role','iat':now,'exp':now+30},separators=(',',':')).encode());
+        m=a+b'.'+p; token=(m+b'.'+b(hmac.new(os.environ['API_JWT_SECRET'].encode(),m,hashlib.sha256).digest())).decode();
+        req=urllib.request.Request('http://127.0.0.1:4000/api/tenants/realtime-prod/health',method='HEAD',headers={'Authorization':'Bearer
+        '+token}); resp=urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=3); assert resp.status==200
+      timeout: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+    restart: unless-stopped
+    networks:
+      prod:
+        aliases:
+        - realtime-dev.supabase-realtime
+    profiles:
+    - active
+  rest:
+    image: postgrest/postgrest:v14.18
+    command:
+    - postgrest
+    environment:
+      PGRST_ADMIN_SERVER_HOST: localhost
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_EXTRA_SEARCH_PATH: ${PGRST_DB_EXTRA_SEARCH_PATH:-public}
+      PGRST_DB_MAX_ROWS: ${PGRST_DB_MAX_ROWS:-1000}
+      PGRST_DB_SCHEMAS: public,graphql_public
+      PGRST_DB_URI: postgres://authenticator:${POS_PROD_DB_PASSWORD_URI:?Set the URL-encoded production DB password}@db:5432/postgres
+      PGRST_DB_USE_LEGACY_GUCS: 'false'
+      PGRST_JWT_SECRET: ${JWT_JWKS:-${JWT_SECRET}}
+    healthcheck:
+      interval: 5s
+      retries: 3
+      test:
+      - CMD
+      - postgrest
+      - --ready
+      timeout: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+    restart: unless-stopped
+    networks:
+    - prod
+    profiles:
+    - active
+  storage:
+    image: supabase/storage-api:v1.89.12
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POS_PROD_DB_PASSWORD_URI:?Set the URL-encoded production DB
+        password}@db:5432/postgres
+      ENABLE_IMAGE_TRANSFORMATION: 'true'
+      FILE_SIZE_LIMIT: '52428800'
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      GLOBAL_S3_BUCKET: ${GLOBAL_S3_BUCKET}
+      IMGPROXY_URL: http://imgproxy:5001
+      JWT_JWKS: ${JWT_JWKS:-{"keys":[]}}
+      POSTGREST_URL: http://rest:3000
+      REGION: ${REGION}
+      REQUEST_ALLOW_X_FORWARDED_PATH: 'true'
+      S3_PROTOCOL_ACCESS_KEY_ID: ${S3_PROTOCOL_ACCESS_KEY_ID}
+      S3_PROTOCOL_ACCESS_KEY_SECRET: ${S3_PROTOCOL_ACCESS_KEY_SECRET}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      STORAGE_BACKEND: file
+      STORAGE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      TENANT_ID: pos-prod
+    healthcheck:
+      interval: 5s
+      retries: 3
+      start_period: 10s
+      test:
+      - CMD
+      - wget
+      - --no-verbose
+      - --tries=1
+      - --spider
+      - http://storage:5000/status
+      timeout: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+      imgproxy:
+        condition: service_started
+        required: true
+      rest:
+        condition: service_started
+        required: true
+    restart: unless-stopped
+    volumes:
+    - type: bind
+      source: ${POS_PROD_STORAGE_DIR:?Set the restored production storage directory}
+      target: /var/lib/storage
+      bind:
+        create_host_path: false
+    networks:
+    - prod
+    profiles:
+    - active
+networks:
+  prod:
+    external: true
+    name: ${POS_PROD_NETWORK:?Set the private production network}

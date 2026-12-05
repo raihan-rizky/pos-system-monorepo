@@ -1,0 +1,127 @@
+name: POS Production Coolify
+
+on:
+  workflow_run:
+    workflows: [POS CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: >-
+      github.repository == 'raihan-rizky/pos-system-monorepo' &&
+      vars.COOLIFY_PROD_BUILD_ENABLED == 'true' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    env:
+      POS_PROD_CI_SHA: ${{ github.event.workflow_run.head_sha }}
+      POS_PROD_CI_RUN: ${{ github.event.workflow_run.id }}
+      POS_COOLIFY_AUTH_URL: ${{ vars.POS_VPS_PROD_PUBLIC_AUTH_URL }}
+      POS_COOLIFY_ANON_KEY: ${{ secrets.POS_VPS_PROD_PUBLIC_SUPABASE_ANON_KEY }}
+      POS_COOLIFY_R2_URL: ${{ vars.POS_VPS_PROD_R2_PUBLIC_BASE_URL }}
+      IMAGE_REPOSITORY: ghcr.io/raihan-rizky/pos-system-monorepo-prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pos-runtime-prod-${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/pos-prod-artifact
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Verifikasi artefak produksi
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/prepare_coolify_prod_runtime.py "$RUNNER_TEMP/pos-prod-artifact" "$RUNNER_TEMP/pos-prod-image"
+          install -Dm644 scripts/deploy/probe-db.cjs "$RUNNER_TEMP/pos-prod-image/runtime/scripts/deploy/probe-db.cjs"
+          node --check deploy/coolify/prod/check-coolify-db.cjs
+      - name: Bangun dan periksa entrypoint image
+        run: |
+          set -euo pipefail
+          image_tag="$IMAGE_REPOSITORY:$POS_PROD_CI_SHA"
+          docker build --tag "$image_tag" --label "org.opencontainers.image.revision=$POS_PROD_CI_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --file deploy/coolify/prod/Dockerfile "$RUNNER_TEMP/pos-prod-image"
+          docker run --rm --network none "$image_tag" node -e '
+            const fs = require("node:fs");
+            const {createRequire} = require("node:module");
+            const root = process.cwd();
+            fs.accessSync("apps/web/node_modules/next/dist/bin/next");
+            fs.accessSync("packages/product-import-worker/src/index.ts");
+            createRequire(root + "/packages/db/package.json")("@prisma/client");
+          '
+      - name: Terbitkan digest GHCR privat
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image_tag="$IMAGE_REPOSITORY:$POS_PROD_CI_SHA"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image_tag"
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image_tag")
+          mkdir -p "$RUNNER_TEMP/pos-prod-release"
+          jq --arg image "$image" --arg release_id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --arg repo "$GITHUB_REPOSITORY" --arg auth_url "$POS_COOLIFY_AUTH_URL" \
+            '{repository:$repo,ref:.requestedRef,commit:.checkedOutSha,image:$image,release_id:$release_id,variant:"canonical",auth_url:$auth_url,build_id:.buildId,schema_sha256:.schemaSha256}' \
+            "$RUNNER_TEMP/pos-prod-artifact/metadata.json" > "$RUNNER_TEMP/pos-prod-release/pos-prod-release.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pos-coolify-prod-release
+          path: ${{ runner.temp }}/pos-prod-release/pos-prod-release.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  promote:
+    if: >-
+      github.repository == 'raihan-rizky/pos-system-monorepo' &&
+      vars.COOLIFY_PROD_PROMOTION_ENABLED == 'true' &&
+      vars.POS_DISABLE_LEGACY_PROD == 'true'
+    needs: [image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: pos-coolify-prod-promote
+      queue: max
+    environment: pos-coolify-prod
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pos-coolify-prod-release
+          path: ${{ runner.temp }}/pos-prod-release
+      - name: Verifikasi database dan promosikan digest produksi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COOLIFY_PROD_API_URL: ${{ vars.COOLIFY_PROD_API_URL }}
+          COOLIFY_PROD_APP_UUID: ${{ vars.COOLIFY_PROD_APP_UUID }}
+          COOLIFY_PROD_PRISMA_SCHEMA_SHA256: ${{ vars.COOLIFY_PROD_PRISMA_SCHEMA_SHA256 }}
+          COOLIFY_PROD_API_TOKEN: ${{ secrets.COOLIFY_PROD_API_TOKEN }}
+          COOLIFY_PROD_DATABASE_PROBE_TASK_UUID: ${{ vars.COOLIFY_PROD_DATABASE_PROBE_TASK_UUID }}
+          POS_PROD_DATABASE_SYSTEM_ID: ${{ vars.POS_PROD_DATABASE_SYSTEM_ID }}
+          POS_PROD_DATABASE_FINGERPRINT: ${{ vars.POS_PROD_DATABASE_FINGERPRINT }}
+          POS_COOLIFY_PROD_ANON_KEY: ${{ secrets.POS_VPS_PROD_PUBLIC_SUPABASE_ANON_KEY }}
+          POS_COOLIFY_PROD_PUBLIC_AUTH_URL: ${{ vars.POS_VPS_PROD_PUBLIC_AUTH_URL }}
+        run: |
+          set -euo pipefail
+          POS_PROD_EXPECTED_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          export POS_PROD_EXPECTED_SHA
+          python3 scripts/deploy/coolify_prod.py "$RUNNER_TEMP/pos-prod-release/pos-prod-release.json"

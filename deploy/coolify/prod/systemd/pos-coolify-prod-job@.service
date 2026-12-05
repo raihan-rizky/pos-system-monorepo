@@ -1,0 +1,13 @@
+[Unit]
+Description=POS Coolify production scheduled job (%i)
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/srv/pos-coolify-prod/live/ingress/open
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/pos-coolify-prod/live/jobs.env
+StateDirectory=pos-coolify-prod-jobs
+StateDirectoryMode=0700
+ExecStart=/usr/local/lib/pos-coolify-prod/run-job.sh %i
+TimeoutStartSec=15min

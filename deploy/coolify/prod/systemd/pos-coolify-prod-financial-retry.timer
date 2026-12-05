@@ -1,0 +1,11 @@
+[Unit]
+Description=POS Coolify production Ulang analisis keuangan bulanan
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=false
+Unit=pos-coolify-prod-job@financial-retry.service
+
+[Install]
+WantedBy=timers.target

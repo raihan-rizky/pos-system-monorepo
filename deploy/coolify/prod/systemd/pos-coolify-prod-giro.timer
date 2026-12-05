@@ -1,0 +1,11 @@
+[Unit]
+Description=POS Coolify production Rekonsiliasi Giro
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 Asia/Jakarta
+AccuracySec=1s
+Persistent=true
+Unit=pos-coolify-prod-job@giro.service
+
+[Install]
+WantedBy=timers.target
