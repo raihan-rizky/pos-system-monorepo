@@ -17,6 +17,12 @@ IMAGE_REPOSITORY = "ghcr.io/raihan-rizky/pos-system-monorepo-dev"
 COMPOSE_LOCATION = "deploy/coolify/dev/app.compose.yaml"
 TERMINAL = {"finished", "failed", "cancelled-by-user", "skipped"}
 IN_PROGRESS = {"queued", "in_progress"}
+TEMPORARY_HTTP_FAILURES = {502, 503, 504}
+PUBLIC_READY_TIMEOUT_SECONDS = 90
+
+
+class TemporaryResponseError(ReleaseError):
+    pass
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -37,8 +43,13 @@ def request_json(method, url, *, token=None, body=None, headers=None):
         with build_opener(NoRedirect()).open(request, timeout=25) as response:
             return json.load(response)
     except HTTPError as error:
-        raise ReleaseError(f"Permintaan {method} gagal dengan HTTP {error.code}") from None
-    except (URLError, TimeoutError, ValueError):
+        status = error.code
+        error.close()
+        exception_type = TemporaryResponseError if status in TEMPORARY_HTTP_FAILURES else ReleaseError
+        raise exception_type(f"Permintaan {method} gagal dengan HTTP {status}") from None
+    except (URLError, TimeoutError):
+        raise TemporaryResponseError(f"Respons {method} tidak dapat diverifikasi") from None
+    except ValueError:
         raise ReleaseError(f"Respons {method} tidak dapat diverifikasi") from None
 
 
@@ -78,14 +89,22 @@ def gateway_domain(resource):
 def verify_public_release(release, auth_url, anon_key, deployment_id):
     origin = auth_url.removesuffix("/supabase")
     commit = release["commit"]
-    evidence = request_json(
-        "GET", f"{origin}/.well-known/pos-dev-release.json?rev={commit}",
-        headers={"Cache-Control": "no-cache"},
-    )
-    if evidence != {"commit": commit, "build_id": release["build_id"]}:
-        raise ReleaseError(f"Build yang dilayani deployment {deployment_id} tidak sesuai")
-    request_json("GET", auth_url + "/auth/v1/health", headers={"apikey": anon_key})
-    return deployment_id
+    deadline = time.monotonic() + PUBLIC_READY_TIMEOUT_SECONDS
+    while True:
+        try:
+            evidence = request_json(
+                "GET", f"{origin}/.well-known/pos-dev-release.json?rev={commit}",
+                headers={"Cache-Control": "no-cache"},
+            )
+            if evidence != {"commit": commit, "build_id": release["build_id"]}:
+                raise TemporaryResponseError("Build publik belum sesuai dengan manifest rilis")
+            request_json("GET", auth_url + "/auth/v1/health", headers={"apikey": anon_key})
+            return deployment_id
+        except TemporaryResponseError as error:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ReleaseError(f"Deployment {deployment_id} belum siap. {error}") from None
+            time.sleep(min(4, remaining))
 
 
 def promote_dev_release(release, app_uuid, expected_sha):

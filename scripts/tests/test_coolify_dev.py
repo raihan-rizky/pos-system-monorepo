@@ -1,10 +1,12 @@
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
@@ -156,3 +158,27 @@ class CoolifyPromotionTests(unittest.TestCase):
         self.assertEqual(auth.args, ("GET", ORIGIN + "/supabase/auth/v1/health"))
         self.assertNotIn("token", live.kwargs)
         self.assertNotIn("token", auth.kwargs)
+
+    def test_retries_https_while_coolify_switches_the_gateway(self):
+        evidence = {"commit": COMMIT, "build_id": RELEASE["build_id"]}
+        with patch.object(self.client, "build_opener") as opener, patch.object(self.client.time, "sleep") as pause:
+            opener.return_value.open.side_effect = [
+                HTTPError(ORIGIN, 503, "Service Unavailable", {}, None),
+                StringIO(json.dumps({**evidence, "commit": "c" * 40})),
+                StringIO(json.dumps(evidence)),
+                HTTPError(ORIGIN, 502, "Bad Gateway", {}, None),
+                StringIO(json.dumps(evidence)),
+                StringIO("{}"),
+            ]
+            self.assertEqual(self.client.verify_public_release(RELEASE, RELEASE["auth_url"], "anon", DEPLOYMENT), DEPLOYMENT)
+        self.assertEqual(pause.call_count, 3)
+
+    def test_does_not_retry_after_authentication_is_rejected(self):
+        evidence = {"commit": COMMIT, "build_id": RELEASE["build_id"]}
+        with patch.object(self.client, "build_opener") as opener, patch.object(self.client.time, "sleep") as pause:
+            opener.return_value.open.side_effect = [
+                StringIO(json.dumps(evidence)), HTTPError(ORIGIN, 401, "Unauthorized", {}, None),
+            ]
+            with self.assertRaisesRegex(self.client.ReleaseError, "401"):
+                self.client.verify_public_release(RELEASE, RELEASE["auth_url"], "anon", DEPLOYMENT)
+        pause.assert_not_called()
