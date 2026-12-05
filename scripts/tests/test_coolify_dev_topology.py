@@ -60,6 +60,18 @@ class CoolifyDevTopologyTests(unittest.TestCase):
                 with self.subTest(service=name, variable=key):
                     self.assertIn("@db:5432/postgres", services[name]["environment"][key])
 
+    def test_web_keeps_9router_on_a_separate_network(self):
+        stack = self.compose("app.compose.yaml")
+        services = stack["services"]
+        self.assertTrue(stack["networks"].get("assistant", {}).get("external"))
+        self.assertEqual(set(services["web"]["networks"]), {"dev", "assistant"})
+        for name in ("gateway", "worker"):
+            self.assertEqual(set(services[name]["networks"]), {"dev"})
+        for variable in ("AI_ASSISTANT_PROVIDER", "NINEROUTER_BASE_URL", "NINEROUTER_API_KEY", "NINEROUTER_MODEL"):
+            with self.subTest(variable=variable):
+                self.assertIn(variable, services["web"]["environment"])
+                self.assertNotIn(variable, services["worker"]["environment"])
+
     def test_coolify_mount_names_use_supported_defaults_that_require_provisioning(self):
         gateway = self.compose("app.compose.yaml")["services"]["gateway"]
         state = next(mount for mount in gateway["volumes"] if mount["target"] == "/run/pos-dev")

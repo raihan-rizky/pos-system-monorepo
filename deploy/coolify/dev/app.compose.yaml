@@ -49,7 +49,13 @@ services:
 
   web:
     <<: *runtime
-    environment: *environment
+    networks: [dev, assistant]
+    environment:
+      <<: *environment
+      AI_ASSISTANT_PROVIDER: ${AI_ASSISTANT_PROVIDER:-}
+      NINEROUTER_BASE_URL: ${NINEROUTER_BASE_URL:-}
+      NINEROUTER_API_KEY: ${NINEROUTER_API_KEY:-}
+      NINEROUTER_MODEL: ${NINEROUTER_MODEL:-}
     working_dir: /opt/pos/runtime
     command: ["node", "apps/web/node_modules/next/dist/bin/next", "start", "apps/web", "-H", "0.0.0.0", "-p", "3000"]
     healthcheck:
@@ -79,3 +85,6 @@ networks:
   dev:
     external: true
     name: ${POS_DEV_NETWORK:?Set the dev network name}
+  assistant:
+    external: true
+    name: ${POS_DEV_ASSISTANT_NETWORK:-pos-coolify-dev-assistant}
