@@ -28,7 +28,7 @@ RESOURCE = {
     "build_pack": "dockercompose",
     "base_directory": "/deploy/coolify/dev",
     "docker_compose_location": "/app.compose.yaml",
-    "is_auto_deploy_enabled": False,
+    "settings": {"is_auto_deploy_enabled": False},
 }
 
 
@@ -94,6 +94,13 @@ class CoolifyPromotionTests(unittest.TestCase):
             with self.assertRaisesRegex(self.client.ReleaseError, DEPLOYMENT):
                 self.client.promote_dev_release(RELEASE, APP, COMMIT)
         self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_refuses_to_promote_when_coolify_can_deploy_automatically(self):
+        resource = {**RESOURCE, "settings": {"is_auto_deploy_enabled": True}}
+        with patch.object(self.client, "request_json", return_value=resource) as request:
+            with self.assertRaises(self.client.ReleaseError):
+                self.client.promote_dev_release(RELEASE, APP, COMMIT)
+        request.assert_called_once()
 
     def test_verifies_the_public_build_and_auth_without_the_control_plane_token(self):
         responses = [
