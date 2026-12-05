@@ -113,6 +113,7 @@ for (const port of [3000, 8000]) {
                    "--network-alias", "web", "--network-alias", "api-gw",
                    "node:22-bookworm-slim", "node", "-e", server)
             with tempfile.TemporaryDirectory() as state:
+                Path(state).chmod(0o755)
                 docker("run", "-d", "--name", gateway, "--network", network,
                        "-p", "127.0.0.1::80",
                        "--mount", f"type=bind,source={CONFIG / 'nginx.conf'},target=/etc/nginx/conf.d/default.conf,readonly",

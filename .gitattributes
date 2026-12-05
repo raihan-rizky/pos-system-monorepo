@@ -1,2 +1,5 @@
 # Keep Prisma migration checksums consistent across operating systems.
 /packages/db/prisma/migrations/**/*.sql text eol=lf
+
+# Coolify and host scripts run on Linux.
+/deploy/coolify/dev/**/*.sh text eol=lf
