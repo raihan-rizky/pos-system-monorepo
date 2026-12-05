@@ -10,7 +10,7 @@ DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 COMMIT = "a" * 40
 APP = "dev-application-123"
 DEPLOYMENT = "dev-deployment-456"
-ORIGIN = "https://app-teladan-pos-84d9ee-dev.abyte.my.id"
+ORIGIN = "https://dev.pos.example.test"
 API = "https://coolify.example.test/api/v1"
 RELEASE = {
     "repository": "raihan-rizky/pos-system-monorepo",
@@ -43,6 +43,7 @@ class CoolifyPromotionTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "COOLIFY_DEV_API_URL": API, "COOLIFY_DEV_API_TOKEN": "test-token",
             "POS_COOLIFY_DEV_ANON_KEY": "test-dev-anon-key",
+            "POS_COOLIFY_DEV_PUBLIC_AUTH_URL": ORIGIN + "/supabase",
         })
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -53,11 +54,23 @@ class CoolifyPromotionTests(unittest.TestCase):
             {"commit": "c" * 40},
             {"repository": "unrelated/repository"},
             {"auth_url": "https://rehearsal.example.test/supabase"},
+            {"auth_url": "https://app-teladan-pos-84d9ee-dev.abyte.my.id/supabase"},
             {"image": "ghcr.io/raihan-rizky/pos-system-monorepo-dev:latest"},
         ):
             with self.subTest(update=update), patch.object(self.client, "request_json") as request:
                 with self.assertRaises(self.client.ReleaseError):
                     self.client.promote_dev_release({**RELEASE, **update}, APP, COMMIT)
+                request.assert_not_called()
+
+    def test_requires_a_clean_https_auth_origin_before_contacting_coolify(self):
+        for url in ("", "http://dev.pos.example.test/supabase",
+                    "https://dev.pos.example.test/supabase#fragment",
+                    "https://dev.pos.example.test:8000/supabase"):
+            with self.subTest(url=url), patch.dict(os.environ, {
+                "POS_COOLIFY_DEV_PUBLIC_AUTH_URL": url,
+            }), patch.object(self.client, "request_json") as request:
+                with self.assertRaisesRegex(self.client.ReleaseError, "URL Auth"):
+                    self.client.promote_dev_release({**RELEASE, "auth_url": url}, APP, COMMIT)
                 request.assert_not_called()
 
     def test_poll_exact_deployment_and_report_terminal_failure(self):

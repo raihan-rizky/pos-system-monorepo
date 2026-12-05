@@ -13,7 +13,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from release_policy import REPOSITORY, ReleaseError
 
 
-DEV_AUTH_URL = "https://app-teladan-pos-84d9ee-dev.abyte.my.id/supabase"
 IMAGE_REPOSITORY = "ghcr.io/raihan-rizky/pos-system-monorepo-dev"
 COMPOSE_LOCATION = "deploy/coolify/dev/app.compose.yaml"
 TERMINAL = {"finished", "failed", "cancelled-by-user", "skipped"}
@@ -57,7 +56,10 @@ def validate_release(release, expected_sha, expected_variant, expected_auth_url)
 
 
 def promote_dev_release(release, app_uuid, expected_sha):
-    image = validate_release(release, expected_sha, "canonical", DEV_AUTH_URL)
+    auth_url = os.environ.get("POS_COOLIFY_DEV_PUBLIC_AUTH_URL", "")
+    if not re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}/supabase", auth_url):
+        raise ReleaseError("URL Auth publik Coolify dev tidak valid")
+    image = validate_release(release, expected_sha, "canonical", auth_url)
     if not re.fullmatch(r"[a-zA-Z0-9-]{8,64}", app_uuid):
         raise ReleaseError("UUID aplikasi dev tidak valid")
     api = os.environ["COOLIFY_DEV_API_URL"].rstrip("/")
@@ -115,14 +117,14 @@ def promote_dev_release(release, app_uuid, expected_sha):
     else:
         raise ReleaseError(f"Batas tunggu deployment {deployment_id} habis. Periksa Coolify sebelum mencoba lagi.")
 
-    origin = DEV_AUTH_URL.removesuffix("/supabase")
+    origin = auth_url.removesuffix("/supabase")
     evidence = request_json(
         "GET", f"{origin}/.well-known/pos-dev-release.json?rev={expected_sha}",
         headers={"Cache-Control": "no-cache"},
     )
     if evidence != {"commit": expected_sha, "build_id": release["build_id"]}:
         raise ReleaseError(f"Build yang dilayani deployment {deployment_id} tidak sesuai")
-    request_json("GET", DEV_AUTH_URL + "/auth/v1/health", headers={"apikey": anon_key})
+    request_json("GET", auth_url + "/auth/v1/health", headers={"apikey": anon_key})
     return deployment_id
 
 

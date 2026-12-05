@@ -114,7 +114,7 @@ jobs:
         if: inputs.coolify_variant && github.ref == 'refs/heads/dev'
         env:
           POS_COOLIFY_VARIANT: ${{ inputs.coolify_variant }}
-          CANONICAL_AUTH_URL: ${{ vars.POS_VPS_DEV_PUBLIC_AUTH_URL }}
+          CANONICAL_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL }}
           CANONICAL_ANON_KEY: ${{ secrets.coolify_canonical_anon_key }}
           CANONICAL_R2_URL: ${{ vars.POS_VPS_DEV_R2_PUBLIC_BASE_URL }}
           REHEARSAL_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_REHEARSAL_AUTH_URL }}

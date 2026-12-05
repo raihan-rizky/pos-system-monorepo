@@ -13,6 +13,7 @@ defaults:
 
 jobs:
   verify:
+    if: github.repository == 'raihan-rizky/pos-system-monorepo' && vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL != ''
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +46,7 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       POS_COOLIFY_VARIANT: ${{ matrix.variant }}
-      CANONICAL_AUTH_URL: ${{ vars.POS_VPS_DEV_PUBLIC_AUTH_URL }}
+      CANONICAL_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL }}
       CANONICAL_ANON_KEY: ${{ secrets.POS_VPS_DEV_PUBLIC_SUPABASE_ANON_KEY }}
       CANONICAL_R2_URL: ${{ vars.POS_VPS_DEV_R2_PUBLIC_BASE_URL }}
       REHEARSAL_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_REHEARSAL_AUTH_URL }}
@@ -148,6 +149,7 @@ jobs:
           COOLIFY_DEV_APP_UUID: ${{ vars.COOLIFY_DEV_APP_UUID }}
           COOLIFY_DEV_API_TOKEN: ${{ secrets.COOLIFY_DEV_API_TOKEN }}
           POS_COOLIFY_DEV_ANON_KEY: ${{ secrets.POS_VPS_DEV_PUBLIC_SUPABASE_ANON_KEY }}
+          POS_COOLIFY_DEV_PUBLIC_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL }}
         run: |
           POS_DEV_EXPECTED_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)"
           export POS_DEV_EXPECTED_SHA
