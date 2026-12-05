@@ -1,0 +1,15 @@
+[Unit]
+Description=Reconcile due POS Giro payments on Coolify dev
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pos-coolify-dev/jobs.env
+StateDirectory=pos-coolify-dev
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ExecStart=/bin/bash /usr/local/lib/pos-coolify-dev/run-job.sh giro
+TimeoutStartSec=16min

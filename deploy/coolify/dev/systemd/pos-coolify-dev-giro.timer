@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Giro reconciliation for Coolify dev
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 Asia/Jakarta
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
