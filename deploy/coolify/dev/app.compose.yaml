@@ -8,8 +8,8 @@ x-environment: &environment
   NEXT_TELEMETRY_DISABLED: "1"
   NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set the dev Auth URL}
   NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?Set the dev anon key}
-  DATABASE_URL: ${DATABASE_URL:?Set the private dev database URL}
-  DIRECT_URL: ${DIRECT_URL:?Set the private dev direct database URL}
+  DATABASE_URL: postgresql://postgres:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres?connection_limit=3
+  DIRECT_URL: postgresql://postgres:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres
   SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
   NEBIUS_API_KEY: ${NEBIUS_API_KEY:-}
@@ -63,6 +63,7 @@ services:
     environment:
       <<: *environment
       POS_DEV_WORKER_ENABLED: ${POS_DEV_WORKER_ENABLED:-false}
+      TSX_TSCONFIG_PATH: /opt/pos/runtime/apps/web/tsconfig.json
     working_dir: /opt/pos/runtime/packages/product-import-worker
     stop_grace_period: 2m
     command:

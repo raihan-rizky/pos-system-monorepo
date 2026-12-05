@@ -59,7 +59,7 @@ services:
       API_EXTERNAL_URL: "${API_EXTERNAL_URL}"
       GOTRUE_API_HOST: "0.0.0.0"
       GOTRUE_API_PORT: 9999
-      GOTRUE_DB_DATABASE_URL: "postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres"
+      GOTRUE_DB_DATABASE_URL: "postgres://supabase_auth_admin:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres"
       GOTRUE_DB_DRIVER: "postgres"
       GOTRUE_DISABLE_SIGNUP: "${DISABLE_SIGNUP}"
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "${ENABLE_ANONYMOUS_USERS}"
@@ -273,7 +273,7 @@ services:
       PGRST_DB_EXTRA_SEARCH_PATH: "${PGRST_DB_EXTRA_SEARCH_PATH:-public}"
       PGRST_DB_MAX_ROWS: "${PGRST_DB_MAX_ROWS:-1000}"
       PGRST_DB_SCHEMAS: "${PGRST_DB_SCHEMAS}"
-      PGRST_DB_URI: "postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres"
+      PGRST_DB_URI: "postgres://authenticator:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres"
       PGRST_DB_USE_LEGACY_GUCS: "false"
       PGRST_JWT_SECRET: "${JWT_JWKS:-${JWT_SECRET}}"
     healthcheck:
@@ -296,7 +296,7 @@ services:
     environment:
       ANON_KEY: "${ANON_KEY}"
       AUTH_JWT_SECRET: "${JWT_SECRET}"
-      DATABASE_URL: "postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres"
+      DATABASE_URL: "postgres://supabase_storage_admin:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres"
       ENABLE_IMAGE_TRANSFORMATION: "true"
       FILE_SIZE_LIMIT: 52428800
       FILE_STORAGE_BACKEND_PATH: "/var/lib/storage"

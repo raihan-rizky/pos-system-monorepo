@@ -6,12 +6,22 @@ on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      coolify_variant:
+        type: string
+        required: true
+    secrets:
+      coolify_canonical_anon_key:
+        required: true
+      coolify_rehearsal_anon_key:
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: pos-ci-${{ github.ref }}
+  group: pos-ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.coolify_variant || 'legacy' }}
   cancel-in-progress: true
 
 jobs:
@@ -85,17 +95,43 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm exec turbo run build
       - name: Build dan paketkan runtime sesuai branch
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.coolify_variant
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ github.ref_name == 'main' && vars.POS_VPS_PROD_PUBLIC_AUTH_URL || vars.POS_VPS_DEV_PUBLIC_AUTH_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ github.ref_name == 'main' && secrets.POS_VPS_PROD_PUBLIC_SUPABASE_ANON_KEY || secrets.POS_VPS_DEV_PUBLIC_SUPABASE_ANON_KEY }}
           R2_PUBLIC_BASE_URL: ${{ github.ref_name == 'main' && vars.POS_VPS_PROD_R2_PUBLIC_BASE_URL || vars.POS_VPS_DEV_R2_PUBLIC_BASE_URL }}
         run: bash scripts/build-vps-runtime.sh '${{ github.ref_name == 'main' && 'prod' || 'dev' }}'
       - name: Simpan runtime yang lolos pemeriksaan
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.coolify_variant
         uses: actions/upload-artifact@v4
         with:
           name: pos-runtime-${{ github.ref_name == 'main' && 'prod' || 'dev' }}-${{ github.run_id }}
+          path: artifact/output/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Build runtime dev untuk Coolify
+        if: inputs.coolify_variant && github.ref == 'refs/heads/dev'
+        env:
+          POS_COOLIFY_VARIANT: ${{ inputs.coolify_variant }}
+          CANONICAL_AUTH_URL: ${{ vars.POS_VPS_DEV_PUBLIC_AUTH_URL }}
+          CANONICAL_ANON_KEY: ${{ secrets.coolify_canonical_anon_key }}
+          CANONICAL_R2_URL: ${{ vars.POS_VPS_DEV_R2_PUBLIC_BASE_URL }}
+          REHEARSAL_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_REHEARSAL_AUTH_URL }}
+          REHEARSAL_ANON_KEY: ${{ secrets.coolify_rehearsal_anon_key }}
+          REHEARSAL_R2_URL: ${{ vars.POS_COOLIFY_DEV_REHEARSAL_R2_PUBLIC_BASE_URL }}
+        run: |
+          case "$POS_COOLIFY_VARIANT" in
+            canonical) export NEXT_PUBLIC_SUPABASE_URL="$CANONICAL_AUTH_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$CANONICAL_ANON_KEY" R2_PUBLIC_BASE_URL="$CANONICAL_R2_URL" ;;
+            rehearsal) export NEXT_PUBLIC_SUPABASE_URL="$REHEARSAL_AUTH_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$REHEARSAL_ANON_KEY" R2_PUBLIC_BASE_URL="$REHEARSAL_R2_URL" ;;
+            *) exit 2 ;;
+          esac
+          bash scripts/build-vps-runtime.sh dev
+      - name: Simpan runtime Coolify yang lolos pemeriksaan
+        if: inputs.coolify_variant && github.ref == 'refs/heads/dev'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pos-coolify-runtime-${{ inputs.coolify_variant }}-${{ github.run_id }}
           path: artifact/output/*
           if-no-files-found: error
           compression-level: 0
@@ -104,7 +140,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-report-${{ github.run_id }}
+          name: e2e-report-${{ github.run_id }}${{ inputs.coolify_variant && format('-{0}', inputs.coolify_variant) || '' }}
           path: |
             apps/web/playwright-report
             apps/web/test-results

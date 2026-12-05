@@ -53,6 +53,13 @@ class CoolifyDevTopologyTests(unittest.TestCase):
             self.assertNotIn("ports", service)
         self.assertTrue(stack["networks"]["dev"]["external"])
 
+    def test_app_database_urls_are_bound_to_the_private_dev_service(self):
+        services = self.compose("app.compose.yaml")["services"]
+        for name in ("web", "worker"):
+            for key in ("DATABASE_URL", "DIRECT_URL"):
+                with self.subTest(service=name, variable=key):
+                    self.assertIn("@db:5432/postgres", services[name]["environment"][key])
+
     @unittest.skipUnless(os.environ.get("POS_COOLIFY_GATEWAY_TEST") == "1",
                          "Gateway smoke requires local Docker images")
     def test_gateway_fences_writes_and_preserves_public_route_policy(self):
