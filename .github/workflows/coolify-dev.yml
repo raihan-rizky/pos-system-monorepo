@@ -13,7 +13,7 @@ defaults:
 
 jobs:
   verify:
-    if: github.repository == 'raihan-rizky/pos-system-monorepo' && vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL != ''
+    if: github.repository == 'raihan-rizky/pos-system-monorepo'
     strategy:
       fail-fast: false
       matrix:
@@ -72,13 +72,17 @@ jobs:
           esac
           context="$RUNNER_TEMP/pos-dev-image"
           python3 scripts/deploy/prepare_coolify_runtime.py "$RUNNER_TEMP/pos-dev-artifact" "$context"
+          install -Dm0644 scripts/deploy/probe-db.cjs "$context/runtime/scripts/deploy/probe-db.cjs"
+          install -Dm0644 deploy/coolify/dev/check-coolify-db.cjs "$context/runtime/scripts/deploy/check-coolify-db.cjs"
           image_tag="$IMAGE_REPOSITORY:$GITHUB_SHA-$POS_COOLIFY_VARIANT"
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --tag "$image_tag" --file deploy/coolify/dev/Dockerfile "$context"
           build_id="$(jq -er '.build_id' "$context/runtime/apps/web/public/.well-known/pos-dev-release.json")"
+          schema_sha256="$(jq -er '.schemaSha256' "$RUNNER_TEMP/pos-dev-artifact/metadata.json")"
           {
             printf 'POS_DEV_BUILD_ID=%s\n' "$build_id"
+            printf 'POS_DEV_PRISMA_SCHEMA_SHA256=%s\n' "$schema_sha256"
             printf 'POS_DEV_IMAGE_TAG=%s\n' "$image_tag"
             printf 'NEXT_PUBLIC_SUPABASE_URL=%s\n' "$POS_COOLIFY_AUTH_URL"
             printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$POS_COOLIFY_ANON_KEY"
@@ -94,6 +98,14 @@ jobs:
           docker run --rm --network host -e DATABASE_URL -e DIRECT_URL "$POS_DEV_IMAGE_TAG" \
             node packages/db/node_modules/prisma/build/index.js db push \
             --schema packages/db/prisma/schema.prisma --skip-generate
+          system_id="$(docker exec "$POS_TEST_DB_CONTAINER" psql -U postgres -XAt -v ON_ERROR_STOP=1 \
+            -c 'SELECT system_identifier FROM pg_control_system()')"
+          fingerprint="$(docker run --rm --network host -e DATABASE_URL "$POS_DEV_IMAGE_TAG" \
+            node scripts/deploy/probe-db.cjs /opt/pos/runtime)"
+          docker run --rm --network host --add-host db:127.0.0.1 \
+            -e "DATABASE_URL=${DATABASE_URL/127.0.0.1/db}" \
+            -e "POS_DEV_DATABASE_SYSTEM_ID=$system_id" -e "POS_DEV_DATABASE_FINGERPRINT=$fingerprint" \
+            "$POS_DEV_IMAGE_TAG" node scripts/deploy/check-coolify-db.cjs
           docker run --rm --network host -e DATABASE_URL -e DIRECT_URL -e NEXT_PUBLIC_SUPABASE_URL \
             -e NEXT_PUBLIC_SUPABASE_ANON_KEY -e R2_PUBLIC_BASE_URL \
             -e TSX_TSCONFIG_PATH=/opt/pos/runtime/apps/web/tsconfig.json \
@@ -117,7 +129,8 @@ jobs:
           docker pull "$image"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" --arg commit "$GITHUB_SHA" \
             --arg image "$image" --arg variant "$POS_COOLIFY_VARIANT" --arg auth_url "$NEXT_PUBLIC_SUPABASE_URL" \
-            --arg build_id "$POS_DEV_BUILD_ID" '{repository:$repository,ref:$ref,commit:$commit,image:$image,variant:$variant,auth_url:$auth_url,build_id:$build_id}' \
+            --arg build_id "$POS_DEV_BUILD_ID" --arg schema_sha256 "$POS_DEV_PRISMA_SCHEMA_SHA256" \
+            '{repository:$repository,ref:$ref,commit:$commit,image:$image,variant:$variant,auth_url:$auth_url,build_id:$build_id,schema_sha256:$schema_sha256}' \
             > "$RUNNER_TEMP/pos-dev-release.json"
       - uses: actions/upload-artifact@v4
         with:
@@ -130,10 +143,10 @@ jobs:
     if: github.repository == 'raihan-rizky/pos-system-monorepo' && github.ref == 'refs/heads/dev' && vars.COOLIFY_DEV_PROMOTION_ENABLED == 'true'
     needs: [verify, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     concurrency:
       group: pos-coolify-dev-promote
-      cancel-in-progress: false
+      queue: max
     environment: pos-coolify-dev
     steps:
       - uses: actions/checkout@v4
@@ -148,6 +161,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COOLIFY_DEV_API_URL: ${{ vars.COOLIFY_DEV_API_URL }}
           COOLIFY_DEV_APP_UUID: ${{ vars.COOLIFY_DEV_APP_UUID }}
+          COOLIFY_DEV_PRISMA_SCHEMA_SHA256: ${{ vars.COOLIFY_DEV_PRISMA_SCHEMA_SHA256 }}
           COOLIFY_DEV_API_TOKEN: ${{ secrets.COOLIFY_DEV_API_TOKEN }}
           POS_COOLIFY_DEV_ANON_KEY: ${{ secrets.POS_VPS_DEV_PUBLIC_SUPABASE_ANON_KEY }}
           POS_COOLIFY_DEV_PUBLIC_AUTH_URL: ${{ vars.POS_COOLIFY_DEV_PUBLIC_AUTH_URL }}

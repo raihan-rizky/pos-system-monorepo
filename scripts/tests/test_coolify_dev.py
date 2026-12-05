@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -12,6 +13,7 @@ APP = "dev-application-123"
 DEPLOYMENT = "dev-deployment-456"
 ORIGIN = "https://dev.pos.example.test"
 API = "https://coolify.example.test/api/v1"
+SCHEMA = "d" * 64
 RELEASE = {
     "repository": "raihan-rizky/pos-system-monorepo",
     "ref": "refs/heads/dev",
@@ -20,6 +22,7 @@ RELEASE = {
     "image": "ghcr.io/raihan-rizky/pos-system-monorepo-dev@sha256:" + "b" * 64,
     "auth_url": ORIGIN + "/supabase",
     "build_id": "pos-dev-build",
+    "schema_sha256": SCHEMA,
 }
 RESOURCE = {
     "uuid": APP,
@@ -28,6 +31,7 @@ RESOURCE = {
     "build_pack": "dockercompose",
     "base_directory": "/deploy/coolify/dev",
     "docker_compose_location": "/app.compose.yaml",
+    "docker_compose_domains": json.dumps({"gateway": {"domain": ORIGIN}}),
     "settings": {"is_auto_deploy_enabled": False},
 }
 
@@ -45,6 +49,7 @@ class CoolifyPromotionTests(unittest.TestCase):
             "COOLIFY_DEV_API_URL": API, "COOLIFY_DEV_API_TOKEN": "test-token",
             "POS_COOLIFY_DEV_ANON_KEY": "test-dev-anon-key",
             "POS_COOLIFY_DEV_PUBLIC_AUTH_URL": ORIGIN + "/supabase",
+            "COOLIFY_DEV_PRISMA_SCHEMA_SHA256": SCHEMA,
         })
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -101,6 +106,41 @@ class CoolifyPromotionTests(unittest.TestCase):
             with self.assertRaises(self.client.ReleaseError):
                 self.client.promote_dev_release(RELEASE, APP, COMMIT)
         request.assert_called_once()
+
+    def test_refuses_unapproved_schema_before_contacting_coolify(self):
+        with patch.object(self.client, "request_json") as request:
+            with self.assertRaisesRegex(self.client.ReleaseError, "schema"):
+                self.client.promote_dev_release({**RELEASE, "schema_sha256": "e" * 64}, APP, COMMIT)
+        request.assert_not_called()
+
+    def test_refuses_to_mutate_a_rehearsal_gateway(self):
+        resource = {**RESOURCE, "docker_compose_domains": json.dumps({
+            "gateway": {"domain": "https://rehearsal.pos.example.test"},
+        })}
+        with patch.object(self.client, "request_json", return_value=resource) as request:
+            with self.assertRaises(self.client.ReleaseError):
+                self.client.promote_dev_release(RELEASE, APP, COMMIT)
+        request.assert_called_once()
+
+    def test_reconciles_a_finished_release_without_queuing_again(self):
+        finished = {"status": "finished", "commit": COMMIT, "deployment_uuid": DEPLOYMENT}
+        evidence = {"commit": COMMIT, "build_id": RELEASE["build_id"]}
+        with patch.object(self.client, "request_json", side_effect=[
+            RESOURCE, {"deployments": [finished]}, evidence, {},
+        ]) as request:
+            self.assertEqual(self.client.promote_dev_release(RELEASE, APP, COMMIT), DEPLOYMENT)
+        self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_recovers_an_accepted_deployment_after_a_lost_post_response(self):
+        pending = {"status": "queued", "commit": COMMIT, "deployment_uuid": DEPLOYMENT}
+        finished = {**pending, "status": "finished"}
+        evidence = {"commit": COMMIT, "build_id": RELEASE["build_id"]}
+        with patch.object(self.client, "request_json", side_effect=[
+            RESOURCE, {"deployments": []}, {}, {}, self.client.ReleaseError("transport lost"),
+            {"deployments": [pending]}, finished, evidence, {},
+        ]) as request:
+            self.assertEqual(self.client.promote_dev_release(RELEASE, APP, COMMIT), DEPLOYMENT)
+        self.assertEqual(sum(call.args[0] == "POST" for call in request.call_args_list), 1)
 
     def test_verifies_the_public_build_and_auth_without_the_control_plane_token(self):
         responses = [

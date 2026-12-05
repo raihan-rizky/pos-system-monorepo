@@ -10,6 +10,8 @@ x-environment: &environment
   NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?Set the dev anon key}
   DATABASE_URL: postgresql://postgres:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres?connection_limit=3
   DIRECT_URL: postgresql://postgres:${POS_DEV_DB_PASSWORD_URI:?Set the URL-encoded dev DB password}@db:5432/postgres
+  POS_DEV_DATABASE_SYSTEM_ID: ${POS_DEV_DATABASE_SYSTEM_ID:?Set the verified dev database system ID}
+  POS_DEV_DATABASE_FINGERPRINT: ${POS_DEV_DATABASE_FINGERPRINT:?Set the verified dev schema fingerprint}
   SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
   NEBIUS_API_KEY: ${NEBIUS_API_KEY:-}
@@ -57,7 +59,12 @@ services:
       NINEROUTER_API_KEY: ${NINEROUTER_API_KEY:-}
       NINEROUTER_MODEL: ${NINEROUTER_MODEL:-}
     working_dir: /opt/pos/runtime
-    command: ["node", "apps/web/node_modules/next/dist/bin/next", "start", "apps/web", "-H", "0.0.0.0", "-p", "3000"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        node scripts/deploy/check-coolify-db.cjs
+        exec node apps/web/node_modules/next/dist/bin/next start apps/web -H 0.0.0.0 -p 3000
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/', { redirect: 'manual' }).then(r => { if (r.status >= 400) process.exit(1) }).catch(() => process.exit(1))"]
       interval: 15s
@@ -77,6 +84,7 @@ services:
       - -ec
       - |
         if [ "$$POS_DEV_WORKER_ENABLED" = "true" ]; then
+          node /opt/pos/runtime/scripts/deploy/check-coolify-db.cjs
           exec node --import tsx src/index.ts
         fi
         exec sleep infinity

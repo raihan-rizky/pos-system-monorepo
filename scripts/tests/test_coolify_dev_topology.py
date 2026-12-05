@@ -72,6 +72,16 @@ class CoolifyDevTopologyTests(unittest.TestCase):
                 self.assertIn(variable, services["web"]["environment"])
                 self.assertNotIn(variable, services["worker"]["environment"])
 
+    def test_web_and_enabled_worker_require_the_verified_dev_database(self):
+        services = self.compose("app.compose.yaml")["services"]
+        for name in ("web", "worker"):
+            service = services[name]
+            with self.subTest(service=name):
+                for setting in ("POS_DEV_DATABASE_SYSTEM_ID", "POS_DEV_DATABASE_FINGERPRINT"):
+                    self.assertTrue(service["environment"].get(setting, "").startswith("${" + setting + ":?"))
+                command = " ".join(service["command"])
+                self.assertLess(command.index("check-coolify-db.cjs"), command.index("exec node"))
+
     def test_coolify_mount_names_use_supported_defaults_that_require_provisioning(self):
         gateway = self.compose("app.compose.yaml")["services"]["gateway"]
         state = next(mount for mount in gateway["volumes"] if mount["target"] == "/run/pos-dev")
