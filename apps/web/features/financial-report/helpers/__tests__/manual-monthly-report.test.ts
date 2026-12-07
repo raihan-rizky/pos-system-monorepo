@@ -2,11 +2,52 @@ import { describe, expect, it } from 'vitest';
 import { buildMonthlyPeriod, buildMonthlyReport } from '../monthly-report-core';
 import { buildMonthlyWorkbook } from '../monthly-workbook';
 import { MANUAL_INCOME_CATEGORIES } from '@/features/keuangan/helpers/manual-finance';
+import { applyKeuanganActivity } from '../monthly-keuangan-activity';
+import type { RecognizedExpenses } from '@/features/keuangan/services/recognized-finance';
 
 const occurredAt = new Date('2026-11-01T17:00:00Z');
 const income = { id: 'income-1', occurredAt, description: 'Pemasukan contoh', category: 'ATK' as const, amount: 100000 };
 const expense = { id: 'expense-1', occurredAt, description: 'Kertas contoh', category: 'SUPPLIES', amount: 25000, changeAmount: 0, applicantName: 'Pemasok contoh', manualPurchasePaymentMethod: 'TRANSFER' };
 const input = { year: 2026, month: 11, period: buildMonthlyPeriod(2026, 11, new Date('2026-12-01')), transactions: [], manualReceivables: [], expenses: [expense], manualIncome: [income] };
+
+function recognizedManualTransfer(description: string | null): RecognizedExpenses {
+  const recordedAt = occurredAt.toISOString();
+  return {
+    monthlyTotal: 25000,
+    incomplete: false,
+    entryCount: 1,
+    rows: [{
+      id: 'manual-transfer-test',
+      applicantName: 'WAWAN',
+      category: 'SUPPLIES',
+      description,
+      amount: 25000,
+      changeAmount: 0,
+      netAmount: 25000,
+      occurredAt: recordedAt,
+      createdAt: recordedAt,
+      updatedAt: recordedAt,
+      transactionId: null,
+      attachmentUrl: null,
+      hasMissingCostSnapshot: false,
+      recordedBy: { id: 'user-1', name: 'Kasir' },
+      source: { type: 'MANUAL_TRANSFER_PURCHASE' },
+      recognitionKind: 'transfer',
+    }],
+    daily: [],
+    byCategory: [],
+    components: { manual: 0, transfer: 25000, giroPayment: 0, giroDue: 0, overpayment: 0, manualPayable: 0 },
+  };
+}
+
+function manualTransferWorkbook(description: string | null) {
+  const manualExpense = { ...expense, id: 'manual-transfer-test', applicantName: 'WAWAN', description };
+  const report = buildMonthlyReport({ ...input, expenses: [manualExpense] });
+  applyKeuanganActivity(report, [], recognizedManualTransfer(description), {
+    transactions: [], manualIncome: [], manualReceivables: [],
+  });
+  return buildMonthlyWorkbook(report);
+}
 
 describe('pencatatan manual dalam Excel bulanan', () => {
   it.each(MANUAL_INCOME_CATEGORIES)('memasukkan seluruh nominal ke kolom %s', category => {
@@ -35,5 +76,16 @@ describe('pencatatan manual dalam Excel bulanan', () => {
     const cells = Object.values(workbook.Sheets['PENGELUARAN BELANJA']);
     expect(cells.filter(cell => cell?.v === 25000 && !cell.f)).toHaveLength(2);
     expect(cells.some(cell => String(cell?.v).includes('Pemasok contoh'))).toBe(true);
+  });
+
+  it.each([
+    { description: 'Beli map dan pulpen', expected: 'Beli map dan pulpen · WAWAN · Transfer' },
+    { description: null, expected: 'Belanja manual · WAWAN · Transfer' },
+  ])('menampilkan keterangan belanja transfer tanpa ID pada kedua bagian Excel', ({ description, expected }) => {
+    const sheet = manualTransferWorkbook(description).Sheets['PENGELUARAN BELANJA'];
+    const labels = Object.values(sheet).map(cell => String(cell?.v ?? '')).filter(value => value.includes('WAWAN'));
+
+    expect(labels.filter(value => value === expected), JSON.stringify(labels)).toHaveLength(2);
+    expect(labels.some(value => value.includes('manual-transfer-test'))).toBe(false);
   });
 });

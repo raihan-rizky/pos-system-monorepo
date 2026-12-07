@@ -231,7 +231,14 @@ export function buildMonthlyReport(input: {
     }
     if (manualTransfer && !automatic) {
       if (isManualExpenseReportCategory(expense.reportCategory)) row.group = expense.reportCategory;
-      row.purchase = { reference: `Belanja manual ${expense.id}`, method: 'TRANSFER', dueDate: null, supplier: expense.applicantName || 'Tanpa nama penerima' };
+      row.purchase = {
+        reference: `Belanja manual ${expense.id}`,
+        method: 'TRANSFER',
+        dueDate: null,
+        supplier: expense.applicantName || 'Tanpa nama penerima',
+        manualTransfer: true,
+        manualTransferDescription: expense.description?.trim() || 'Belanja manual',
+      };
       if (inPeriod(expense.occurredAt)) {
         const segments = manualTransferSegments.get(expense.id);
         if (segments) {

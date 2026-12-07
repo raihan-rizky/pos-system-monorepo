@@ -152,9 +152,16 @@ export function buildMonthlyWorkbook(report: MonthlyFinancialReport): WorkBook {
   const transfers = report.purchaseExpenses ? purchasedExpenses.filter((entry) => entry.purchase?.method === "TRANSFER") : [];
   const paymentLabels = { giro_payment: "Giro dibayar", giro_due: "Giro jatuh tempo", overpayment: "Kelebihan bayar", transfer: "Transfer" };
   const cashPurchases = (report.purchasePayments ? report.purchasePayments.map(entry => ({
-    ...entry, description: `${entry.reference} · ${entry.supplier} · ${entry.recognitionKind ? paymentLabels[entry.recognitionKind] : entry.method === "GIRO" ? "Pembayaran giro" : "Transfer"}`,
+    ...entry, description: entry.manualTransferDescription
+      ? `${entry.manualTransferDescription} · ${entry.supplier} · Transfer`
+      : `${entry.reference} · ${entry.supplier} · ${entry.recognitionKind ? paymentLabels[entry.recognitionKind] : entry.method === "GIRO" ? "Pembayaran giro" : "Transfer"}`,
   })) : [
-    ...transfers.map((entry) => ({ id: entry.id, date: entry.date, group: entry.group, amount: entry.amount, description: `${entry.purchase?.reference} · ${entry.description} · Transfer` })),
+    ...transfers.map((entry) => ({
+      id: entry.id, date: entry.date, group: entry.group, amount: entry.amount,
+      description: entry.purchase?.manualTransfer
+        ? `${entry.purchase.manualTransferDescription || "Belanja manual"} · ${entry.purchase.supplier} · Transfer`
+        : `${entry.purchase?.reference} · ${entry.description} · Transfer`,
+    })),
     ...(report.giroPayments ?? []).map((entry) => ({ ...entry, description: `${entry.reference} · ${entry.supplier} · Pembayaran giro` })),
   ]).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const cashIncomplete = report.cashIncomplete === true;
@@ -437,7 +444,11 @@ export function buildMonthlyWorkbook(report: MonthlyFinancialReport): WorkBook {
       dateCell(purchases, row, 3, entry.date);
       if (entry.purchase!.dueDate) dateCell(purchases, row, 4, entry.purchase!.dueDate);
       put(purchases, row, 5, entry.amount);
-      put(purchases, row, 6, `${entry.purchase!.reference} · ${entry.purchase!.supplier}\n${entry.description}`);
+      const purchase = entry.purchase!;
+      const description = purchase.manualTransfer
+        ? `${purchase.manualTransferDescription || "Belanja manual"} · ${purchase.supplier} · Transfer`
+        : `${purchase.reference} · ${purchase.supplier}\n${entry.description}`;
+      put(purchases, row, 6, description);
       purchases["!rows"]![row - 1] = { hpt: Math.max(36, Math.ceil(entry.description.length / 60) * 14 + 16) };
     });
     if (!rows.length) { put(purchases, first, 6, "Belum ada belanja tercatat untuk metode ini."); put(purchases, first, 5, 0); }
