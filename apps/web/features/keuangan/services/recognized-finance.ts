@@ -1,5 +1,5 @@
 import { db, type Prisma } from "@pos/db";
-import { recognizePurchaseExpenses, type PurchaseExpensePayment, type PurchaseExpenseSchedule } from "../helpers/purchase-expense-recognition";
+import { recognizePurchaseExpenses, type PurchaseExpensePayment, type PurchaseExpenseSchedule, type RecognizedPurchaseExpense } from "../helpers/purchase-expense-recognition";
 import { giroDuePaymentId } from "./giro-due-plan";
 import type { ExpensePaymentSource } from "../helpers/expense-correction-contract";
 import { loadExpenseCorrectionCash } from "../repositories/expense-correction-cash-repository";
@@ -15,7 +15,7 @@ type Purchase = {
   totalAmount: Money; paymentMethod: PaymentMethod | null; paymentDueDate: Date | null;
   initialTransferAmount: Money | null; initialTransferPaidAt: Date | null; supplierNameSnapshot: string;
   payments: Array<{ id: string; method: PaymentMethod; amount: Money; dueDate: Date | null }>;
-  supplierPayable: { storeId: string; giroHistoryVerifiedAt: Date | null; payments: Array<{ id: string; amount: Money; paidAt: Date; origin?: string }>; creditApplications?: Array<{ id: string; amount: Money; appliedAt: Date }> } | null;
+  supplierPayable: { storeId: string; giroHistoryVerifiedAt: Date | null; payments: Array<{ id: string; amount: Money; paidAt: Date; origin?: string; recordedMethod?: PaymentMethod | null }>; creditApplications?: Array<{ id: string; amount: Money; appliedAt: Date }> } | null;
   shoppingRequest: { corrections: Array<{ afterSnapshot: unknown; allocations: Array<{
     sourceKind: string; paymentId: string; method: string; amount: Money; sourceAmount: Money; paidAt: Date;
   }> }> };
@@ -136,7 +136,10 @@ function correctedPurchasePayments(purchase: Purchase, expense: Expense): Source
   }
   const result: SourcePayment[] = snapshot.allocations.map(allocation => ({
     id: JSON.stringify([allocation.sourceKind, allocation.paymentId, allocation.method]), method: allocation.method,
-    sourceMethod: allocation.sourceKind === "TRANSFER_EXPENSE" ? "TRANSFER" : "GIRO",
+    sourceMethod: allocation.sourceKind === "TRANSFER_EXPENSE"
+      ? "TRANSFER"
+      : payablePayments.get(allocation.paymentId)?.recordedMethod ?? "GIRO",
+    recognizeOnPaidDate: allocation.sourceKind === "PAYABLE_PAYMENT" && Boolean(payablePayments.get(allocation.paymentId)?.recordedMethod),
     amountCents: cents(allocation.amount), paidAt: sources.get(key(allocation))!.paidAt,
     paymentSource: allocation.sourceKind === "TRANSFER_EXPENSE"
       ? { kind: "GOODS_INITIAL_TRANSFER", id: purchase.id }
@@ -221,7 +224,11 @@ export function buildRecognizedExpenses(input: {
     const schedule: PurchaseExpenseSchedule[] = purchase.payments.length
       ? purchase.payments.map(row => ({ id: row.id, method: row.method, amountCents: cents(row.amount), dueDate: row.dueDate ? calendarDate(row.dueDate) : null }))
       : purchase.paymentMethod ? [{ id: "legacy", method: purchase.paymentMethod, amountCents: cents(purchase.totalAmount), dueDate: purchase.paymentDueDate ? calendarDate(purchase.paymentDueDate) : null }] : [];
-    if (!schedule.length || schedule.reduce((sum, item) => sum + item.amountCents, 0) !== cents(purchase.totalAmount)) {
+    const hasRecordedPayments = purchase.shoppingRequest.corrections.length > 0 &&
+      purchase.supplierPayable?.payments.some(payment => payment.recordedMethod);
+    if (schedule.length
+      ? schedule.reduce((sum, item) => sum + item.amountCents, 0) !== cents(purchase.totalAmount)
+      : !hasRecordedPayments) {
       incomplete = true;
       continue;
     }
@@ -258,9 +265,18 @@ export function buildRecognizedExpenses(input: {
         ? dueScheduleByPayment.get(payment.paymentSource.id) : undefined;
       return scheduleId ? [{ paymentId: payment.id, scheduleId, amountCents: payment.amountCents }] : [];
     });
-    const projected = recognizePurchaseExpenses({ asOf, schedule, payments: [...payments, ...credits], allocations,
-      historyVerified: (!purchase.supplierPayable || Boolean(purchase.supplierPayable.giroHistoryVerifiedAt)) &&
-        (!schedule.some(row => row.method === "GIRO") || Boolean(purchase.supplierPayable?.storeId === input.storeId)) });
+    const historyVerified = (!purchase.supplierPayable || Boolean(purchase.supplierPayable.giroHistoryVerifiedAt)) &&
+      (!schedule.some(row => row.method === "GIRO") || Boolean(purchase.supplierPayable?.storeId === input.storeId));
+    const projected = schedule.length
+      ? recognizePurchaseExpenses({ asOf, schedule, payments: [...payments, ...credits], allocations, historyVerified })
+      : {
+          incomplete: !historyVerified,
+          rows: payments.filter(payment => payment.paidAt <= asOf).map((payment): RecognizedPurchaseExpense => ({
+            kind: payment.method === "GIRO" ? "giro_payment" : "transfer",
+            date: payment.paidAt, paidAt: payment.paidAt, paidMethod: payment.sourceMethod ?? payment.method,
+            amountCents: payment.amountCents, paymentId: payment.id,
+          })),
+        };
     if (projected.incomplete) {
       incomplete = true;
       continue;
@@ -440,7 +456,7 @@ export async function loadRecognizedExpenses(
     id: true, storeId: true, number: true, status: true, statusBeforeCancellation: true, totalAmount: true,
     paymentMethod: true, paymentDueDate: true, initialTransferAmount: true, initialTransferPaidAt: true, supplierNameSnapshot: true,
     payments: { select: { id: true, method: true, amount: true, dueDate: true } },
-    supplierPayable: { select: { storeId: true, giroHistoryVerifiedAt: true, payments: { select: { id: true, amount: true, paidAt: true, origin: true } },
+    supplierPayable: { select: { storeId: true, giroHistoryVerifiedAt: true, payments: { select: { id: true, amount: true, paidAt: true, origin: true, recordedMethod: true } },
       creditApplications: { where: { storeId }, select: { id: true, amount: true, appliedAt: true } } } },
     shoppingRequest: { select: { corrections: { where: { storeId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { afterSnapshot: true, allocations: { select: { sourceKind: true, paymentId: true, method: true, amount: true, sourceAmount: true, paidAt: true } } } } } },

@@ -200,4 +200,74 @@ describe.skipIf(!connection)('snapshot laporan pada PostgreSQL terisolasi', () =
     expect(december.giroPayments?.filter(row => row.reference === 'G-OLD')).toEqual([expect.objectContaining({ amount: 50000, date: '2026-12-01' })]);
     expect(december.supplierDebts?.filter(row => row.id === 'backdated:old-giro')).toEqual([]);
   }, 30_000);
+
+  it('menggeser transfer di Excel dan saldo tutup November tanpa menggandakan giro tercatat', async () => {
+    const storeId = 'store-recorded';
+    const requestId = 'request-recorded';
+    const purchaseId = 'purchase-recorded';
+    const payableId = 'payable-recorded';
+    const actorId = 'user-recorded';
+    const transferAmount = 26_850_000;
+    const giroAmount = 5_000_000;
+    const totalAmount = transferAmount + giroAmount;
+    const debtDate = new Date('2026-11-18');
+    const dueDate = new Date('2026-12-16');
+    const now = new Date('2026-12-20T10:00:00+07:00');
+    const basis = { basis: 'keuangan' } as const;
+    await writer.store.create({ data: { id: storeId, name: 'Toko uji pembayaran' } });
+    await writer.user.create({ data: { id: actorId, username: actorId, name: 'Pengguna uji', storeId } });
+    await writer.shoppingRequest.create({ data: { id: requestId, storeId, number: 'DB-TERCATAT',
+      name: 'Belanja tercatat', normalizedName: 'belanja tercatat', sequence: 1, status: 'APPROVED' } });
+    await writer.goodsPurchase.create({ data: { id: purchaseId, storeId, shoppingRequestId: requestId,
+      createdById: actorId, supplierNameSnapshot: 'Pemasok uji', number: 'PB-TERCATAT', sequence: 1,
+      status: 'APPROVED', totalAmount, initialTransferAmount: 0, paymentDueDate: dueDate,
+      payments: { create: [{ method: 'TRANSFER', amount: transferAmount }, { method: 'GIRO', amount: giroAmount, dueDate }] },
+    } });
+    await writer.expense.create({ data: { storeId, shoppingRequestId: requestId, goodsPurchaseId: purchaseId,
+      recordedById: actorId, applicantName: 'Pemasok uji', category: 'SUPPLIES', amount: totalAmount,
+      occurredAt: new Date('2026-11-18T10:00:00+07:00'),
+    } });
+    await writer.supplierPayable.create({ data: { id: payableId, storeId, goodsPurchaseId: purchaseId,
+      supplierName: 'Pemasok uji', createdById: actorId, debtDate, dueDate, amount: totalAmount, giroHistoryVerifiedAt: debtDate,
+      payments: { create: [
+        { id: 'recorded-transfer', amount: transferAmount, paidAt: debtDate, createdById: actorId, recordedMethod: 'TRANSFER' },
+        { id: 'recorded-giro', amount: giroAmount, paidAt: dueDate, createdById: actorId, recordedMethod: 'GIRO' },
+      ] },
+    } });
+    const saveAudit = (effectiveDate: string, correctDate: boolean) => {
+      const transfer = { sourceKind: 'PAYABLE_PAYMENT', paymentId: 'recorded-transfer', amount: '26850000.00', paidAt: effectiveDate };
+      const giro = { sourceKind: 'PAYABLE_PAYMENT', paymentId: 'recorded-giro', amount: '5000000.00', paidAt: '2026-12-16' };
+      const allocations = [
+        { sourceKind: transfer.sourceKind, paymentId: transfer.paymentId, amount: transfer.amount, method: 'TRANSFER' as const },
+        { sourceKind: giro.sourceKind, paymentId: giro.paymentId, amount: giro.amount, method: 'GIRO' as const },
+      ];
+      return writer.shoppingRequestCorrection.create({ data: { storeId, shoppingRequestId: requestId, actorId,
+        reason: 'Verifikasi periode pembayaran', idempotencyKey: effectiveDate, requestFingerprint: effectiveDate,
+        createdAt: new Date(effectiveDate), beforeSnapshot: {}, preview: {},
+        afterSnapshot: { paymentSnapshot: { sources: [transfer, giro], allocations },
+          data: { payment: { corrections: correctDate ? [transfer] : [] } } },
+        allocations: { create: [
+          { ...allocations[0], sourceAmount: transfer.amount, paidAt: new Date(effectiveDate), details: {} },
+          { ...allocations[1], sourceAmount: giro.amount, paidAt: dueDate, details: {} },
+        ] },
+      } });
+    };
+
+    await saveAudit('2026-11-18', false);
+    const original = await getMonthlyFinancialReport(storeId, 2026, 11, now, basis);
+    expect(original.purchasePayments).toEqual([expect.objectContaining({ method: 'TRANSFER', date: '2026-11-18', amount: transferAmount })]);
+    expect(original.supplierDebtBalance).toBe(giroAmount);
+
+    await saveAudit('2026-12-01', true);
+    const november = await getMonthlyFinancialReport(storeId, 2026, 11, now, basis);
+    const december = await getMonthlyFinancialReport(storeId, 2026, 12, now, basis);
+    const novemberExcel = XLSX.read(serializeMonthlyWorkbook(november), { type: 'array' });
+    const decemberExcel = XLSX.read(serializeMonthlyWorkbook(december), { type: 'array' });
+    expect(novemberExcel.Sheets['LAP KEU'].E26.v).toBe(0);
+    expect(novemberExcel.Sheets['LAP KEU'].D13.v).toBe(totalAmount);
+    expect(decemberExcel.Sheets.DESEMBER.K9.v).toBe(transferAmount);
+    expect(decemberExcel.Sheets.DESEMBER.K24.v).toBe(giroAmount);
+    expect(decemberExcel.Sheets['LAP KEU'].E26.v).toBe(totalAmount);
+    expect(december.giroPayments).toEqual([expect.objectContaining({ date: '2026-12-16', amount: giroAmount })]);
+  }, 30_000);
 });

@@ -36,7 +36,16 @@ const schema = z.object({
     receipts: z.array(z.object({ receiptLineId: id.nullable(), receivedQty: quantity })),
   })).min(1, "Daftar harus memiliki minimal satu barang."),
   payment: z.object({
-    schedule: z.array(z.object({ method: z.enum(["TRANSFER", "GIRO"]), amount: money, dueDate: date.nullable(), note: z.string().trim().max(1000).nullable() })).min(1).max(100).optional(),
+    schedule: z.array(z.object({
+      method: z.enum(["TRANSFER", "GIRO"]), amount: money, dueDate: date.nullable(),
+      transferPaidAt: date.nullable().optional(), note: z.string().trim().max(1000).nullable(),
+    })).min(1).max(100).optional(),
+    followSchedule: z.boolean().optional(),
+    additions: z.array(z.object({
+      clientId: z.string().uuid(), method: z.enum(["TRANSFER", "GIRO"]),
+      amount: money.refine(amount => Number(amount) > 0, "Nominal pembayaran harus lebih dari nol."),
+      paidAt: date,
+    })).max(100).optional(),
     method: z.enum(["TRANSFER", "GIRO"]).nullable(),
     dueDate: date.nullable(),
     allocations: z.array(z.object({ paymentId: id, sourceKind: z.enum(["TRANSFER_EXPENSE", "PAYABLE_PAYMENT"]), method: z.enum(["TRANSFER", "GIRO"]), amount: money })),
@@ -82,6 +91,12 @@ const schema = z.object({
   value.payment.allocations.forEach((payment, index) => duplicate(allocations, JSON.stringify([payment.sourceKind, payment.paymentId, payment.method]), ["payment", "allocations", index, "paymentId"]));
   const corrections = new Set<string>();
   value.payment.corrections.forEach((payment, index) => duplicate(corrections, JSON.stringify([payment.sourceKind, payment.paymentId]), ["payment", "corrections", index, "paymentId"]));
+  const addedPayments = new Set<string>();
+  value.payment.additions?.forEach((payment, index) =>
+    duplicate(addedPayments, payment.clientId, ["payment", "additions", index, "clientId"]));
+  if (value.payment.followSchedule && addedPayments.size) {
+    context.addIssue({ code: "custom", path: ["payment", "additions"], message: "Lepas centang Ikuti jadwal pembayaran untuk menambah pembayaran manual." });
+  }
   const catalogProducts = new Set<string>();
   value.catalog.forEach((product, index) => duplicate(catalogProducts, product.productId, ["catalog", index, "productId"]));
 });

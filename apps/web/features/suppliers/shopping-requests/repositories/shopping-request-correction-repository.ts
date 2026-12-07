@@ -14,6 +14,7 @@ import { loadCorrectionReceiptSources } from "./shopping-request-correction-rece
 import { resolveShoppingRequestName } from "../helpers/shopping-request-name";
 import { prepareGroupPricingMutation } from "@/features/product-stock-groups/group-pricing-service";
 import { applyCorrectionCatalog } from "./shopping-request-correction-catalog";
+import { nextShoppingCorrectionAuditDate } from "./shopping-request-correction-audit";
 
 export async function commitShoppingRequestCorrectionRecord(
   tx: Prisma.TransactionClient,
@@ -33,7 +34,7 @@ export async function commitShoppingRequestCorrectionRecord(
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "pos_shopping_requests"
     WHERE "id" = ${input.requestId} AND "storeId" = ${storeId} AND "status" <> 'CANCELLED'
-    FOR UPDATE
+    FOR NO KEY UPDATE
   `;
   if (locked.length !== 1) throw new ShoppingRequestCorrectionError("Daftar belanja tidak tersedia di toko ini.", 404);
   const previous = await tx.shoppingRequestCorrection.findUnique({
@@ -89,9 +90,10 @@ export async function commitShoppingRequestCorrectionRecord(
     data: {
       storeId, shoppingRequestId: input.requestId, actorId: input.actor.id, actorName: input.actor.name,
       reason: data.reason, idempotencyKey: data.idempotencyKey, requestFingerprint: fingerprint,
+      createdAt: await nextShoppingCorrectionAuditDate(tx, { storeId, requestId: input.requestId }),
       beforeSnapshot: editor as unknown as Prisma.InputJsonObject,
       afterSnapshot: { kind: plan.paymentOnly ? "PAYMENT_ONLY" : "PURCHASE", preservePurchaseTotal: plan.preservePurchaseTotal,
-        data: data as unknown as Prisma.InputJsonObject, paymentSnapshot: {
+        data: plan.data as unknown as Prisma.InputJsonObject, paymentSnapshot: {
         sources: plan.paymentPlan.sources, allocations: plan.paymentPlan.allocations,
       } },
       preview: plan.preview as unknown as Prisma.InputJsonObject,
@@ -102,7 +104,7 @@ export async function commitShoppingRequestCorrectionRecord(
     await applyCorrectionFinance(tx, {
       storeId, purchaseId: editor.purchaseId, correctionId: audit.id, actorId: input.actor.id,
       lines: [], preservePurchaseTotal: true, totalBasis: plan.useReceived ? "RECEIVED" : "ORDERED",
-      schedule: plan.data.payment.schedule, allocations: data.payment.allocations, corrections: data.payment.corrections,
+      ...plan.data.payment, recordedPayments: plan.recordedPayments, expenseFallbackDate: data.header.businessDate,
       method: plan.data.payment.method, dueDate: plan.data.payment.dueDate ? new Date(`${plan.data.payment.dueDate}T00:00:00.000Z`) : null,
     });
     return { requestId: input.requestId, correctionId: audit.id, preview: plan.preview };
@@ -225,9 +227,8 @@ export async function commitShoppingRequestCorrectionRecord(
     storeId, purchaseId: editor.purchaseId, correctionId: audit.id, actorId: input.actor.id,
     lines: receivedLines.map(line => ({ ...line, receivedQty: plan.useReceived ? line.receivedQty : line.orderedQty })),
     totalBasis: plan.useReceived ? "RECEIVED" : "ORDERED", preservePurchaseTotal: plan.preservePurchaseTotal,
-    schedule: plan.data.payment.schedule,
-    allocations: data.payment.allocations, corrections: data.payment.corrections,
-    method: data.payment.method, dueDate: data.payment.dueDate ? new Date(`${data.payment.dueDate}T00:00:00.000Z`) : null,
+    ...plan.data.payment, recordedPayments: plan.recordedPayments, expenseFallbackDate: data.header.businessDate,
+    method: plan.data.payment.method, dueDate: plan.data.payment.dueDate ? new Date(`${plan.data.payment.dueDate}T00:00:00.000Z`) : null,
     ...(data.header.businessDate !== editor.header.businessDate ? { businessDate: data.header.businessDate } : {}),
     ...(supplierName !== undefined ? { supplierName } : {}),
   });

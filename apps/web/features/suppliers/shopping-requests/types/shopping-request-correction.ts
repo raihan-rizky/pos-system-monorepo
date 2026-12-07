@@ -1,4 +1,17 @@
-export type CorrectionPaymentSchedule = { method: "TRANSFER" | "GIRO"; amount: string; dueDate: string | null; note: string | null };
+export type CorrectionPaymentSchedule = {
+  method: "TRANSFER" | "GIRO";
+  amount: string;
+  dueDate: string | null;
+  transferPaidAt?: string | null;
+  note: string | null;
+};
+
+export type CorrectionPaymentAddition = {
+  clientId: string;
+  method: "TRANSFER" | "GIRO";
+  amount: string;
+  paidAt: string;
+};
 
 export type CorrectionLine = {
   clientLineKey: string;
@@ -29,6 +42,8 @@ export type ShoppingRequestCorrectionInput = {
   items: CorrectionLine[];
   payment: {
     schedule?: CorrectionPaymentSchedule[];
+    followSchedule?: boolean;
+    additions?: CorrectionPaymentAddition[];
     method: "TRANSFER" | "GIRO" | null;
     dueDate: string | null;
     allocations: Array<{ paymentId: string; sourceKind: "TRANSFER_EXPENSE" | "PAYABLE_PAYMENT"; method: "TRANSFER" | "GIRO"; amount: string }>;

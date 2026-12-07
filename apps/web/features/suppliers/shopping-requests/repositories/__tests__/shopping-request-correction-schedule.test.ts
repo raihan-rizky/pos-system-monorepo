@@ -19,6 +19,13 @@ describe("jadwal pembayaran koreksi", () => {
     expect(resolveCorrectionSchedule({ total: "10000", schedule, previous: [], method: null, dueDate: null })).toEqual(schedule);
     expect(() => resolveCorrectionSchedule({ total: "9000", schedule, previous: [], method: null, dueDate: null })).toThrow(/total/i);
   });
+  it("menjaga tanggal Transfer saat payload lama hanya mengubah catatan jadwal", () => {
+    const dated = { ...schedule[0], transferPaidAt: "2026-11-18" };
+    const edited = { ...schedule[0], note: "DP kertas" };
+    expect(resolveCorrectionSchedule({
+      total: "3000.00", schedule: [edited], previous: [dated], method: "TRANSFER", dueDate: null,
+    })).toEqual([{ ...edited, transferPaidAt: "2026-11-18" }]);
+  });
   it("tidak meruntuhkan multi jadwal yang dihilangkan dari payload", () => {
     expect(() => resolveCorrectionSchedule({ total: "9000", previous: schedule, method: "GIRO", dueDate: "2026-12-01" })).toThrow(/rincian/i);
   });

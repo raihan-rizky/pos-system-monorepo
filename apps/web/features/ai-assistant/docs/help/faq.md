@@ -459,9 +459,9 @@ Untuk menghubungkan giro yang sudah diperiksa dengan hutang manual yang benar-be
 
 ### Q53: Bagaimana cara mengoreksi daftar belanja yang sudah diproses?
 
-1. Di **Supplier > Daftar Belanja**, buka **Tindakan lainnya > Edit daftar**. Izin `supplier.shopping_request.correct_processed:update` tersedia untuk Owner secara bawaan dan dapat diberikan kepada role lain.
-2. Ubah data yang diperlukan, isi alasan, dan tinjau dampak terhadap barang diterima, stok, pembayaran, serta tanggal laporan. Bila harga beli berubah, pilih secara terpisah apakah HPP dan harga jual katalog perlu diperbarui.
-3. Simpan setelah memeriksa ringkasan. **Kelebihan pembayaran** ditampilkan sebagai peringatan, bukan pengembalian uang otomatis. Badge **Diubah** atau **Stok berubah** membuka riwayat perubahan.
+1. Di **Supplier > Daftar Belanja**, buka **Tindakan lainnya > Edit daftar** untuk mengubah barang atau data daftar. Gunakan **Ubah pembayaran** untuk koreksi pembayaran. Di **Keuangan > Hutang Pemasok > Giro Pembelian**, Anda juga bisa memilih **Periksa jadwal** atau **Ubah pembayaran**. Izin `supplier.shopping_request.correct_processed:update` tersedia untuk Owner secara bawaan dan dapat diberikan kepada role lain.
+2. Di **Jadwal pembayaran**, isi **Tanggal bayar Transfer** untuk tiap tahap Transfer dan jatuh tempo untuk tiap tahap Giro. **Ikuti jadwal pembayaran** aktif saat pertama kali dibuka dan pilihannya tersimpan per invoice. Saat dicentang, metode, nominal, dan tanggal catatan mengikuti jadwal. Lepas centang untuk memilih **Tambah pembayaran** dan mengisi metode, nominal, serta tanggal bayar sendiri. Bila harga beli berubah, pilih secara terpisah apakah HPP dan harga jual katalog perlu diperbarui.
+3. Isi alasan, pilih **Tinjau dampak**, lalu periksa ringkasan sebelum menyimpan. Periksa peringatan **Kelebihan pembayaran** dan periode laporan. Transfer masuk ke Laporan Keuangan Excel pada bulan tanggal bayar (WIB). Badge **Diubah** atau **Stok berubah** membuka riwayat koreksi, termasuk catatan pembayaran sebelumnya.
 
 ### Q54: Bagaimana cara melanjutkan saat sesi perangkat berakhir?
 

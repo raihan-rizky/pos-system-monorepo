@@ -77,7 +77,8 @@ export function applyKeuanganActivity(
       const kind = row.recognitionKind;
       const isGiro = kind === 'giro_payment' || kind === 'giro_due';
       const recognitionKind = kind === 'giro_payment' || kind === 'giro_due' || kind === 'overpayment' ? kind : 'transfer';
-      const method = isGiro || row.paidMethod === 'GIRO' || row.paymentSource?.kind === 'SUPPLIER_PAYABLE_PAYMENT' ? 'GIRO' : 'TRANSFER';
+      const hasGiroSource = row.paidMethod ? row.paidMethod === 'GIRO' : row.paymentSource?.kind === 'SUPPLIER_PAYABLE_PAYMENT';
+      const method = isGiro || (recognitionKind === 'overpayment' && hasGiroSource) ? 'GIRO' : 'TRANSFER';
       const segments = Object.entries(row.reportCategoryAmounts ?? {}).flatMap(([category, amount]) =>
         amount === undefined ? [] : [{ category, amount }]);
       const payment = {

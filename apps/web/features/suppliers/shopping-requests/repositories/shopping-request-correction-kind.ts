@@ -28,9 +28,10 @@ export function hasPaymentChanges(
   next: ShoppingRequestCorrectionInput["payment"],
 ): boolean {
   if (next.corrections.length) return true;
+  if (next.followSchedule !== undefined && current.followSchedule !== next.followSchedule) return true;
   const schedule = (rows: NonNullable<ShoppingRequestCorrectionInput["payment"]["schedule"]>) =>
     rows.map(row => JSON.stringify([
-      row.method, new Prisma.Decimal(row.amount).toFixed(2), row.dueDate, row.note?.trim() || null,
+      row.method, new Prisma.Decimal(row.amount).toFixed(2), row.dueDate, row.transferPaidAt ?? null, row.note?.trim() || null,
     ])).sort();
   const allocations = (rows: ShoppingRequestCorrectionInput["payment"]["allocations"]) =>
     rows.filter(row => !new Prisma.Decimal(row.amount).isZero()).map(row => JSON.stringify([

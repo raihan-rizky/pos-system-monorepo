@@ -3,6 +3,28 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "pembayaran-tercatat-ikuti-jadwal-20261207",
+    date: "2026-12-07",
+    revision: 1,
+    kind: "improvement",
+    impact: "major",
+    title: "Pembayaran tercatat mengikuti jadwal",
+    summary: "Metode, nominal, dan tanggal pembayaran tercatat dapat mengikuti setiap tahap jadwal. Transfer masuk ke Laporan Keuangan Excel pada bulan tanggal bayarnya (WIB).",
+    highlight: { title: "Pembayaran mengikuti jadwal", summary: "Tanggal bayar Transfer di jadwal menentukan bulan laporan Excel." },
+    area: "Keuangan",
+    href: "/keuangan",
+    visual: "financial",
+    screenshot: {
+      src: "/images/changelog/pembayaran-tercatat-ikuti-jadwal.png",
+      alt: "Pratinjau Transfer dan Giro saat Ikuti jadwal pembayaran dicentang.",
+    },
+    steps: [
+      { title: "Buka koreksi pembayaran", detail: "Dari Giro Pembelian, pilih Periksa jadwal atau Ubah pembayaran." },
+      { title: "Atur tanggal bayar", detail: "Isi Tanggal bayar Transfer dan jatuh tempo Giro di Jadwal pembayaran." },
+      { title: "Tinjau dan simpan", detail: "Centang Ikuti jadwal pembayaran, isi alasan, pilih Tinjau dampak, lalu simpan." },
+    ],
+  },
+  {
     id: "giro-otomatis-lunas-20261205",
     date: "2026-12-05",
     revision: 1,

@@ -13,6 +13,34 @@ function input(): ShoppingRequestCorrectionInput {
 }
 
 describe("validasi koreksi daftar belanja", () => {
+  it("mempertahankan mode sinkronisasi dan tanggal bayar Transfer pada jadwal", () => {
+    const data = input();
+    const schedule = [
+      { method: "TRANSFER", amount: "265000.00", dueDate: null, transferPaidAt: "2026-12-01", note: null },
+      { method: "GIRO", amount: "400000.00", dueDate: "2026-12-16", note: null },
+    ];
+
+    expect(parseShoppingRequestCorrection({ ...data, payment: { ...data.payment, schedule, followSchedule: true } }).payment)
+      .toMatchObject({ followSchedule: true, schedule });
+  });
+
+  it("menerima catatan pembayaran baru saat sinkronisasi dilepas", () => {
+    const data = input();
+    const additions = [{ clientId: "62bae139-e890-416d-8cac-f3a71b5b42db", method: "TRANSFER", amount: "50000.00", paidAt: "2026-12-01" }];
+
+    expect(parseShoppingRequestCorrection({ ...data, payment: { ...data.payment, followSchedule: false, additions } }).payment)
+      .toMatchObject({ followSchedule: false, additions });
+  });
+
+  it("menolak tanggal Transfer yang tidak valid dan catatan tambahan ganda", () => {
+    const data = input();
+    const schedule = [{ method: "TRANSFER", amount: "665000.00", dueDate: null, transferPaidAt: "2026-11-31", note: null }];
+    const added = { clientId: "62bae139-e890-416d-8cac-f3a71b5b42db", method: "TRANSFER", amount: "50000.00", paidAt: "2026-12-01" };
+
+    expect(() => parseShoppingRequestCorrection({ ...data, payment: { ...data.payment, schedule, followSchedule: true } })).toThrow();
+    expect(() => parseShoppingRequestCorrection({ ...data, payment: { ...data.payment, additions: [added, added], followSchedule: false } })).toThrow();
+  });
+
   it("mempertahankan rincian jadwal campuran dan beberapa Giro", () => {
     const data = input();
     const schedule = [

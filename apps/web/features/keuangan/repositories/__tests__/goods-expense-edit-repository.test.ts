@@ -78,6 +78,28 @@ describe("alur ubah Pembelian Barang dari Keuangan", () => {
     expect(mocks.plan).not.toHaveBeenCalled();
   });
 
+  it("mengarahkan pengaturan dan catatan baru ke formulir koreksi jadwal", async () => {
+    const input: ExpenseCorrectionPreviewInput = {
+      ...request,
+      subject: { type: "GOODS_PURCHASE", id: "purchase-1" },
+      draft: { ...request.draft, changes: {
+        expectedVersion: editor.version,
+        header: { ...editor.header, number: "DPB-01", supplierId: null, requestedByName: null, note: null },
+        items: [{
+          clientLineKey: "item-1", purchaseItemId: "item-1", requestItemId: "item-2", productId: "product-1",
+          unit: null, orderedQty: 1, requestedQty: 1, approvedQty: 1, unitPrice: "1000.00", receipts: [],
+        }],
+        payment: {
+          ...editor.payment, corrections: [], followSchedule: false,
+          additions: [{ clientId: "62bae139-e890-416d-8cac-f3a71b5b42db", method: "TRANSFER", amount: "100.00", paidAt: "2026-11-04" }],
+        },
+      } },
+    };
+    await expect(previewGoodsExpenseEdit(input, actor, now))
+      .rejects.toMatchObject({ status: 422, message: expect.stringMatching(/Periksa jadwal/) });
+    expect(mocks.plan).not.toHaveBeenCalled();
+  });
+
   it("menyimpan lewat mesin koreksi yang sama dan menolak pratinjau kedaluwarsa", async () => {
     await expect(commitGoodsExpenseEdit({ ...request, version: "c".repeat(64), requestId }, actor, now))
       .rejects.toMatchObject({ status: 409 });
