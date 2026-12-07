@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ values: [] as any[], index: 0 }));
 const preview = vi.hoisted(() => vi.fn()); const save = vi.hoisted(() => vi.fn());
 vi.mock("react", async () => ({ ...await vi.importActual<typeof import("react")>("react"), useEffect: () => {}, useRef: () => ({ current: null }), useState: (initial: any) => {
@@ -14,7 +14,7 @@ vi.mock("@/features/suppliers/components/SupplierSelector", () => ({ SupplierSel
 vi.mock("../ProductAutocomplete", () => ({ ProductAutocomplete: () => null }));
 import { CorrectionImpact, ShoppingRequestCorrectionForm } from "../ShoppingRequestCorrectionModal";
 import { InboundPaymentFields } from "@/features/inventory-management/components/InboundPaymentFields";
-const editor = { requestId: "r1", purchaseId: "p1", totalAmount: "700.00", version: "v1", header: { name: "Kertas", number: "DB-1", businessDate: "2026-11-01", supplierId: null, requestedByName: "Rina", note: null }, items: [{ clientLineKey: "line1", requestItemId: "ri1", purchaseItemId: "pi1", productId: "pr1", productName: "Kertas A4", sku: "A4", unit: "rim", requestedQty: 10, approvedQty: 10, orderedQty: 10, unitPrice: "100.00", receipts: [{ receiptLineId: "receipt1", receivedQty: 7 }], catalogCostPrice: "100.00", catalogSalePrice: "120.00", catalogUpdatedAt: "2026-11-01T00:00:00Z" }], payment: { method: "TRANSFER" as const, dueDate: null, sources: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE" as const, amount: "700.00", paidAt: "2026-11-01" }], allocations: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE" as const, amount: "700.00", method: "TRANSFER" as const }] }, pendingReceipts: [] };
+const editor = { requestId: "r1", purchaseId: "p1", totalAmount: "700.00", version: "v1", header: { name: "Kertas", number: "DB-1", businessDate: "2026-11-01", supplierId: null, requestedByName: "Rina", note: null }, items: [{ clientLineKey: "line1", requestItemId: "ri1", purchaseItemId: "pi1", productId: "pr1", productName: "Kertas A4", sku: "A4", unit: "rim", requestedQty: 10, approvedQty: 10, orderedQty: 10, unitPrice: "100.00", receipts: [{ receiptLineId: "receipt1", receivedQty: 7 }], catalogCostPrice: "100.00", catalogSalePrice: "120.00", catalogUpdatedAt: "2026-11-01T00:00:00Z" }], payment: { followSchedule: false as boolean | undefined, method: "TRANSFER" as const, dueDate: null, sources: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE" as const, amount: "700.00", paidAt: "2026-11-01" }], allocations: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE" as const, amount: "700.00", method: "TRANSFER" as const }] }, pendingReceipts: [] };
 function nodes(node: unknown): ReactElement<any>[] {
   if (Array.isArray(node)) return node.flatMap(nodes);
   if (!node || typeof node !== "object" || !("props" in node)) return [];
@@ -28,6 +28,93 @@ function action(tree: ReactElement<any>[], label: string) {
 }
 async function submit() { await render().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} }); }
 beforeEach(() => { state.values = []; preview.mockReset(); save.mockReset(); preview.mockResolvedValue({ version: "v1", oldTotal: "700.00", newTotal: "500.00", paid: "700.00", overpaid: "200.00", stock: [{ productId: "pr1", baseDelta: -2, unit: "rim" }], affectedDates: ["2026-11-01"], changes: [{ field: "receivedQty", before: 7, after: 5 }] }); });
+
+const scheduleFollowExample = {
+  ...editor,
+  totalAmount: "40744200.00",
+  payment: {
+    ...editor.payment,
+    followSchedule: undefined,
+    sources: [{ ...editor.payment.sources[0], amount: "39837000.00", paidAt: "2026-11-18" }],
+    allocations: [{ ...editor.payment.allocations[0], amount: "39837000.00" }],
+    schedule: [
+      { method: "TRANSFER" as const, amount: "26850000.00", dueDate: null, note: null },
+      { method: "GIRO" as const, amount: "13894200.00", dueDate: "2026-12-16", note: null },
+    ],
+  },
+};
+
+it("mengubah catatan daftar lama tanpa mengaktifkan sinkronisasi pembayaran", async () => {
+  render({ ...editor, payment: { ...editor.payment, followSchedule: undefined } }, "details");
+  input("Catatan").props.onChange({ target: { value: "Tambahkan nomor tanda terima" } });
+  input("Alasan perubahan").props.onChange({ target: { value: "Lengkapi catatan daftar" } });
+  await submit();
+
+  const data = preview.mock.calls[0][0];
+  expect(data.header.note).toBe("Tambahkan nomor tanda terima");
+  expect(data.payment).not.toHaveProperty("followSchedule");
+  expect(data.payment.allocations).toEqual(editor.payment.allocations);
+});
+
+it("menampilkan setiap pembayaran yang akan mengikuti jadwal ketika preferensi belum tersimpan", async () => {
+  const form = () => render(scheduleFollowExample, "payment");
+  const tree = form();
+  expect(tree.find(n => n.props["aria-label"] === "Ikuti jadwal pembayaran")?.props.checked).toBe(true);
+  expect(tree.find(n => n.type === InboundPaymentFields)?.props.payments[0].transferPaidAt).toBe("2026-11-18");
+  const recorded = tree.filter(n => n.type === "section" && /^Pembayaran tercatat \d+$/.test(n.props["aria-label"] ?? ""));
+  expect(recorded.map(text)).toEqual([
+    expect.stringMatching(/Transfer.*26\.850\.000.*18 November 2026/),
+    expect.stringMatching(/Giro.*13\.894\.200.*16 Desember 2026/),
+  ]);
+  expect(recorded.flatMap(n => nodes(n)).some(n => n.type === "button" || n.type === "input")).toBe(false);
+  tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Periksa pembayaran" } });
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
+    followSchedule: true,
+    schedule: [expect.objectContaining({ transferPaidAt: "2026-11-18" }), expect.objectContaining({ dueDate: "2026-12-16" })],
+    allocations: scheduleFollowExample.payment.allocations,
+    corrections: [],
+  }) }));
+  expect(preview.mock.calls[0][0].payment.additions ?? []).toEqual([]);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("memulihkan preferensi mengikuti jadwal yang tersimpan (%s)", followSchedule => {
+  const data = { ...scheduleFollowExample, payment: { ...scheduleFollowExample.payment, followSchedule } };
+  const tree = render(data, "payment");
+  expect(tree.find(n => n.props["aria-label"] === "Ikuti jadwal pembayaran")?.props.checked).toBe(followSchedule);
+  expect(Boolean(action(tree, "Tambah pembayaran"))).toBe(!followSchedule);
+});
+
+it("meninjau tambahan manual setelah memeriksa nominal dan membatalkan draf lain", async () => {
+  const form = () => render(scheduleFollowExample, "payment");
+  const field = (label: string) => form().find(n => n.props["aria-label"] === label)!;
+  const followControl = field("Ikuti jadwal pembayaran");
+  expect(followControl).toBeDefined();
+  followControl.props.onChange({ target: { checked: false } });
+  action(form(), "Tambah pembayaran").props.onClick();
+  field("Metode pembayaran baru 1").props.onChange({ target: { value: "GIRO" } });
+  field("Nominal pembayaran baru 1").props.onChange({ target: { value: "0" } });
+  field("Tanggal pembayaran baru 1").props.onChange({ target: { value: "2026-12-10" } });
+  field("Alasan perubahan").props.onChange({ target: { value: "Catat bukti bayar" } });
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).not.toHaveBeenCalled();
+
+  field("Nominal pembayaran baru 1").props.onChange({ target: { value: "000000900000.50" } });
+  action(form(), "Tambah pembayaran").props.onClick();
+  action(form(), "Batalkan pembayaran baru 2").props.onClick();
+  expect(field("Nominal pembayaran baru 2")).toBeUndefined();
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
+    followSchedule: false,
+    allocations: scheduleFollowExample.payment.allocations,
+    corrections: [],
+    additions: [{ clientId: expect.any(String), method: "GIRO", amount: "900000.50", paidAt: "2026-12-10" }],
+  }) }));
+  expect(save).not.toHaveBeenCalled();
+  await action(form(), "Simpan perubahan").props.onClick();
+  expect(save).toHaveBeenCalledWith({ ...preview.mock.calls[0][0], expectedPreviewVersion: "v1" });
+});
 
 it.each(["Nama daftar", "Catatan"])("mempertahankan total pesanan saat mengubah %s pada penerimaan sebagian", async field => {
   const data = {
@@ -213,7 +300,7 @@ it("meminta pilihan eksplisit sebelum menerapkan kembali koreksi pembayaran aktu
   const reload = vi.fn().mockResolvedValue(latest);
   preview.mockRejectedValueOnce(Object.assign(new Error("Data berubah. Muat ulang."), { status: 409 }));
   let tree = render(data, "payment", reload);
-  action(tree, "Ubah manual pembayaran tercatat 1").props.onClick();
+  action(tree, "Ubah pembayaran tercatat 1").props.onClick();
   tree = render(data, "payment", reload);
   tree.find(n => n.props["aria-label"] === "Nominal pembayaran 1")!.props.onChange({ target: { value: "600" } });
   tree = render(data, "payment", reload);
@@ -391,21 +478,24 @@ it("mengulang simpan dengan payload dan kunci sama setelah gangguan jaringan", a
   expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0]);
 });
 
-it("mengikuti nominal dan metode Giro terjadwal tanpa mengubah baris jadwal", async () => {
+it("meninjau Giro pada jatuh tempo tahapnya dan menyimpan payload yang sudah ditinjau", async () => {
   const data = { ...editor, totalAmount: "1000.20", payment: {
-    ...editor.payment, schedule: [{ method: "GIRO" as const, amount: "1000.20", dueDate: "2026-12-24", note: null }],
+    ...editor.payment, followSchedule: true, schedule: [{ method: "GIRO" as const, amount: "1000.20", dueDate: "2026-12-24", note: null }],
   } };
-  const tree = render(data, "payment");
-  expect(action(tree, "Ubah manual pembayaran tercatat 1")).toBeDefined();
-  expect(tree.map(text).join(" ")).toContain("Mengikuti rincian jadwal");
-  expect(tree.map(text).join(" ")).not.toContain("Pakai saran jadwal");
+  const form = () => render(data, "payment");
+  const tree = form();
+  expect(text(tree.find(n => n.props["aria-label"] === "Pembayaran tercatat 1"))).toMatch(/Giro.*1\.000,2.*24 Desember 2026/);
   tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Giro untuk sisa" } });
-  await render(data, "payment").find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
   expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
+    followSchedule: true,
     schedule: [{ method: "GIRO", amount: "1000.20", dueDate: "2026-12-24", note: null }],
-    allocations: [{ ...editor.payment.allocations[0], method: "GIRO", amount: "1000.20" }],
-    corrections: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", amount: "1000.20", paidAt: "2026-11-01" }],
+    allocations: editor.payment.allocations,
+    corrections: [],
   }) }));
+  expect(save).not.toHaveBeenCalled();
+  await action(form(), "Simpan perubahan").props.onClick();
+  expect(save).toHaveBeenCalledWith({ ...preview.mock.calls[0][0], expectedPreviewVersion: "v1" });
 });
 
 it("mengganti metode pembayaran tercatat tanpa menggandakan uang atau mengubah jadwal", async () => {
@@ -457,159 +547,91 @@ it("menghitung bagian Giro dari total dikurangi nominal Transfer", async () => {
   }) }));
 });
 
-afterEach(() => vi.useRealTimers());
-
-const giroExample = {
-  ...editor,
-  totalAmount: "4581769.20",
-  payment: {
-    ...editor.payment,
-    sources: [{ ...editor.payment.sources[0], amount: "4127720.00", paidAt: "2026-11-27" }],
-    allocations: [{ ...editor.payment.allocations[0], amount: "4127720.00" }],
-    schedule: [{ method: "GIRO" as const, amount: "4581769.20", dueDate: "2026-12-24", note: null }],
-  },
-};
-
-it("mengikuti rincian jadwal untuk pembayaran tercatat tanpa dibatasi bulan jatuh tempo", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-01T04:00:00Z"));
-
-  const tree = render(giroExample, "payment");
-  expect(action(tree, "Ubah manual pembayaran tercatat 1")).toBeDefined();
-  expect(tree.map(text).join(" ")).toMatch(/Mengikuti rincian jadwal.*4.127.720.*4.581.769,2/);
-  tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Samakan nominal pembayaran dengan jadwal Giro" } });
-  await render(giroExample, "payment").find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
-  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
-    allocations: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", method: "GIRO", amount: "4581769.20" }],
-    corrections: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", amount: "4581769.20", paidAt: "2026-11-27" }],
-  }) }));
-  expect(save).not.toHaveBeenCalled();
-  await render(giroExample, "payment").find(n => n.type === "button" && text(n) === "Simpan perubahan")!.props.onClick();
-  expect(save).toHaveBeenCalledWith({ ...preview.mock.calls[0][0], expectedPreviewVersion: "v1" });
-});
-
-it("memasangkan beberapa pembayaran dengan baris jadwal berurutan dan mempertahankan tanggal aktual", async () => {
-  const multiPaymentExample = {
-    ...editor,
-    totalAmount: "1000.00",
+it("meminta tanggal Transfer jika catatan lama memiliki beberapa tanggal yang mungkin", async () => {
+  const data = {
+    ...scheduleFollowExample,
     payment: {
-      ...editor.payment,
-      sources: [
-        { ...editor.payment.sources[0], paymentId: "pay1", amount: "700.00", paidAt: "2026-10-10" },
-        { ...editor.payment.sources[0], paymentId: "pay2", amount: "300.00", paidAt: "2026-10-20" },
-      ],
-      allocations: [
-        { ...editor.payment.allocations[0], paymentId: "pay1", amount: "700.00" },
-        { ...editor.payment.allocations[0], paymentId: "pay2", amount: "300.00" },
-      ],
-      schedule: [
-        { method: "GIRO" as const, amount: "600.00", dueDate: "2027-02-15", note: null },
-        { method: "TRANSFER" as const, amount: "400.00", dueDate: null, note: null },
-      ],
+      ...scheduleFollowExample.payment,
+      sources: [...scheduleFollowExample.payment.sources, { ...scheduleFollowExample.payment.sources[0], paymentId: "pay2", paidAt: "2026-11-19" }],
+      allocations: [...scheduleFollowExample.payment.allocations, { ...scheduleFollowExample.payment.allocations[0], paymentId: "pay2" }],
     },
   };
-
-  const tree = render(multiPaymentExample, "payment");
-  expect(tree.map(text).join(" ")).toContain("Mengikuti rincian jadwal");
-  tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Samakan pembayaran dengan rincian jadwal" } });
-  await render(multiPaymentExample, "payment").find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
-
-  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
-    allocations: [
-      { paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", method: "GIRO", amount: "600.00" },
-      { paymentId: "pay2", sourceKind: "TRANSFER_EXPENSE", method: "TRANSFER", amount: "400.00" },
-    ],
-    corrections: [
-      { paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", amount: "600.00", paidAt: "2026-10-10" },
-      { paymentId: "pay2", sourceKind: "TRANSFER_EXPENSE", amount: "400.00", paidAt: "2026-10-20" },
-    ],
-  }) }));
+  const form = () => render(data, "payment");
+  const tree = form();
+  expect(tree.find(n => n.type === InboundPaymentFields)?.props.payments[0].transferPaidAt).toBeUndefined();
+  tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Periksa tanggal Transfer" } });
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).not.toHaveBeenCalled();
+  expect(text(form().find(n => n.props.role === "alert"))).toContain("Isi tanggal bayar Transfer");
 });
 
-it("tetap mengikuti jadwal pada pembayaran lain saat satu baris diubah manual", () => {
-  const multiPaymentExample = {
-    ...editor,
-    totalAmount: "1000.00",
+it("mengonversi tanggal Transfer lama ke WIB pada jadwal dengan satu tahap Transfer", () => {
+  const data = {
+    ...scheduleFollowExample,
     payment: {
-      ...editor.payment,
-      sources: [
-        { ...editor.payment.sources[0], paymentId: "pay1", amount: "700.00", paidAt: "2026-10-10" },
-        { ...editor.payment.sources[0], paymentId: "pay2", amount: "300.00", paidAt: "2026-10-20" },
-      ],
-      allocations: [
-        { ...editor.payment.allocations[0], paymentId: "pay1", amount: "700.00" },
-        { ...editor.payment.allocations[0], paymentId: "pay2", amount: "300.00" },
-      ],
-      schedule: [
-        { method: "GIRO" as const, amount: "600.00", dueDate: "2027-02-15", note: null },
-        { method: "TRANSFER" as const, amount: "400.00", dueDate: null, note: null },
-      ],
+      ...scheduleFollowExample.payment,
+      followSchedule: undefined,
+      sources: [{ ...scheduleFollowExample.payment.sources[0], paidAt: "2026-11-30T17:00:00.000Z" }],
     },
   };
-
-  action(render(multiPaymentExample, "payment"), "Ubah manual pembayaran tercatat 1").props.onClick();
-  const edited = render(multiPaymentExample, "payment");
-  expect(edited.find(n => n.props["aria-label"] === "Nominal pembayaran 1")?.props.value).toBe("600.00");
-  expect(action(edited, "Ubah manual pembayaran tercatat 2")).toBeDefined();
+  const tree = render(data, "payment");
+  expect(tree.find(n => n.type === InboundPaymentFields)?.props.payments[0].transferPaidAt).toBe("2026-12-01");
+  expect(text(tree.find(n => n.props["aria-label"] === "Pembayaran tercatat 1"))).toContain("1 Desember 2026");
 });
 
-it.each(["2026-11-30T16:59:59Z", "2026-12-31T17:00:00Z"])(
-  "mengikuti jadwal Giro di luar bulan jatuh temponya (%s)",
-  async (now) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(now));
-
-    const tree = render(giroExample, "payment");
-    expect(action(tree, "Ubah manual pembayaran tercatat 1")).toBeDefined();
-    expect(tree.map(text).join(" ")).toContain("Mengikuti rincian jadwal");
-    tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Periksa catatan pembayaran" } });
-    await render(giroExample, "payment").find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
-    expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
-      allocations: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", method: "GIRO", amount: "4581769.20" }],
-      corrections: [{ paymentId: "pay1", sourceKind: "TRANSFER_EXPENSE", amount: "4581769.20", paidAt: "2026-11-27" }],
-    }) }));
-  },
-);
-
-it("membuka koreksi manual dari draf Giro dan dapat kembali mengikuti jadwal", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-24T04:00:00Z"));
-
-  const tree = render(giroExample, "payment");
-  action(tree, "Ubah manual pembayaran tercatat 1").props.onClick();
-  let edited = render(giroExample, "payment");
-  expect(edited.find(n => n.props["aria-label"] === "Nominal pembayaran 1")?.props.value).toBe("4581769.20");
-  expect(edited.find(n => n.props["aria-label"] === "Tanggal pembayaran 1")?.props.value).toBe("2026-11-27");
-  action(edited, "Transfer").props.onClick();
-  action(render(giroExample, "payment"), "Pakai rincian jadwal").props.onClick();
-  edited = render(giroExample, "payment");
-  expect(edited.some(n => n.props["aria-label"] === "Nominal pembayaran 1")).toBe(false);
-  edited.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Ikuti jadwal Giro" } });
-  await render(giroExample, "payment").find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
-  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
-    allocations: [{ ...giroExample.payment.allocations[0], method: "GIRO", amount: "4581769.20" }],
-    corrections: [{ ...giroExample.payment.sources[0], amount: "4581769.20" }],
-  }) }));
-});
-
-it("tetap mengikuti nominal jadwal saat tanggal Giro dipindah ke bulan depan", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-24T04:00:00Z"));
-  render(giroExample, "payment").find(n => n.type === InboundPaymentFields)!.props.onChange([
-    { method: "GIRO", amount: 4581769.20, dueDate: "2027-01-24", note: null },
+it("mempertahankan tanggal tersimpan per tahap dan melewati tahap tanpa nominal", () => {
+  const [transfer, giro] = scheduleFollowExample.payment.schedule;
+  const data = {
+    ...scheduleFollowExample,
+    payment: { ...scheduleFollowExample.payment, followSchedule: true, schedule: [
+      { ...transfer, amount: "20000000.00", transferPaidAt: "2026-11-18" },
+      { ...transfer, amount: "6850000.00", transferPaidAt: "2026-12-01" },
+      { ...transfer, amount: "0.00" },
+      giro,
+    ] },
+  };
+  const tree = render(data, "payment");
+  const recorded = tree.filter(n => n.type === "section" && /^Pembayaran tercatat \d+$/.test(n.props["aria-label"] ?? ""));
+  expect(recorded.map(text)).toEqual([
+    expect.stringMatching(/Transfer.*20\.000\.000.*18 November 2026/),
+    expect.stringMatching(/Transfer.*6\.850\.000.*1 Desember 2026/),
+    expect.stringMatching(/Giro.*13\.894\.200.*16 Desember 2026/),
   ]);
-
-  const tree = render(giroExample, "payment");
-  expect(action(tree, "Ubah manual pembayaran tercatat 1")).toBeDefined();
-  expect(tree.map(text).join(" ")).toContain("Mengikuti rincian jadwal");
 });
 
-it.each([0, 2])("membiarkan koreksi manual bila jumlah pembayaran tercatat %s", (count) => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-24T04:00:00Z"));
-  const sources = Array.from({ length: count }, (_, i) => ({ ...giroExample.payment.sources[0], paymentId: `pay${i}` }));
-  const allocations = sources.map(source => ({ ...giroExample.payment.allocations[0], paymentId: source.paymentId }));
-  const tree = render({ ...giroExample, payment: { ...giroExample.payment, sources, allocations } }, "payment");
-  expect(tree.map(text).join(" ")).not.toContain("Mengikuti rincian jadwal");
-  expect(tree.filter(n => n.type === "button" && n.props["aria-label"]?.startsWith("Ubah pembayaran tercatat"))).toHaveLength(count);
+it("membuat rincian Transfer bertanggal dari metode lama tanpa baris jadwal", async () => {
+  const data = { ...editor, payment: { ...editor.payment, followSchedule: undefined } };
+  const form = () => render(data, "payment");
+  const tree = form();
+  const date = tree.find(n => n.props["aria-label"] === "Tanggal bayar Transfer")!;
+  expect(date.props.value).toBe("2026-11-01");
+  date.props.onChange({ target: { value: "2026-12-01" } });
+  tree.find(n => n.props["aria-label"] === "Alasan perubahan")!.props.onChange({ target: { value: "Pindahkan tanggal Transfer" } });
+  await form().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  expect(preview).toHaveBeenCalledWith(expect.objectContaining({ payment: expect.objectContaining({
+    followSchedule: true,
+    schedule: [{ method: "TRANSFER", amount: "700.00", dueDate: null, note: null, transferPaidAt: "2026-12-01" }],
+  }) }));
+});
+
+it("menampilkan tanggal yang baru saat jatuh tempo Giro dipindah ke bulan depan", () => {
+  const [transfer] = scheduleFollowExample.payment.schedule;
+  render(scheduleFollowExample, "payment").find(n => n.type === InboundPaymentFields)!.props.onChange([
+    { ...transfer, amount: 26850000, transferPaidAt: "2026-11-18" },
+    { method: "GIRO", amount: 13894200, dueDate: "2027-01-16", note: null },
+  ]);
+  const tree = render(scheduleFollowExample, "payment");
+  expect(text(tree.find(n => n.props["aria-label"] === "Pembayaran tercatat 2"))).toMatch(/Giro.*13\.894\.200.*16 Januari 2027/);
+});
+
+it("menampilkan tanggal Transfer sebelum dan sesudah di tinjauan koreksi", () => {
+  const entry = { method: "TRANSFER", amount: "700.00", dueDate: null, note: null };
+  const markup = renderToStaticMarkup(createElement(CorrectionImpact, { preview: {
+    version: "v1", oldTotal: "700.00", newTotal: "700.00", paid: "700.00", overpaid: "0.00",
+    stock: [], affectedDates: ["2026-11-18", "2026-12-01"],
+    changes: [{ field: "pembayaran.jadwal", before: [{ ...entry, transferPaidAt: "2026-11-18" }], after: [{ ...entry, transferPaidAt: "2026-12-01" }] }],
+  } }));
+  expect(markup).toContain("Tanggal bayar Transfer");
+  expect(markup).toContain("18 November 2026");
+  expect(markup).toContain("1 Desember 2026");
 });

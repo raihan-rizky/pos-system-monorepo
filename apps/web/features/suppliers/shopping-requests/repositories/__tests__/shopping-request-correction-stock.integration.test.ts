@@ -16,6 +16,9 @@ import { refreshReceivedPurchaseTotal } from "../refresh-received-purchase-total
 import * as correctionFinance from "../shopping-request-correction-finance";
 import type { ShoppingRequestCorrectionInput } from "../../types/shopping-request-correction";
 import { previewGroupPricingChange, applyGroupPricingChange } from "@/features/product-stock-groups/group-pricing-service";
+import { getMonthlyFinancialReport } from "@/features/financial-report/services/monthly-report";
+import { reconcileDueGiro } from "@/features/keuangan/services/giro-due-reconciliation";
+import { permitSystemPayablePayment } from "@/features/keuangan/services/payable-system-payment";
 
 vi.mock("@/lib/rbac/guard", () => ({
   requireRole: async () => actor,
@@ -62,6 +65,184 @@ describe.skipIf(!enabled)("penyesuaian stok koreksi di PostgreSQL sementara", ()
       return applyCorrectionStock(tx, { storeId: actor.storeId, requestId: ids.request, correctionId: audit.id, actor, reason: "Salah catat", changes: [{ productId: ids.product, shoppingRequestItemId: ids.requestItem, goodsPurchaseItemId: ids.purchaseItem, receiptLineId: ids.line, oldReceivedQty, newReceivedQty }] });
     });
   }
+
+  it("menyimpan pembayaran sesuai jadwal, memindahkan Transfer antarbulan, dan menghitung Giro sekali", async () => {
+    const ids = await fixture(10);
+    const invoiceDate = new Date("2026-11-18T00:00:00.000Z");
+    await db.shoppingRequest.update({ where: { id: ids.request }, data: { businessDate: invoiceDate } });
+    const purchase = await db.goodsPurchase.update({
+      where: { id: ids.purchase },
+      data: { totalAmount: 40_744_200, paymentMethod: "TRANSFER", initialTransferAmount: 39_837_000, initialTransferPaidAt: invoiceDate },
+    });
+    await db.expense.create({
+      data: {
+        storeId: actor.storeId, recordedById: actor.id, goodsPurchaseId: ids.purchase, shoppingRequestId: ids.request,
+        applicantName: "Pemasok Uji", category: "SUPPLIES", description: "Fixture pembayaran terjadwal",
+        amount: 40_744_200, occurredAt: invoiceDate,
+      },
+    });
+    async function makeCorrection(transferPaidAt: string, idempotencyKey: string) {
+      const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+      const data: ShoppingRequestCorrectionInput = {
+        idempotencyKey, expectedVersion: editor.version, reason: "Cocokkan dengan jadwal",
+        header: editor.header, items: editor.items, catalog: [],
+        payment: {
+          method: null, dueDate: "2026-12-16", followSchedule: true,
+          schedule: [
+            { method: "TRANSFER", amount: "26850000.00", transferPaidAt, dueDate: null, note: null },
+            { method: "GIRO", amount: "13894200.00", dueDate: "2026-12-16", note: null },
+          ],
+          corrections: [], allocations: editor.payment.allocations,
+        },
+      };
+      const { preview } = await db.$transaction(tx => planShoppingRequestCorrection(tx, { storeId: actor.storeId, requestId: ids.request, data }));
+      expect(preview.paid).toBe("40744200.00");
+      const args = { requestId: ids.request, actor, data: { ...data, expectedPreviewVersion: preview.version } };
+      const saved = await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, args));
+      expect(await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, args))).toEqual(saved);
+      return preview;
+    }
+    const now = new Date("2026-12-28T00:00:00.000Z");
+    const report = (month: number) => getMonthlyFinancialReport(actor.storeId, 2026, month, now, { basis: "keuangan" });
+    const invoicePayments = (value: Awaited<ReturnType<typeof report>>) =>
+      value.purchasePayments?.filter(entry => entry.reference === purchase.number);
+
+    await makeCorrection("2026-11-18", "simpan-jadwal-awal");
+    expect(invoicePayments(await report(11))).toMatchObject([{ method: "TRANSFER", amount: 26_850_000, date: "2026-11-18" }]);
+    const preview = await makeCorrection("2026-12-01", "pindahkan-tanggal-transfer");
+    expect(preview.affectedDates).toEqual(expect.arrayContaining(["2026-11-18", "2026-12-01"]));
+    const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    expect(editor.payment).toMatchObject({ followSchedule: true, schedule: [
+      { method: "TRANSFER", transferPaidAt: "2026-12-01" }, { method: "GIRO", dueDate: "2026-12-16" },
+    ] });
+    const payable = await db.supplierPayable.findUniqueOrThrow({ where: { goodsPurchaseId: ids.purchase }, select: { id: true } });
+    await reconcileDueGiro(actor.storeId, now);
+    expect(await db.supplierPayablePayment.count({ where: { payableId: payable.id } })).toBe(1);
+    const november = await report(11);
+    expect(invoicePayments(november)).toEqual([]);
+    expect(november.supplierDebts?.find(debt => debt.id === payable.id)?.amount).toBe(40_744_200);
+    expect(invoicePayments(await report(12))).toMatchObject([
+      { method: "TRANSFER", amount: 26_850_000, date: "2026-12-01" },
+      { method: "GIRO", amount: 13_894_200, date: "2026-12-16" },
+    ]);
+  });
+
+  it("membuat satu catatan Transfer manual dan menyimpan pilihan saat centang dilepas", async () => {
+    const ids = await fixture(10);
+    const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    const data: ShoppingRequestCorrectionInput = {
+      idempotencyKey: "tambah-transfer-manual", expectedVersion: editor.version, reason: "Bayar sebagian",
+      header: editor.header, items: editor.items, catalog: [],
+      payment: {
+        method: null, dueDate: null, followSchedule: false, corrections: [], allocations: [],
+        additions: [{ clientId: "62bae139-e890-416d-8cac-f3a71b5b42db", method: "TRANSFER", amount: "2500.00", paidAt: "2026-12-02" }],
+      },
+    };
+    const { preview } = await db.$transaction(tx => planShoppingRequestCorrection(tx, { storeId: actor.storeId, requestId: ids.request, data }));
+    expect(preview.paid).toBe("2500.00");
+    const args = { requestId: ids.request, actor, data: { ...data, expectedPreviewVersion: preview.version } };
+    const result = await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, args));
+    expect(await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, args))).toEqual(result);
+    const payable = await db.supplierPayable.findUniqueOrThrow({ where: { goodsPurchaseId: ids.purchase }, include: { payments: true } });
+    expect(payable.payments).toHaveLength(1);
+    expect(payable.payments[0]).toMatchObject({ paidAt: new Date("2026-12-02T00:00:00.000Z"), recordedMethod: "TRANSFER" });
+    const reloaded = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    expect(reloaded.payment).toMatchObject({
+      followSchedule: false,
+      allocations: [{ paymentId: payable.payments[0].id, amount: "2500.00", method: "TRANSFER" }],
+    });
+    const report = await getMonthlyFinancialReport(actor.storeId, 2026, 12, new Date("2026-12-28T00:00:00.000Z"), { basis: "keuangan" });
+    const purchase = await db.goodsPurchase.findUniqueOrThrow({ where: { id: ids.purchase }, select: { number: true } });
+    expect(report.purchasePayments?.filter(entry => entry.reference === purchase.number)).toMatchObject([
+      { method: "TRANSFER", amount: 2500, date: "2026-12-02" },
+    ]);
+  });
+
+  it("mencatat ulang pembayaran jika penerimaan mengubah nominal jadwal yang diikuti", async () => {
+    const ids = await fixture(10);
+    await db.goodsPurchase.update({ where: { id: ids.purchase }, data: { totalBasis: "RECEIVED" } });
+    const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    const data: ShoppingRequestCorrectionInput = {
+      idempotencyKey: "sinkron-sebelum-perubahan-penerimaan", expectedVersion: editor.version, reason: "Ikuti jadwal",
+      header: editor.header, items: editor.items, catalog: [],
+      payment: {
+        method: "GIRO", dueDate: "2026-12-16", followSchedule: true, corrections: [], allocations: [],
+        schedule: [{ method: "GIRO", amount: "10000.00", dueDate: "2026-12-16", note: null }],
+      },
+    };
+    const first = await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, { requestId: ids.request, actor, data }));
+    await db.shoppingRequestCorrection.update({
+      where: { id: first.correctionId }, data: { createdAt: new Date(Date.now() + 60_000) },
+    });
+    await db.goodsPurchaseItem.update({ where: { id: ids.purchaseItem }, data: { latestUnitPrice: 800, lineTotal: 8000 } });
+    const refresh = () => db.$transaction(tx => refreshReceivedPurchaseTotal(tx, { storeId: actor.storeId, purchaseId: ids.purchase }));
+    await refresh();
+    await refresh();
+
+    const saved = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    expect(saved.payment.schedule).toMatchObject([{ amount: "8000.00", dueDate: "2026-12-16" }]);
+    expect(saved.payment.sources).toMatchObject([{ amount: "8000.00", paidAt: "2026-12-16" }]);
+    expect(await db.shoppingRequestCorrection.count({ where: { shoppingRequestId: ids.request } })).toBe(2);
+    expect(await db.supplierPayablePayment.count({ where: { payable: { goodsPurchaseId: ids.purchase } } })).toBe(1);
+  });
+
+  it("tidak menduplikasi Giro otomatis ketika penerimaan menurunkan tahap yang sudah dibayar", async () => {
+    const ids = await fixture(10);
+    const scheduled = [
+      { method: "GIRO" as const, amount: "4000.00", dueDate: "2026-12-01", note: null },
+      { method: "GIRO" as const, amount: "6000.00", dueDate: "2026-12-16", note: null },
+    ];
+    await db.goodsPurchase.update({
+      where: { id: ids.purchase },
+      data: { totalBasis: "RECEIVED", paymentMethod: "GIRO", paymentDueDate: new Date("2026-12-01") },
+    });
+    await db.goodsPurchasePayment.createMany({ data: scheduled.map(row => ({
+      ...row, goodsPurchaseId: ids.purchase, dueDate: new Date(row.dueDate),
+    })) });
+    await db.expense.create({ data: {
+      storeId: actor.storeId, recordedById: actor.id, goodsPurchaseId: ids.purchase, shoppingRequestId: ids.request,
+      applicantName: "Pemasok Uji", category: "SUPPLIES", amount: 10_000, occurredAt: new Date("2026-11-18"),
+    } });
+    const payable = await db.$transaction(async tx => {
+      await permitSystemPayablePayment(tx);
+      return tx.supplierPayable.create({ data: {
+        id: "payable-" + ids.purchase, storeId: actor.storeId, goodsPurchaseId: ids.purchase,
+        supplierName: "Pemasok Uji", amount: 10_000, debtDate: new Date("2026-11-18"),
+        dueDate: new Date("2026-12-01"), giroHistoryVerifiedAt: new Date("2026-11-20"), createdById: actor.id,
+        payments: { create: { id: "manual-" + ids.purchase, amount: 4000, paidAt: new Date("2026-11-18"), createdById: actor.id } },
+      } });
+    });
+    const asOf = new Date("2026-12-20");
+    await reconcileDueGiro(actor.storeId, asOf);
+    expect(await db.supplierPayablePayment.count({ where: { payableId: payable.id, origin: "AUTO" } })).toBe(1);
+    const editor = await db.$transaction(tx => loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request }));
+    await db.$transaction(tx => commitShoppingRequestCorrectionRecord(tx, { requestId: ids.request, actor, data: {
+      expectedVersion: editor.version, idempotencyKey: "ikuti-setelah-pelunasan", reason: "Ikuti jadwal",
+      header: editor.header, items: editor.items, catalog: [],
+      payment: {
+        schedule: scheduled, method: "GIRO", dueDate: "2026-12-01", followSchedule: true,
+        allocations: editor.payment.allocations, corrections: [],
+      },
+    } }));
+    await db.goodsPurchaseItem.update({ where: { id: ids.purchaseItem }, data: { latestUnitPrice: 800, lineTotal: 8000 } });
+    await db.$transaction(tx => refreshReceivedPurchaseTotal(tx, { storeId: actor.storeId, purchaseId: ids.purchase }));
+    await reconcileDueGiro(actor.storeId, asOf);
+    await reconcileDueGiro(actor.storeId, asOf);
+    expect(await db.supplierPayablePayment.count({ where: { payableId: payable.id } })).toBe(2);
+    const state = await db.$transaction(tx => loadCorrectionPaymentState(tx, { storeId: actor.storeId, purchaseId: ids.purchase }));
+    expect(state.paid).toBe("8000.00");
+  });
+
+  it("membolehkan audit penerimaan mengacu ke daftar ketika editor sedang membaca", async () => {
+    const ids = await fixture(10);
+    await db.$transaction(async tx => {
+      await loadShoppingRequestCorrectionEditor(tx, { storeId: actor.storeId, requestId: ids.request });
+      const rows = await db.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "pos_shopping_requests" WHERE "id" = ${ids.request} FOR KEY SHARE NOWAIT
+      `;
+      expect(rows).toEqual([{ id: ids.request }]);
+    }, { timeout: 15_000 });
+  });
 
   it("menyimpan nama daftar dan mempertahankan total pesanan pada penerimaan sebagian", async () => {
     const ids = await fixture(20);

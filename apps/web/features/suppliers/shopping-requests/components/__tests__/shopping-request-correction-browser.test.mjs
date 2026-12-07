@@ -24,7 +24,7 @@ const fixture = {
   requestId: "request-example", purchaseId: "purchase-example", totalAmount: "8936156.00", version: "editor-1",
   header: { name: "Daftar contoh", number: "DB-CONTOH", businessDate: "2026-11-12", supplierId: null, requestedByName: "Pengguna Contoh", note: null },
   items: [{ clientLineKey: "line", requestItemId: "request-line", purchaseItemId: "purchase-line", productId: "example-product", productName: "Kertas Contoh", sku: "CONTOH-001", unit: "pak", requestedQty: 1, approvedQty: 1, orderedQty: 1, unitPrice: "8936156.00", receipts: [{ receiptLineId: "receipt-line", receivedQty: 1 }], catalogCostPrice: "8936156.00", catalogSalePrice: "9500000.00", catalogUpdatedAt: "2026-11-12T00:00:00Z" }],
-  payment: { method: "TRANSFER", dueDate: null, schedule: [{ method: "TRANSFER", amount: "8936156.00", dueDate: null, note: null }], sources: [], allocations: [] }, pendingReceipts: [],
+  payment: { method: "TRANSFER", dueDate: null, followSchedule: false, schedule: [{ method: "TRANSFER", amount: "8936156.00", dueDate: null, note: null }], sources: [], allocations: [] }, pendingReceipts: [],
 };
 const recordedFixture = {
   ...fixture,
@@ -32,6 +32,32 @@ const recordedFixture = {
     ...fixture.payment,
     sources: [{ paymentId: "example-recorded", sourceKind: "TRANSFER_EXPENSE", amount: "1200000.00", paidAt: "2026-11-17" }],
     allocations: [{ paymentId: "example-recorded", sourceKind: "TRANSFER_EXPENSE", method: "GIRO", amount: "1200000.00" }],
+  },
+};
+const scheduledFixture = {
+  ...fixture,
+  totalAmount: "40744200.00",
+  payment: {
+    ...fixture.payment,
+    followSchedule: null,
+    schedule: [
+      { method: "TRANSFER", amount: "26850000.00", dueDate: null, note: null },
+      { method: "GIRO", amount: "13894200.00", dueDate: "2026-12-16", note: null },
+    ],
+    sources: [{ paymentId: "example-transfer", sourceKind: "TRANSFER_EXPENSE", amount: "39837000.00", paidAt: "2026-11-18" }],
+    allocations: [{ paymentId: "example-transfer", sourceKind: "TRANSFER_EXPENSE", method: "TRANSFER", amount: "39837000.00" }],
+  },
+};
+const screenshotFixture = {
+  ...scheduledFixture,
+  totalAmount: "150000.00",
+  payment: {
+    ...scheduledFixture.payment,
+    schedule: scheduledFixture.payment.schedule.map((row, index) => ({
+      ...row, amount: index === 0 ? "100000.00" : "50000.00",
+    })),
+    sources: scheduledFixture.payment.sources.map(row => ({ ...row, amount: "150000.00" })),
+    allocations: scheduledFixture.payment.allocations.map(row => ({ ...row, amount: "150000.00" })),
   },
 };
 const bundle = await build({
@@ -46,8 +72,8 @@ const bundle = await build({
     builder.onResolve({ filter: /useShoppingRequestCorrection$/ }, () => ({ path: "hooks", namespace: "correction-fixture" }));
     builder.onResolve({ filter: /\/(SupplierSelector|ProductAutocomplete)$/ }, args => ({ path: args.path.split("/").at(-1), namespace: "correction-fixture" }));
     builder.onLoad({ filter: /.*/, namespace: "correction-fixture" }, args => ({ contents: args.path === "hooks" ? `
-      const editor=${JSON.stringify(fixture)},recordedEditor=${JSON.stringify(recordedFixture)},preview=${JSON.stringify(preview)};
-      export const useCorrectionEditor=()=>({data:window.recordedExample ? recordedEditor : editor,isPending:false,isError:false,refetch:async()=>({data:{...editor,version:'editor-2'}})});
+      const editor=${JSON.stringify(fixture)},recordedEditor=${JSON.stringify(recordedFixture)},scheduledEditor=${JSON.stringify(scheduledFixture)},screenshotEditor=${JSON.stringify(screenshotFixture)},preview=${JSON.stringify(preview)};
+      export const useCorrectionEditor=()=>({data:window.scheduledScreenshot ? screenshotEditor : window.scheduleExample ? scheduledEditor : window.recordedExample ? recordedEditor : editor,isPending:false,isError:false,refetch:async()=>({data:{...editor,version:'editor-2'}})});
       export const usePreviewCorrection=()=>({isPending:false,mutateAsync:async input=>{window.previewCalls.push(input);if(window.conflictNext){window.conflictNext=false;throw Object.assign(new Error('Data berubah. Muat ulang.'),{status:409});}return preview;}});
       export const useSaveCorrection=()=>({isPending:false,mutateAsync:async input=>{window.saveCalls.push(input);if(window.failOnce){window.failOnce=false;throw new Error('Koneksi terputus. Coba simpan lagi.');}return {correctionId:'example-audit'};}});
     ` : `export const ${args.path}=()=>null;`, loader: "js", resolveDir: web }));
@@ -184,11 +210,11 @@ try {
   const amount = recorded.getByLabel("Nominal pembayaran 1", { exact: true });
   const date = recorded.getByLabel("Tanggal pembayaran 1", { exact: true });
   assert.equal(await amount.count(), 0);
-  assert.match(await recorded.innerText(), /Mengikuti rincian jadwal/);
-  await recorded.getByRole("button", { name: "Ubah manual pembayaran tercatat 1", exact: true }).click();
-  assert.equal(await amount.inputValue(), "8936156.00");
+  assert.equal(await page.getByRole("checkbox", { name: "Ikuti jadwal pembayaran" }).isChecked(), false);
+  await recorded.getByRole("button", { name: "Ubah pembayaran tercatat 1", exact: true }).click();
+  assert.equal(await amount.inputValue(), "1200000.00");
   assert.equal(await date.inputValue(), "2026-11-17");
-  assert.equal(await recorded.getByRole("button", { name: "Transfer", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await recorded.getByRole("button", { name: "Giro", exact: true }).getAttribute("aria-pressed"), "true");
   await recorded.getByRole("button", { name: "Transfer + Giro", exact: true }).click();
   await recorded.getByLabel("Nominal Transfer pembayaran 1", { exact: true }).fill("400000");
   await amount.fill("1250000");
@@ -207,8 +233,82 @@ try {
   const recordedPreview = await page.evaluate(() => window.previewCalls.at(-1).payment);
   assert.deepEqual(recordedPreview.allocations.map(({ method, amount }) => [method, Number(amount)]), [["TRANSFER", 400000], ["GIRO", 850000]]);
   assert.equal(recordedPreview.corrections[0].paidAt, "2026-11-18");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+
+  await page.evaluate(() => { window.scheduleExample = true; });
+  await page.getByRole("button", { name: "Ubah pembayaran contoh" }).click();
+  const follow = page.getByRole("checkbox", { name: "Ikuti jadwal pembayaran" });
+  const transferDate = page.getByLabel("Tanggal bayar Transfer 1", { exact: true });
+  assert.equal(await follow.isChecked(), true);
+  assert.equal(await transferDate.inputValue(), "2026-11-18");
+  assert.match(await recorded.innerText(), /Transfer[\s\S]*26\.850\.000[\s\S]*18 November 2026/);
+  assert.match(await page.getByRole("region", { name: "Pembayaran tercatat 2", exact: true }).innerText(), /Giro[\s\S]*13\.894\.200[\s\S]*16 Desember 2026/);
+  assert.equal(await recorded.getByRole("button").count(), 0);
+  await transferDate.fill("2026-12-01");
+  assert.match(await recorded.innerText(), /1 Desember 2026/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.getByRole("dialog").evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  await page.screenshot({ path: path.join(artifacts, "payment-follows-schedule-mobile.png"), fullPage: true });
+  await page.getByLabel("Alasan perubahan").fill("Sesuaikan tanggal bayar Transfer");
+  await page.getByRole("button", { name: "Tinjau dampak", exact: true }).click();
+  await reviewHeading.waitFor();
+  const scheduledPreview = await page.evaluate(() => window.previewCalls.at(-1).payment);
+  assert.equal(scheduledPreview.followSchedule, true);
+  assert.equal(scheduledPreview.schedule[0].transferPaidAt, "2026-12-01");
+  assert.deepEqual(scheduledPreview.allocations, scheduledFixture.payment.allocations);
+  assert.deepEqual(scheduledPreview.corrections, []);
+  assert.deepEqual(scheduledPreview.additions ?? [], []);
+
+  await page.getByRole("button", { name: "Kembali mengedit" }).click();
+  await follow.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await follow.isChecked(), false);
+  assert.match(await recorded.innerText(), /39\.837\.000/);
+  const add = page.getByRole("button", { name: "Tambah pembayaran", exact: true });
+  await add.click();
+  const addedMethod = page.getByLabel("Metode pembayaran baru 1");
+  assert.equal(await addedMethod.evaluate(element => element === document.activeElement), true);
+  await addedMethod.selectOption("GIRO");
+  await page.getByLabel("Nominal pembayaran baru 1").fill("1250000");
+  await page.getByLabel("Tanggal pembayaran baru 1").fill("2026-12-10");
+  await follow.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await addedMethod.count(), 0);
+  await page.keyboard.press("Space");
+  assert.equal(await follow.evaluate(element => element === document.activeElement), true);
+  assert.equal(await addedMethod.inputValue(), "GIRO");
+  assert.equal(await page.getByLabel("Nominal pembayaran baru 1").inputValue(), "1250000");
+  await add.click();
+  await page.getByRole("button", { name: "Batalkan pembayaran baru 2" }).click();
+  assert.equal(await add.evaluate(element => element === document.activeElement), true);
+  assert.equal(await page.getByRole("group", { name: "Pembayaran baru 2" }).count(), 0);
+  await page.getByRole("button", { name: "Tinjau dampak", exact: true }).click();
+  await reviewHeading.waitFor();
+  const addedPreview = await page.evaluate(() => window.previewCalls.at(-1));
+  assert.equal(addedPreview.payment.followSchedule, false);
+  assert.deepEqual(addedPreview.payment.additions.map(({ method, amount, paidAt }) => ({ method, amount, paidAt })), [
+    { method: "GIRO", amount: "1250000.00", paidAt: "2026-12-10" },
+  ]);
+  await save.click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.deepEqual(await page.evaluate(() => window.saveCalls.at(-1)), { ...addedPreview, expectedPreviewVersion: "preview-1" });
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.evaluate(() => { window.scheduledScreenshot = true; });
+  await page.getByRole("button", { name: "Ubah pembayaran contoh" }).click();
+  await page.getByRole("group", { name: "Pembayaran 1", exact: true }).screenshot({ path: path.join(artifacts, "tanggal-bayar-transfer.png") });
+  const recordedHeading = page.getByRole("heading", { name: "Pembayaran tercatat", exact: true });
+  await recordedHeading.evaluate(element => { element.scrollIntoView({ block: "start", behavior: "instant" }); });
+  const top = await recordedHeading.boundingBox();
+  const bottom = await page.getByRole("region", { name: "Pembayaran tercatat 2", exact: true }).boundingBox();
+  await page.screenshot({
+    path: path.join(artifacts, "pembayaran-tercatat-ikuti-jadwal.png"),
+    clip: { x: top.x - 12, y: top.y, width: top.width + 24, height: bottom.y + bottom.height - top.y + 6 },
+  });
+
   assert.deepEqual(errors, []);
-  process.stdout.write("PASS: real correction UI, schedule and recorded payment edits, focus, retry, validation and mobile.\n");
+  process.stdout.write("PASS: real correction UI, schedule sync, manual additions, focus, retry, validation and mobile.\n");
 } finally {
   await browser.close();
 }

@@ -30,7 +30,7 @@ export type ShoppingRequestCorrectionEditor = {
   version: string;
   header: { name: string; number: string; businessDate: string; supplierId: string | null; requestedByName: string | null; note: string | null };
   items: EditorItem[];
-  payment: { method: "TRANSFER" | "GIRO" | null; dueDate: string | null; schedule?: CorrectionPaymentSchedule[]; sources: CorrectionPaymentSource[]; allocations: CorrectionPaymentAllocation[] };
+  payment: { method: "TRANSFER" | "GIRO" | null; dueDate: string | null; followSchedule?: boolean; schedule?: CorrectionPaymentSchedule[]; sources: CorrectionPaymentSource[]; allocations: CorrectionPaymentAllocation[] };
   pendingReceipts: Array<{ id: string; status: string; itemIds: string[] }>;
 };
 
@@ -41,7 +41,7 @@ export async function loadShoppingRequestCorrectionEditor(
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "pos_shopping_requests"
     WHERE "id" = ${input.requestId} AND "storeId" = ${input.storeId} AND "status" <> 'CANCELLED'
-    FOR UPDATE
+    FOR NO KEY UPDATE
   `;
   if (locked.length !== 1) throw new ShoppingRequestCorrectionError("Daftar belanja tidak tersedia di toko ini.", 404);
   const request = await tx.shoppingRequest.findFirst({
@@ -68,8 +68,8 @@ export async function loadShoppingRequestCorrectionEditor(
     where: { storeId: input.storeId, shoppingRequestId: request.id, status: "APPROVED" },
     orderBy: { id: "asc" },
     select: {
-      id: true, status: true, totalAmount: true, totalBasis: true, paymentMethod: true, paymentDueDate: true, updatedAt: true,
-      payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { method: true, amount: true, dueDate: true, note: true } },
+      id: true, status: true, totalAmount: true, totalBasis: true, paymentMethod: true, paymentDueDate: true, followPaymentSchedule: true, updatedAt: true,
+      payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { method: true, amount: true, dueDate: true, transferPaidAt: true, note: true } },
       expense: { select: { id: true, storeId: true, deletedAt: true, amount: true, changeAmount: true, occurredAt: true, updatedAt: true } },
       supplierPayable: { select: { id: true, storeId: true, amount: true, debtDate: true, dueDate: true, giroHistoryVerifiedAt: true } },
       items: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: {
@@ -139,7 +139,11 @@ export async function loadShoppingRequestCorrectionEditor(
     expenseMismatch: expense ? !expense.amount.minus(expense.changeAmount).equals(purchase.totalAmount) : false, version,
     header: { name: request.name, number: request.number, businessDate, supplierId: request.supplierId, requestedByName: request.requestedByName, note: request.note },
     items, payment: { method: purchase.paymentMethod, dueDate: purchase.paymentDueDate?.toISOString().slice(0, 10) ?? null,
-      schedule: purchase.payments.map(row => ({ ...row, amount: row.amount.toFixed(2), dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null })),
+      ...(purchase.followPaymentSchedule === null ? {} : { followSchedule: purchase.followPaymentSchedule }),
+      schedule: purchase.payments.map(({ transferPaidAt, ...row }) => ({
+        ...row, amount: row.amount.toFixed(2), dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null,
+        ...(transferPaidAt ? { transferPaidAt: transferPaidAt.toISOString().slice(0, 10) } : {}),
+      })),
       sources: paymentState.sources, allocations: paymentState.allocations },
     pendingReceipts,
   };

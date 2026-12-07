@@ -36,11 +36,17 @@ export function CorrectionPaymentComparison({ change }: { change: CorrectionPrev
         </div>
         {entries.length ? <ul className="divide-y divide-slate-200">{entries.map((entry, index) => {
           const sourceLabel = entry.sourceKind === "TRANSFER_EXPENSE" ? "Pembayaran Transfer" : entry.sourceKind === "PAYABLE_PAYMENT" ? "Pembayaran utang supplier" : "Pembayaran tercatat";
+          const transfer = entry.method === "TRANSFER";
+          const date = schedule ? transfer ? entry.transferPaidAt : entry.dueDate : entry.paidAt;
           return <li key={index} className="space-y-3 p-4">
             <p className="font-semibold text-slate-900">{schedule ? `${correctionMethodLabel(entry.method)} ${index + 1}` : sourceLabel}</p>
             <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
               <div><dt className="text-slate-600">Nominal</dt><dd className="mt-1 font-semibold tabular-nums">{typeof entry.amount === "string" || typeof entry.amount === "number" ? correctionMoney(entry.amount) : "Tidak tersedia"}</dd></div>
-              <div><dt className="text-slate-600">{schedule ? "Jatuh tempo" : sources ? "Tanggal pembayaran" : "Dialokasikan ke"}</dt><dd className="mt-1">{schedule ? entry.method === "GIRO" && typeof entry.dueDate === "string" ? correctionDate(entry.dueDate) : entry.method === "TRANSFER" ? "Tidak berlaku" : "Belum diisi" : sources ? typeof entry.paidAt === "string" ? correctionDate(entry.paidAt) : "Tidak tersedia" : correctionMethodLabel(entry.method)}</dd></div>
+              <div><dt className="text-slate-600">{schedule ? transfer ? "Tanggal bayar Transfer" : "Jatuh tempo" : sources ? "Tanggal pembayaran" : "Dialokasikan ke"}</dt>
+                <dd className="mt-1">{schedule || sources
+                  ? typeof date === "string" ? correctionDate(date) : schedule ? "Belum diisi" : "Tidak tersedia"
+                  : correctionMethodLabel(entry.method)}</dd>
+              </div>
               {schedule && <div className="sm:col-span-2"><dt className="text-slate-600">Catatan</dt><dd className="mt-1 break-words">{typeof entry.note === "string" && entry.note ? entry.note : "Tidak ada"}</dd></div>}
             </dl>
           </li>;

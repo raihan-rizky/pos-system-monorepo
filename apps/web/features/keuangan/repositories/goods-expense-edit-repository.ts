@@ -73,6 +73,11 @@ async function prepare(
   if (!payment && data.payment.corrections.length) {
     throw new ShoppingRequestCorrectionError("Gunakan aksi Ubah pembayaran untuk mengoreksi pembayaran tercatat.", 422);
   }
+  const changesTransferDate = data.payment.schedule?.some((row, index) =>
+    row.transferPaidAt !== undefined && row.transferPaidAt !== editor.payment.schedule?.[index]?.transferPaidAt);
+  if (!payment && (data.payment.followSchedule !== undefined || data.payment.additions?.length || changesTransferDate)) {
+    throw new ShoppingRequestCorrectionError("Gunakan Periksa jadwal atau Ubah pembayaran pada daftar belanja untuk menyimpan pengaturan dan pembayaran tercatat.", 422);
+  }
   const { preview, editor: verifiedEditor } = await planShoppingRequestCorrection(tx, {
     storeId: actor.storeId, requestId: editor.requestId, data,
   });

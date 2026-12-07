@@ -388,6 +388,35 @@ describe("pembacaan pengeluaran per toko", () => {
 });
 
 describe("validasi sumber pembayaran koreksi", () => {
+  it.each([
+    { recordedMethod: "TRANSFER", month: "2026-11" },
+    { recordedMethod: null, month: "2026-12" },
+  ])("mengakui metode koreksi Giro pada bulan $month sesuai asal catatan", async ({ recordedMethod, month }) => {
+    const source = { paymentId: "payment-1", sourceKind: "PAYABLE_PAYMENT", amount: "100000.00", paidAt: "2026-11-10" };
+    const allocation = { paymentId: source.paymentId, sourceKind: source.sourceKind, method: "GIRO", amount: source.amount };
+    const paidAt = date(source.paidAt);
+    const purchase = expense.goodsPurchase;
+    mocks.expenses.mockResolvedValue([{ ...expense, goodsPurchase: { ...purchase,
+      supplierPayable: { ...purchase.supplierPayable, payments: [{ id: source.paymentId, amount: source.amount, paidAt, recordedMethod }] },
+      shoppingRequest: { corrections: [{
+        afterSnapshot: { paymentSnapshot: { sources: [source], allocations: [allocation] } },
+        allocations: [{ ...allocation, sourceAmount: source.amount, paidAt }],
+      }] },
+    } }]);
+    mocks.backdated.mockResolvedValue([]);
+
+    const result = await finance.loadRecognizedExpenses("store-1", month, date("2026-12-20"), false);
+    expect(result).toMatchObject({
+      incomplete: false, monthlyTotal: 100_000, rows: [{
+        paidAt: source.paidAt, paidMethod: "GIRO", recognitionKind: "giro_payment",
+        paymentSource: { kind: "SUPPLIER_PAYABLE_PAYMENT", id: source.paymentId },
+      }],
+    });
+    expect(mocks.expenses.mock.lastCall?.[0].select.goodsPurchase.select.supplierPayable.select.payments.select).toMatchObject({
+      recordedMethod: true,
+    });
+  });
+
   it("mengakui nominal dan tanggal yang dikoreksi secara eksplisit serta pembayaran baru setelah audit", () => {
     const transfer = { paymentId: "expense-1", sourceKind: "TRANSFER_EXPENSE", amount: "40000.00", paidAt: "2026-11-12" };
     const giro = { paymentId: "payment-1", sourceKind: "PAYABLE_PAYMENT", amount: "20000.00", paidAt: "2026-11-16" };

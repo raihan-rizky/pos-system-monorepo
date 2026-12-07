@@ -1,4 +1,4 @@
-import { db, type Prisma } from "@pos/db";
+import { db, Prisma } from "@pos/db";
 import { giroDuePaymentId, planGiroDuePayments } from "./giro-due-plan";
 import { permitSystemPayablePayment } from "./payable-system-payment";
 import { syncBackdatedPurchaseCorrectionExpenses } from "../../suppliers/backdated-purchases/repositories/backdated-purchase-repository";
@@ -44,7 +44,7 @@ async function settlePurchase(tx: Tx, storeId: string, purchaseId: string, now: 
   }
   if (!schedule.length) return;
 
-  const [balance] = await tx.$queryRaw<Array<{ paid: string; allPaid: string; corrected: boolean }>>`
+  const [balance] = await tx.$queryRaw<Array<{ paid: string; allPaid: string; correctionId: string | null }>>`
     WITH latest AS (
       SELECT c."id", c."afterSnapshot"
       FROM "pos_shopping_request_corrections" c
@@ -52,7 +52,7 @@ async function settlePurchase(tx: Tx, storeId: string, purchaseId: string, now: 
       ORDER BY c."createdAt" DESC, c."id" DESC LIMIT 1
     )
     SELECT COALESCE(SUM(amount) FILTER (WHERE method = 'GIRO'), 0)::text AS paid,
-      COALESCE(SUM(amount), 0)::text AS "allPaid", EXISTS (SELECT 1 FROM latest) AS corrected
+      COALESCE(SUM(amount), 0)::text AS "allPaid", (SELECT "id" FROM latest) AS "correctionId"
     FROM (
       SELECT a."amount", a."method"::text FROM "pos_shopping_request_correction_allocations" a
       JOIN latest c ON c."id" = a."correctionId"
@@ -68,12 +68,24 @@ async function settlePurchase(tx: Tx, storeId: string, purchaseId: string, now: 
     ) payments
   `;
   const transferCents = rows.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + cents(row.amount), 0);
-  const paidCents = balance.corrected ? Math.max(cents(balance.paid), cents(balance.allPaid) - transferCents) : cents(balance.paid);
+  const paidCents = balance.correctionId ? Math.max(cents(balance.paid), cents(balance.allPaid) - transferCents) : cents(balance.paid);
   const keys = new Map(schedule.map(row => [giroDuePaymentId(purchase.id, row.id, row.dueDate), row.id]));
-  const automatic = await tx.supplierPayablePayment.findMany({
-    where: { payableId: payable.id, origin: "AUTO", id: { in: [...keys.keys()] } },
-    select: { id: true, amount: true },
-  });
+  const automatic = await tx.$queryRaw<Array<{ id: string; amount: string }>>`
+    SELECT p."id", (CASE WHEN EXISTS (
+      SELECT 1
+      FROM "pos_shopping_request_corrections" c,
+        jsonb_array_elements(COALESCE(c."afterSnapshot" #> '{paymentSnapshot,sources}', '[]'::jsonb)) source
+      WHERE c."id" = ${balance.correctionId}
+        AND source->>'sourceKind' = 'PAYABLE_PAYMENT' AND source->>'paymentId' = p."id"
+    ) THEN COALESCE((
+      SELECT SUM(a."amount") FROM "pos_shopping_request_correction_allocations" a
+      WHERE a."correctionId" = ${balance.correctionId} AND a."sourceKind" = 'PAYABLE_PAYMENT'
+        AND a."paymentId" = p."id" AND a."method" = 'GIRO' AND a."paidAt" = p."paidAt"
+    ), 0) ELSE p."amount" END)::text AS "amount"
+    FROM "pos_supplier_payable_payments" p
+    WHERE p."payableId" = ${payable.id} AND p."origin" = 'AUTO'
+      AND p."id" IN (${Prisma.join([...keys.keys()])})
+  `;
   const settled = new Map(automatic.map(payment => [keys.get(payment.id)!, cents(payment.amount)]));
   const due = planGiroDuePayments(schedule, paidCents, now, settled);
   if (!due.length) return;

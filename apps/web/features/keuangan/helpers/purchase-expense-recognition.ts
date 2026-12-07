@@ -10,6 +10,7 @@ export type PurchaseExpensePayment = {
   method: "GIRO" | "TRANSFER";
   sourceMethod?: "GIRO" | "TRANSFER";
   nonCash?: boolean;
+  recognizeOnPaidDate?: boolean;
   amountCents: number;
   paidAt: string;
 };
@@ -79,20 +80,21 @@ export function recognizePurchaseExpenses(input: {
   for (const state of states) state.reserved = Math.min(state.reserved, state.schedule.amountCents);
 
   for (const payment of [...input.payments].sort((a, b) => a.paidAt.localeCompare(b.paidAt) || a.id.localeCompare(b.id))) {
-    if (payment.paidAt > input.asOf) continue;
+    const recognizeOnPaidDate = payment.recognizeOnPaidDate && !payment.nonCash;
+    if (payment.paidAt > input.asOf && !recognizeOnPaidDate) continue;
     let available = payment.amountCents;
     const record = (state: typeof states[number], amount: number, allocationSource: "stored" | "automatic") => {
       state.paid += amount;
       available -= amount;
       if (state.schedule.method === "GIRO") {
         const dueDate = state.schedule.dueDate;
-        if (!dueDate || payment.paidAt > dueDate) return;
+        if (!dueDate || (!recognizeOnPaidDate && payment.paidAt > dueDate)) return;
         state.paidByDue += amount;
-        if (!payment.nonCash && dueDate <= input.asOf) {
+        if (!payment.nonCash && !recognizeOnPaidDate && dueDate <= input.asOf) {
           rows.push({ kind: "giro_payment", date: dueDate, paidAt: payment.paidAt, paidMethod: payment.sourceMethod ?? payment.method,
             amountCents: amount, scheduleId: state.schedule.id, paymentId: payment.id, allocationSource });
         }
-      } else if (!payment.nonCash) {
+      } else if (!payment.nonCash && !recognizeOnPaidDate) {
         rows.push({ kind: "transfer", date: payment.paidAt, amountCents: amount, scheduleId: state.schedule.id, paymentId: payment.id, allocationSource });
       }
     };
@@ -112,8 +114,18 @@ export function recognizePurchaseExpenses(input: {
       }
       if (available === 0) break;
     }
-    if (available > 0 && !payment.nonCash) {
-      rows.push({ kind: "overpayment", date: payment.paidAt, amountCents: available, paymentId: payment.id });
+    if (recognizeOnPaidDate && payment.paidAt <= input.asOf && available < payment.amountCents) {
+      rows.push({
+        kind: payment.method === "GIRO" ? "giro_payment" : "transfer",
+        date: payment.paidAt, paidAt: payment.paidAt, paidMethod: payment.method,
+        amountCents: payment.amountCents - available, paymentId: payment.id,
+      });
+    }
+    if (available > 0 && !payment.nonCash && payment.paidAt <= input.asOf) {
+      rows.push({
+        kind: "overpayment", date: payment.paidAt, amountCents: available, paymentId: payment.id,
+        ...(recognizeOnPaidDate ? { paidAt: payment.paidAt, paidMethod: payment.method } : {}),
+      });
     }
   }
 

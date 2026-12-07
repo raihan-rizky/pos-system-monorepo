@@ -12,7 +12,7 @@ import type { InboundPaymentInput } from "@/features/inventory-management/types/
 import { ProductAutocomplete } from "./ProductAutocomplete";
 import { useCorrectionEditor, usePreviewCorrection, useSaveCorrection } from "../hooks/useShoppingRequestCorrection";
 import type { ShoppingRequestCorrectionEditor } from "../repositories/shopping-request-correction-editor";
-import type { CorrectionPreview, ShoppingRequestCorrectionInput } from "../types/shopping-request-correction";
+import type { CorrectionPaymentSchedule, CorrectionPreview, ShoppingRequestCorrectionInput } from "../types/shopping-request-correction";
 import { resolveCorrectionPurchaseTotal } from "../helpers/shopping-request-correction-total";
 import { CorrectionPaymentComparison, correctionDate, correctionMethodLabel, correctionMoney } from "./CorrectionPaymentComparison";
 import styles from "./ShoppingRequestCorrectionModal.module.css";
@@ -20,8 +20,10 @@ import styles from "./ShoppingRequestCorrectionModal.module.css";
 const control = "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600";
 const action = "min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 disabled:opacity-50";
 const money = formatRupiahPrecise;
+const maxPaymentAdditions = 100;
 type EditorItem = ShoppingRequestCorrectionEditor["items"][number];
 type PaymentDraft = { keys: string[]; allocations: ShoppingRequestCorrectionInput["payment"]["allocations"]; corrections: ShoppingRequestCorrectionInput["payment"]["corrections"] };
+type PaymentAddition = NonNullable<ShoppingRequestCorrectionInput["payment"]["additions"]>[number];
 type RecordedPayment = ShoppingRequestCorrectionEditor["payment"]["sources"][number];
 type RecordedMethod = PaymentDraft["allocations"][number]["method"] | "SPLIT";
 const recordedMethods: { value: RecordedMethod; label: string }[] = [
@@ -36,15 +38,51 @@ const giroRemainder = (total: string, transfer: string) => {
   const remainder = new Decimal(total).minus(transfer);
   return remainder.gt(0) && new Decimal(transfer).gt(0) ? remainder.toFixed(2) : null;
 };
-type ScheduleDraft = { method: "TRANSFER" | "GIRO" | null; dueDate: string; schedule: InboundPaymentInput[] | undefined };
+type ScheduleRow = InboundPaymentInput & Pick<CorrectionPaymentSchedule, "transferPaidAt">;
+type ScheduleDraft = { method: "TRANSFER" | "GIRO" | null; dueDate: string; transferPaidAt: string; schedule: ScheduleRow[] | undefined };
 const paymentSourceKey = (source: { sourceKind: string; paymentId: string }) => JSON.stringify([source.sourceKind, source.paymentId]);
-const scheduleDraftFromEditor = (editor: ShoppingRequestCorrectionEditor): ScheduleDraft => ({
-  method: editor.payment.method, dueDate: editor.payment.dueDate ?? "",
-  schedule: editor.payment.schedule?.length ? editor.payment.schedule.map(row => ({ ...row, amount: Number(row.amount) })) : undefined,
-});
-const scheduleDraftKey = ({ method, dueDate, schedule }: ScheduleDraft) => JSON.stringify(schedule?.length
-  ? schedule.map(row => [row.method, Math.round(row.amount * 100), row.dueDate || null, row.note?.trim() || null])
-  : [method, dueDate || null]);
+const scheduledPaidAt = (row: ScheduleRow) => row.method === "TRANSFER" ? row.transferPaidAt : row.dueDate;
+
+function validPaymentDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function legacyTransferDate(payment: ShoppingRequestCorrectionEditor["payment"]): string {
+  if (payment.followSchedule != null) return "";
+  const transferKeys = new Set(payment.allocations
+    .filter(row => row.method === "TRANSFER" && Number(row.amount) > 0)
+    .map(paymentSourceKey));
+  const dates = new Set(payment.sources.filter(row => transferKeys.has(paymentSourceKey(row))).map(row => {
+    if (row.paidAt.length === 10) return validPaymentDate(row.paidAt) ? row.paidAt : "";
+    if (!row.paidAt.includes("T")) return "";
+    const date = new Date(row.paidAt);
+    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(date);
+  }));
+  return dates.size === 1 ? dates.values().next().value ?? "" : "";
+}
+
+const scheduleDraftFromEditor = (editor: ShoppingRequestCorrectionEditor): ScheduleDraft => {
+  const { method, dueDate } = editor.payment;
+  const schedule: ScheduleRow[] | undefined = editor.payment.schedule?.length
+    ? editor.payment.schedule.map(row => ({ ...row, amount: Number(row.amount) }))
+    : undefined;
+  const transferRows = schedule?.filter(row => row.method === "TRANSFER" && row.amount > 0);
+  if (transferRows?.length === 1 && !transferRows[0].transferPaidAt) {
+    const paidAt = legacyTransferDate(editor.payment);
+    if (paidAt) transferRows[0].transferPaidAt = paidAt;
+  }
+  return {
+    method, dueDate: dueDate ?? "", schedule,
+    transferPaidAt: !schedule && method === "TRANSFER" ? legacyTransferDate(editor.payment) : "",
+  };
+};
+const scheduleDraftKey = ({ method, dueDate, transferPaidAt, schedule }: ScheduleDraft) => JSON.stringify(schedule?.length
+  ? schedule.map(row => [row.method, Math.round(row.amount * 100), scheduledPaidAt(row) || null, row.note?.trim() || null])
+  : [method, dueDate || null, transferPaidAt || null]);
 
 export function CorrectionDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const container = useRef<HTMLDivElement>(null);
@@ -90,11 +128,14 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState(editor.payment.method);
   const [dueDate, setDueDate] = useState(editor.payment.dueDate ?? "");
-  const [schedule, setSchedule] = useState<InboundPaymentInput[] | undefined>(() => editor.payment.schedule?.length ? editor.payment.schedule.map(row => ({ ...row, amount: Number(row.amount) })) : undefined);
-  const [scheduleAdjustment, selectScheduleAdjustment] = useState<{ schedule: InboundPaymentInput[]; row: string } | null>(null);
+  const [transferPaidAt, setTransferPaidAt] = useState(() => scheduleDraftFromEditor(editor).transferPaidAt);
+  const [schedule, setSchedule] = useState(() => scheduleDraftFromEditor(editor).schedule);
+  const defaultFollowSchedule = initialSection === "payment";
+  const [followSchedule, setFollowSchedule] = useState(editor.payment.followSchedule ?? defaultFollowSchedule);
+  const [scheduleAdjustment, selectScheduleAdjustment] = useState<{ schedule: ScheduleRow[]; row: string } | null>(null);
   const [allocations, setAllocations] = useState<ShoppingRequestCorrectionInput["payment"]["allocations"]>(() => editor.payment.allocations);
   const [corrections, setCorrections] = useState<ShoppingRequestCorrectionInput["payment"]["corrections"]>([]);
-  const [manualPaymentKeys, setManualPaymentKeys] = useState<Set<string>>(() => new Set());
+  const [additions, setAdditions] = useState<PaymentAddition[]>([]);
   const [editingPayment, setEditingPayment] = useState<string | null>(null);
   const [invalidPayment, setInvalidPayment] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ShoppingRequestCorrectionInput["catalog"]>([]);
@@ -113,6 +154,8 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   const errorRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLHeadingElement>(null);
   const paymentRef = useRef<HTMLElement>(null);
+  const addPaymentRef = useRef<HTMLButtonElement>(null);
+  const additionToFocus = useRef<string | null>(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   useEffect(() => { if (!errorRef.current) stageRef.current?.focus(); }, [stage]);
   useEffect(() => {
@@ -124,7 +167,12 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   const paymentError = !invalidPayment && error && /jadwal|alokasi|giro|pembayaran/i.test(error) ? error : null;
   const { newTotal, preservePurchaseTotal } = resolveCorrectionPurchaseTotal(editor, items);
   const scheduledTotal = Number(newTotal);
-  const plannedPayments = schedule ?? (method ? [{ method, amount: scheduledTotal, dueDate: dueDate || null, note: null }] : []);
+  const plannedPayments: ScheduleRow[] = schedule ?? (method ? [{
+    method, amount: scheduledTotal, dueDate: dueDate || null, note: null,
+    ...(method === "TRANSFER" ? { transferPaidAt: transferPaidAt || null } : {}),
+  }] : []);
+  const positiveSchedule = plannedPayments.filter(row => Math.round(row.amount * 100) > 0);
+  const missingTransferDate = followSchedule && positiveSchedule.some(row => row.method === "TRANSFER" && !validPaymentDate(row.transferPaidAt));
   const plannedTransferCents = plannedPayments.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
   const plannedGiroCents = plannedPayments.filter(row => row.method === "GIRO").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
   const plannedTransfer = plannedTransferCents / 100;
@@ -143,39 +191,8 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
   };
   const giroDates = plannedPayments.filter(row => row.method === "GIRO").map(row => row.dueDate).filter((date): date is string => Boolean(date));
   const singleGiro = plannedPayments.length === 1 && plannedPayments[0].method === "GIRO" ? plannedPayments[0] : null;
-  const canMatchRecordedPaymentsToSchedule = initialSection === "payment" && Boolean(schedule?.length) &&
-    editor.payment.sources.length > 0 && editor.payment.sources.length === plannedPayments.length &&
-    plannedPayments.every(row => Number.isFinite(row.amount) && Math.round(row.amount * 100) > 0) &&
-    scheduleDifference === 0;
-  const scheduledPayments = canMatchRecordedPaymentsToSchedule
-    ? editor.payment.sources.map((source, index) => ({ source, payment: plannedPayments[index] }))
-    : [];
-  const scheduledPaymentByKey = new Map(scheduledPayments.map(row => [paymentSourceKey(row.source), row.payment]));
-  const automaticPayments = scheduledPayments.filter(({ source }) => !manualPaymentKeys.has(paymentSourceKey(source)));
-  const automaticPaymentKeys = new Set(automaticPayments.map(({ source }) => paymentSourceKey(source)));
-  const automaticCorrections = automaticPayments.flatMap(({ source, payment }) =>
-    Math.round(Number(source.amount) * 100) === Math.round(payment.amount * 100) ? [] : [{
-      paymentId: source.paymentId,
-      sourceKind: source.sourceKind,
-      amount: payment.amount.toFixed(2),
-      paidAt: source.paidAt.slice(0, 10),
-    }],
-  );
-  const paymentCorrections = [
-    ...corrections.filter(entry => !automaticPaymentKeys.has(paymentSourceKey(entry))),
-    ...automaticCorrections,
-  ];
-  const paymentAllocations: typeof allocations = [
-    ...allocations.filter(entry => !automaticPaymentKeys.has(paymentSourceKey(entry))),
-    ...automaticPayments.map(({ source, payment }) => ({
-      paymentId: source.paymentId,
-      sourceKind: source.sourceKind,
-      amount: payment.amount.toFixed(2),
-      method: payment.method,
-    })),
-  ];
-  const recordedTransfer = paymentAllocations.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
-  const recordedGiro = paymentAllocations.filter(row => row.method === "GIRO").reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
+  const recordedTransfer = allocations.filter(row => row.method === "TRANSFER").reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
+  const recordedGiro = allocations.filter(row => row.method === "GIRO").reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
   const transferOverPlan = recordedTransfer > Math.round(plannedTransfer * 100);
   const giroOverPlan = recordedGiro > Math.round(plannedGiro * 100);
   const giroAfterTransfer = (Math.round(scheduledTotal * 100) - recordedTransfer) / 100;
@@ -204,6 +221,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
     if (!reason.trim() || busy) return;
     setError(null); setConflict(false);
     setInvalidPayment(null);
+    const manualAdditions = followSchedule ? [] : additions;
     try {
       if (schedule) {
         try { validateInboundPayments(scheduledTotal, schedule, { allowEstablishedZeroRows: true }); }
@@ -212,11 +230,19 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
           throw new Error(message.startsWith("Total pembayaran") ? "Total jadwal harus sesuai dengan total pembelian. Sesuaikan nominal jadwal." : message);
         }
       } else if (method === "GIRO" && !dueDate) throw new Error("Tanggal jatuh tempo Giro wajib diisi.");
-      for (const source of editor.payment.sources) {
+      if (missingTransferDate) throw new Error("Isi tanggal bayar Transfer pada jadwal pembayaran.");
+      for (const [index, addition] of manualAdditions.entries()) {
+        const amount = Number(addition.amount);
+        if (!validPaymentAmount(addition.amount) || amount <= 0 || amount > 9_999_999_999.99) {
+          throw new Error(`Isi nominal pembayaran baru ${index + 1} antara Rp0,01 dan Rp9.999.999.999,99.`);
+        }
+        if (!validPaymentDate(addition.paidAt)) throw new Error(`Isi tanggal pembayaran baru ${index + 1} yang valid.`);
+      }
+      for (const source of followSchedule ? [] : editor.payment.sources) {
         const key = paymentSourceKey(source);
-        const correction = paymentCorrections.find(entry => paymentSourceKey(entry) === key);
+        const correction = corrections.find(entry => paymentSourceKey(entry) === key);
         const amount = correction?.amount ?? source.amount;
-        const rows = paymentAllocations.filter(entry => paymentSourceKey(entry) === key);
+        const rows = allocations.filter(entry => paymentSourceKey(entry) === key);
         const openedError = !validPaymentAmount(amount) ? "Isi nominal pembayaran dengan maksimal dua angka desimal."
           : correction && !correction.paidAt ? "Isi tanggal pembayaran."
           : rows.some(row => row.amount === "") ? splitPaymentError
@@ -238,11 +264,23 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
       setStage("edit");
       return;
     }
+    const datedLegacyTransfer = method === "TRANSFER" && transferPaidAt !== scheduleDraftFromEditor(editor).transferPaidAt;
+    const scheduleToSubmit = schedule ?? (plannedPayments.length && (followSchedule || datedLegacyTransfer) ? plannedPayments : undefined);
     const input: ShoppingRequestCorrectionInput = {
       idempotencyKey, expectedVersion: editor.version, reason: reason.trim(),
       header: { ...header, name: header.name?.trim() ?? "", number: header.number?.trim() ?? "" },
       items: items.map(({ clientLineKey, requestItemId, purchaseItemId, productId, unit, requestedQty, approvedQty, orderedQty, unitPrice, receipts }) => ({ clientLineKey, requestItemId, purchaseItemId, productId, unit, requestedQty, approvedQty, orderedQty, unitPrice, receipts })),
-      payment: { method, dueDate: dueDate || null, ...(schedule ? { schedule: schedule.map(row => ({ ...row, amount: row.amount.toFixed(2), dueDate: row.dueDate ?? null, note: row.note ?? null })) } : {}), allocations: paymentAllocations.filter(entry => Number(entry.amount) > 0), corrections: paymentCorrections },
+      payment: {
+        method, dueDate: dueDate || null,
+        ...(defaultFollowSchedule || editor.payment.followSchedule !== undefined || followSchedule ? { followSchedule } : {}),
+        ...(scheduleToSubmit ? { schedule: scheduleToSubmit.map(row => ({
+          method: row.method, amount: row.amount.toFixed(2), dueDate: row.dueDate ?? null, note: row.note ?? null,
+          ...(row.method === "TRANSFER" && row.transferPaidAt !== undefined ? { transferPaidAt: row.transferPaidAt } : {}),
+        })) } : {}),
+        allocations: (followSchedule ? editor.payment.allocations : allocations).filter(entry => Number(entry.amount) > 0),
+        corrections: followSchedule ? [] : corrections,
+        ...(manualAdditions.length ? { additions: manualAdditions.map(row => ({ ...row, amount: new Decimal(row.amount).toFixed(2) })) } : {}),
+      },
       catalog: catalog.filter(entry => items.some(item => item.productId === entry.productId) && (entry.costPrice !== null || entry.salePrice !== null)),
     };
     const signature = JSON.stringify({ ...input, idempotencyKey: undefined });
@@ -265,15 +303,19 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
       const latest = await onReload();
       const originalSchedule = scheduleDraftFromEditor(editor);
       const latestSchedule = scheduleDraftFromEditor(latest);
-      const ownSchedule = { method, dueDate, schedule };
+      const ownSchedule = { method, dueDate, transferPaidAt, schedule };
       const ownChanged = scheduleDraftKey(ownSchedule) !== scheduleDraftKey(originalSchedule);
       const latestChanged = scheduleDraftKey(latestSchedule) !== scheduleDraftKey(originalSchedule);
-      if (!ownChanged || scheduleDraftKey(ownSchedule) === scheduleDraftKey(latestSchedule)) {
-        setMethod(latestSchedule.method); setDueDate(latestSchedule.dueDate); setSchedule(latestSchedule.schedule); setScheduleDraft(null);
-      } else if (latestChanged) {
-        setScheduleDraft(ownSchedule);
-        setMethod(latestSchedule.method); setDueDate(latestSchedule.dueDate); setSchedule(latestSchedule.schedule);
-      } else setScheduleDraft(null);
+      const sameSchedule = scheduleDraftKey(ownSchedule) === scheduleDraftKey(latestSchedule);
+      setScheduleDraft(ownChanged && latestChanged && !sameSchedule ? ownSchedule : null);
+      if (!ownChanged || latestChanged || sameSchedule) {
+        setMethod(latestSchedule.method);
+        setDueDate(latestSchedule.dueDate);
+        setTransferPaidAt(latestSchedule.transferPaidAt);
+        setSchedule(latestSchedule.schedule);
+      }
+      setFollowSchedule(current => current === (editor.payment.followSchedule ?? defaultFollowSchedule)
+        ? latest.payment.followSchedule ?? defaultFollowSchedule : current);
       const changedKeys = new Set(corrections.map(paymentSourceKey));
       for (const source of editor.payment.sources) {
         const key = paymentSourceKey(source);
@@ -283,7 +325,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
       setPaymentDraft(changedKeys.size ? { keys: [...changedKeys], allocations: allocations.filter(row => changedKeys.has(paymentSourceKey(row))), corrections: corrections.filter(row => changedKeys.has(paymentSourceKey(row))) } : null);
       setEditor(latest); setHeader(latest.header); setItems(latest.items);
       if (initialSection === "details") setCatalog([]);
-      setAllocations(latest.payment.allocations); setCorrections([]); setManualPaymentKeys(new Set());
+      setAllocations(latest.payment.allocations); setCorrections([]);
       setEditingPayment(null);
       setInvalidPayment(null);
       setReview(null); setStage("edit"); setIdempotencyKey(crypto.randomUUID());
@@ -296,7 +338,6 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
     if (!paymentDraft) return;
     const available = new Set(editor.payment.sources.map(paymentSourceKey));
     if (paymentDraft.keys.some(key => !available.has(key))) return;
-    setManualPaymentKeys(current => new Set([...current, ...paymentDraft.keys]));
     setAllocations(current => [...current.filter(row => !paymentDraft.keys.includes(paymentSourceKey(row))), ...paymentDraft.allocations]);
     setCorrections(current => [...current.filter(row => !paymentDraft.keys.includes(paymentSourceKey(row))), ...paymentDraft.corrections]);
     setPaymentDraft(null);
@@ -317,6 +358,18 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
     setInvalidPayment(null);
     setError(null);
   };
+  const editPaymentAddition = (id: string, patch: Partial<Pick<PaymentAddition, "method" | "amount" | "paidAt">>) => {
+    setAdditions(current => current.map(row => row.clientId === id ? { ...row, ...patch } : row));
+    setError(null);
+  };
+  const renderTransferDate = (row: ScheduleRow, label: string, onChange: (date: string) => void, inputClass = control) => {
+    const required = followSchedule && row.amount > 0;
+    return <label className="text-sm font-semibold text-slate-700">Tanggal bayar Transfer
+      <input type="date" className={inputClass} aria-label={label} value={row.transferPaidAt ?? ""} required={required}
+        aria-invalid={required && !validPaymentDate(row.transferPaidAt) && Boolean(paymentError) ? true : undefined}
+        onChange={event => { onChange(event.target.value); setError(null); }} />
+    </label>;
+  };
   const selectCatalog = (item: EditorItem, field: "costPrice" | "salePrice", value: string | null) => setCatalog(current => {
     const entry = current.find(entry => entry.productId === item.productId) ?? { productId: item.productId, costPrice: null, salePrice: null, expectedUpdatedAt: item.catalogUpdatedAt };
     return [...current.filter(entry => entry.productId !== item.productId), { ...entry, [field]: value }];
@@ -336,10 +389,19 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
     {refreshNotice && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{refreshNotice}</p>}
     {scheduleDraft && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       <p>Jadwal berubah saat Anda mengedit. Jadwal terbaru ditampilkan; jadwal Anda sebelumnya:</p>
-      <ul className="list-inside list-disc">{scheduleDraft.schedule?.length ? scheduleDraft.schedule.map((row, index) => <li key={index}>{row.method === "GIRO" ? "Giro" : "Transfer"} {money(String(row.amount))}{row.dueDate && ` · ${correctionDate(row.dueDate)}`}</li>) : <li>{scheduleDraft.method === "GIRO" ? "Giro" : scheduleDraft.method === "TRANSFER" ? "Transfer" : "Belum ditentukan"}{scheduleDraft.dueDate && ` · ${correctionDate(scheduleDraft.dueDate)}`}</li>}</ul>
-      <button type="button" className={action} onClick={() => { setMethod(scheduleDraft.method); setDueDate(scheduleDraft.dueDate); setSchedule(scheduleDraft.schedule); setScheduleDraft(null); }}>Gunakan kembali jadwal saya</button>
+      <ul className="list-inside list-disc">{scheduleDraft.schedule?.length ? scheduleDraft.schedule.map((row, index) => {
+        const date = scheduledPaidAt(row);
+        return <li key={index}>{correctionMethodLabel(row.method)} {money(row.amount)}{date && ` · ${correctionDate(date)}`}</li>;
+      }) : <li>{correctionMethodLabel(scheduleDraft.method)}{(scheduleDraft.transferPaidAt || scheduleDraft.dueDate) && ` · ${correctionDate(scheduleDraft.transferPaidAt || scheduleDraft.dueDate)}`}</li>}</ul>
+      <button type="button" className={action} onClick={() => {
+        setMethod(scheduleDraft.method);
+        setDueDate(scheduleDraft.dueDate);
+        setTransferPaidAt(scheduleDraft.transferPaidAt);
+        setSchedule(scheduleDraft.schedule);
+        setScheduleDraft(null);
+      }}>Gunakan kembali jadwal saya</button>
     </div>}
-    {paymentDraft && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+    {!followSchedule && paymentDraft && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       <p>Koreksi pembayaran tercatat Anda belum diterapkan pada data terbaru. Periksa kembali sebelum menggunakannya.</p>
       <ul className="list-inside list-disc">{paymentDraft.corrections.map((row, index) => <li key={`correction-${index}`}>Nominal {money(row.amount)} · tanggal {correctionDate(row.paidAt)}</li>)}{paymentDraft.allocations.map((row, index) => <li key={`allocation-${index}`}>Alokasi {row.method === "GIRO" ? "Giro" : "Transfer"} {money(row.amount)}</li>)}</ul>
       {paymentDraft.keys.some(key => !editor.payment.sources.some(source => paymentSourceKey(source) === key)) && <p>Sebagian sumber pembayaran tidak lagi tersedia. Periksa riwayat sebelum mengoreksi kembali.</p>}
@@ -380,7 +442,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
         {editor.expenseMismatch && <p role="status" className={`${styles.warning} rounded-lg border p-3 text-sm`}>Nilai pengeluaran tercatat tidak sesuai dengan total pembelian. Laporan terkait mungkin belum lengkap; periksa catatan pengeluaran secara terpisah.</p>}
         <p role="status" className={`${styles.warning} rounded-lg border p-3 text-sm`}>Perubahan pembayaran dapat memengaruhi utang dan laporan.{editor.pendingReceipts.length > 0 && " Ada penerimaan yang menunggu, tetapi Anda tetap dapat mengubah pembayaran."}</p>
         <p className="text-sm text-slate-600">Perubahan ini membetulkan catatan. Tidak ada pemindahan uang atau pengembalian uang otomatis.</p>
-        {(transferOverPlan || giroOverPlan) && <div className={`${styles.warning} space-y-2 rounded-lg border p-3 text-sm`}>
+        {!followSchedule && (transferOverPlan || giroOverPlan) && <div className={`${styles.warning} space-y-2 rounded-lg border p-3 text-sm`}>
           <div role="status">
             {transferOverPlan && <p>Transfer tercatat {money(recordedTransfer / 100)}. Jadwal Transfer {money(plannedTransfer)}.</p>}
             {giroOverPlan && <p>Giro tercatat {money(recordedGiro / 100)}. Jadwal Giro {money(plannedGiro)}.</p>}
@@ -389,7 +451,7 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
             <p>Jika Giro hanya untuk sisanya, jadwalkan Transfer {money(recordedTransfer / 100)} dan Giro {money(giroAfterTransfer)}.</p>
             <button type="button" className={action} onClick={() => {
               setSchedule([
-                { method: "TRANSFER", amount: recordedTransfer / 100, dueDate: null, note: null },
+                { method: "TRANSFER", amount: recordedTransfer / 100, dueDate: null, note: null, transferPaidAt: legacyTransferDate(editor.payment) || null },
                 { ...singleGiro, amount: giroAfterTransfer },
               ]);
               setError(null);
@@ -402,10 +464,21 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
           const next = e.target.value as typeof method || null;
           setMethod(next);
           if (next !== "GIRO") setDueDate("");
+          if (next !== "TRANSFER") setTransferPaidAt("");
           setError(null);
-        }}><option value="">Belum ditentukan</option><option value="TRANSFER">Transfer</option><option value="GIRO">Giro</option></select></label>{method === "GIRO" && <label>Jatuh tempo<input type="date" className={control} aria-label="Jatuh tempo" value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>}</div>}
-         {schedule ? <InboundPaymentFields payments={schedule} totalAmount={scheduledTotal} allowZeroAmounts context="correction" error={paymentError?.includes("alokasi") ? null : paymentError} onChange={value => { setSchedule(value); setError(null); }} /> : <button type="button" className={action} onClick={() => setSchedule([{ method: method ?? "TRANSFER", amount: scheduledTotal, dueDate: method === "GIRO" ? dueDate || null : null, note: null }])}>Atur rincian Transfer dan Giro</button>}
-        <p className="text-sm text-slate-600">Rincian jadwal adalah rencana pembayaran. Pembayaran yang sudah terjadi tetap dicatat terpisah di bawah.</p>
+        }}><option value="">Belum ditentukan</option><option value="TRANSFER">Transfer</option><option value="GIRO">Giro</option></select></label>
+          {method === "GIRO" && <label>Jatuh tempo<input type="date" className={control} aria-label="Jatuh tempo" value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>}
+          {method === "TRANSFER" && renderTransferDate(plannedPayments[0], "Tanggal bayar Transfer", setTransferPaidAt)}
+        </div>}
+         {schedule ? <InboundPaymentFields payments={schedule} totalAmount={scheduledTotal} allowZeroAmounts context="correction"
+           error={paymentError && /jadwal|jatuh tempo/i.test(paymentError) ? paymentError : null}
+           renderAdditionalField={(index, inputClass) => schedule[index].method === "TRANSFER"
+             ? renderTransferDate(schedule[index], `Tanggal bayar Transfer ${index + 1}`, value => {
+               setSchedule(schedule.map((row, rowIndex) => rowIndex === index ? { ...row, transferPaidAt: value || null } : row));
+             }, inputClass)
+             : null}
+           onChange={value => { setSchedule(value); setError(null); }}
+         /> : <button type="button" className={action} onClick={() => setSchedule(plannedPayments.length ? plannedPayments : [{ method: "TRANSFER", amount: scheduledTotal, dueDate: null, note: null }])}>Atur rincian Transfer dan Giro</button>}
         </div>
         <aside aria-label="Ringkasan perubahan" className={`${styles.summary} order-first rounded-xl border p-4 text-sm lg:order-none`}>
           <h4 className="font-bold">Ringkasan perubahan</h4>
@@ -417,25 +490,53 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
            <div className="flex justify-between gap-3"><dt>Selisih jadwal dari total</dt><dd className="font-semibold">{money(scheduleDifference / 100)}</dd></div>
           </dl>
           {giroDates.length > 0 && <p className="mt-4 rounded-lg bg-emerald-100 p-3">Jatuh tempo Giro: <strong>{giroDates.length === 1 ? correctionDate(giroDates[0]) : "lihat setiap jadwal"}</strong></p>}
-          <p className="mt-3 text-xs">Saldo utang mengikuti pembayaran yang tercatat, bukan hanya jadwal.</p>
+          <p className="mt-3 text-xs">Saldo utang mengikuti pembayaran tercatat.</p>
         </aside>
         </div>
         <h3 className="border-t border-slate-200 pt-4 font-bold">Pembayaran tercatat</h3>
-        {!editor.payment.sources.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Belum ada pembayaran tercatat. Jadwal pembayaran tidak membuat pelunasan otomatis.</p>}
-        {editor.payment.sources.map((source, index) => {
+        <div className="space-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 pb-3">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold text-emerald-950">
+            <input type="checkbox" aria-label="Ikuti jadwal pembayaran" aria-describedby="correction-payment-mode"
+              className="size-5 shrink-0 accent-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-700"
+              checked={followSchedule} onChange={event => {
+                setFollowSchedule(event.target.checked);
+                setEditingPayment(null);
+                setInvalidPayment(null);
+                setError(null);
+              }} />
+            Ikuti jadwal pembayaran
+          </label>
+          <p id="correction-payment-mode" className="text-sm text-emerald-950">{followSchedule
+            ? "Saat koreksi disimpan, setiap tahap dengan nominal akan dicatat sesuai metode, nominal, dan tanggal pada jadwal."
+            : "Ubah catatan atau tambah pembayaran sesuai bukti bayar, lalu tinjau dampaknya."}</p>
+          {followSchedule && (additions.length > 0 || corrections.length > 0 || paymentDraft) && <p className="text-sm text-emerald-950">Lepas centang untuk melanjutkan draf manual.</p>}
+        </div>
+        {followSchedule && !positiveSchedule.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Belum ada tahap dengan nominal pembayaran.</p>}
+        {followSchedule && positiveSchedule.map((row, index) => {
+          const date = scheduledPaidAt(row);
+          return <section key={index} aria-label={`Pembayaran tercatat ${index + 1}`} className="rounded-xl border border-emerald-200 p-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{correctionMethodLabel(row.method)}</span>
+              <strong className="text-lg tabular-nums">{money(row.amount)}</strong>
+            </div>
+            <p className="text-sm text-slate-600">{date
+              ? <>Tanggal bayar <time dateTime={date}>{correctionDate(date)}</time></>
+              : "Isi tanggal bayar di jadwal pembayaran."}</p>
+          </section>;
+        })}
+        {!followSchedule && !editor.payment.sources.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Belum ada pembayaran tercatat.</p>}
+        {!followSchedule && editor.payment.sources.map((source, index) => {
           const key = paymentSourceKey(source);
           const belongsToPayment = (entry: Pick<RecordedPayment, "paymentId" | "sourceKind">) => paymentSourceKey(entry) === key;
-          const correction = paymentCorrections.find(belongsToPayment);
-          const sourceAllocations = paymentAllocations.filter(belongsToPayment);
+          const correction = corrections.find(belongsToPayment);
+          const sourceAllocations = allocations.filter(belongsToPayment);
           const recordedMethod: RecordedMethod = sourceAllocations.length > 1 ? "SPLIT"
             : sourceAllocations[0]?.method ?? (source.sourceKind === "TRANSFER_EXPENSE" ? "TRANSFER" : "GIRO");
           const amount = correction?.amount ?? source.amount;
           const paidAt = (correction?.paidAt ?? source.paidAt).slice(0, 10);
           const transfer = sourceAllocations.find(row => row.method === "TRANSFER")?.amount ?? "";
           const giro = recordedMethod === "SPLIT" ? giroRemainder(amount, transfer) : null;
-          const scheduledPayment = scheduledPaymentByKey.get(key);
-          const followsSchedule = Boolean(scheduledPayment && !manualPaymentKeys.has(key));
-          const open = editingPayment === key && !followsSchedule;
+          const open = editingPayment === key;
           const position = index + 1;
           const closeEditor = () => {
             setEditingPayment(null);
@@ -466,23 +567,11 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
                 {giro && <p className="text-xs text-slate-600">Transfer {money(transfer)} · Giro {money(giro)}</p>}
               </div>
               <button type="button" className={action} data-payment-edit={position} aria-expanded={open}
-                aria-label={`${open ? "Tutup" : followsSchedule ? "Ubah manual" : "Ubah"} pembayaran tercatat ${position}`}
-                onClick={() => {
-                  if (open) return finishEditor();
-                  if (followsSchedule && scheduledPayment) {
-                    editRecordedPayment(source, scheduledPayment.amount.toFixed(2), paidAt, scheduledPayment.method);
-                    setManualPaymentKeys(current => new Set(current).add(key));
-                  }
-                  setEditingPayment(key);
-                }}>
-                {open ? "Tutup" : followsSchedule ? "Ubah manual" : "Ubah"}
+                aria-label={`${open ? "Tutup" : "Ubah"} pembayaran tercatat ${position}`}
+                onClick={() => { if (open) finishEditor(); else setEditingPayment(key); }}>
+                {open ? "Tutup" : "Ubah"}
               </button>
             </div>
-            {followsSchedule && <p className="mx-3 mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              <strong className="block">Mengikuti rincian jadwal · {scheduledPayment?.method === "GIRO" ? "Giro" : "Transfer"}</strong>
-              {money(source.amount)} <span aria-hidden="true">→</span><span className="sr-only"> menjadi </span> {money(amount)}
-              {scheduledPayment?.dueDate && <span className="ml-2">· Jatuh tempo {correctionDate(scheduledPayment.dueDate)}</span>}
-            </p>}
             {open && <div className="space-y-3 border-t border-emerald-100 p-3">
               <fieldset className="space-y-1">
                 <legend className="text-sm font-semibold">Metode pembayaran</legend>
@@ -522,19 +611,52 @@ export function ShoppingRequestCorrectionForm({ editor: initialEditor, onClose, 
               </div>}
               {invalidPayment === key && error && <p className="text-sm font-semibold text-rose-800">{error}</p>}
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {scheduledPayment && !followsSchedule && <button type="button" className={`${action} mr-auto`} onClick={() => {
-                  setManualPaymentKeys(current => { const next = new Set(current); next.delete(key); return next; });
-                  setAllocations(current => current.filter(entry => !belongsToPayment(entry)));
-                  setCorrections(current => current.filter(entry => !belongsToPayment(entry)));
-                  setInvalidPayment(null);
-                  setError(null);
-                  closeEditor();
-                }}>Pakai rincian jadwal</button>}
                 <button type="button" className={action} onClick={finishEditor}>Selesai</button>
               </div>
             </div>}
           </section>;
         })}
+        {!followSchedule && <>
+          {additions.map((row, index) => {
+            const position = index + 1;
+            return <fieldset key={row.clientId} className="space-y-3 rounded-xl border border-emerald-200 p-3">
+              <legend className="px-1 text-sm font-semibold">Pembayaran baru {position}</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-semibold">Metode pembayaran
+                  <select ref={element => {
+                    if (element && additionToFocus.current === row.clientId) {
+                      additionToFocus.current = null;
+                      element.focus();
+                    }
+                  }} className={control} aria-label={`Metode pembayaran baru ${position}`} value={row.method}
+                    onChange={event => editPaymentAddition(row.clientId, { method: event.target.value as PaymentAddition["method"] })}>
+                    <option value="TRANSFER">Transfer</option><option value="GIRO">Giro</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold">Nominal pembayaran
+                  <input type="number" inputMode="decimal" min="0.01" max="9999999999.99" step="0.01" required className={control}
+                    aria-label={`Nominal pembayaran baru ${position}`} value={row.amount}
+                    onChange={event => editPaymentAddition(row.clientId, { amount: event.target.value })} />
+                </label>
+                <label className="text-sm font-semibold">Tanggal bayar
+                  <input type="date" required className={control} aria-label={`Tanggal pembayaran baru ${position}`} value={row.paidAt}
+                    onChange={event => editPaymentAddition(row.clientId, { paidAt: event.target.value })} />
+                </label>
+              </div>
+              <button type="button" className={`${action} text-rose-800`} aria-label={`Batalkan pembayaran baru ${position}`} onClick={() => {
+                setAdditions(current => current.filter(entry => entry.clientId !== row.clientId));
+                setError(null);
+                addPaymentRef.current?.focus();
+              }}>Batalkan tambahan</button>
+            </fieldset>;
+          })}
+          <button type="button" ref={addPaymentRef} className={action} disabled={additions.length >= maxPaymentAdditions} onClick={() => {
+            const clientId = crypto.randomUUID();
+            additionToFocus.current = clientId;
+            setAdditions(current => [...current, { clientId, method: "TRANSFER", amount: "", paidAt: "" }]);
+          }}>Tambah pembayaran</button>
+          {additions.length >= maxPaymentAdditions && <p className="text-sm text-slate-600">Maksimal {maxPaymentAdditions} tambahan pembayaran per koreksi.</p>}
+        </>}
         </section>
         <label className="block font-semibold">Alasan perubahan<textarea required className={control} aria-label="Alasan perubahan" value={reason} onChange={e => setReason(e.target.value)} /></label>
       </fieldset>
@@ -588,9 +710,9 @@ export function CorrectionImpact({ preview, productName = () => "Barang" }: { pr
     <dl className="grid overflow-hidden rounded-xl border border-slate-200 sm:grid-cols-3">
       <div className="p-4"><dt className="text-slate-600">Total sebelumnya</dt><dd className="mt-1 text-lg font-bold tabular-nums">{correctionMoney(preview.oldTotal)}</dd></div>
       <div className="border-y border-slate-200 bg-cyan-50 p-4 sm:border-x sm:border-y-0"><dt className="text-cyan-900">Total setelah koreksi</dt><dd className="mt-1 text-xl font-bold tabular-nums text-cyan-900">{correctionMoney(preview.newTotal)}</dd><p className="mt-1 text-xs text-cyan-900">{difference === 0 ? "Total tidak berubah" : `${difference < 0 ? "Berkurang" : "Bertambah"} ${correctionMoney(Math.abs(difference))}`}</p></div>
-      <div className="p-4"><dt className="text-slate-600">Pembayaran tercatat</dt><dd className="mt-1 text-lg font-bold tabular-nums">{correctionMoney(preview.paid)}</dd><p className="mt-1 text-xs text-slate-600">Terpisah dari rencana pembayaran</p></div>
+      <div className="p-4"><dt className="text-slate-600">Pembayaran tercatat</dt><dd className="mt-1 text-lg font-bold tabular-nums">{correctionMoney(preview.paid)}</dd><p className="mt-1 text-xs text-slate-600">Jumlah setelah koreksi</p></div>
     </dl>
-    {Number(preview.paid) === 0 && <p className="rounded-lg bg-slate-50 p-3 text-slate-600">Belum ada pembayaran tercatat setelah koreksi. Jadwal pembayaran tetap merupakan rencana.</p>}
+    {Number(preview.paid) === 0 && <p className="rounded-lg bg-slate-50 p-3 text-slate-600">Belum ada pembayaran tercatat setelah koreksi.</p>}
     {Number(preview.overpaid) > 0 && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 font-semibold text-amber-950">Kelebihan pembayaran {money(preview.overpaid)}. Belum ada pengembalian uang yang dicatat.</p>}
     <p>Tanggal laporan terdampak: {preview.affectedDates.map(correctionDate).join(" · ") || "Tidak ada"}</p>
     <ul className="space-y-1">{preview.stock.map((stock, i) => <li key={`${stock.productId}-${i}`}>Stok {productName(stock.productId)}: {stock.baseDelta > 0 ? "+" : ""}{stock.baseDelta} {stock.unit}</li>)}</ul>
@@ -602,7 +724,6 @@ export function CorrectionImpact({ preview, productName = () => "Barang" }: { pr
           ? <CorrectionPaymentComparison change={change} />
           : <dl className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2">{([ ["Sebelum", change.before], ["Sesudah", change.after] ] as const).map(([label, value]) => <div key={label}><dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1">{change.field === "pembayaran.metode" ? correctionMethodLabel(value) : change.field === "pembayaran.jatuhTempo" ? typeof value === "string" ? correctionDate(value) : "Tidak berlaku" : describeChange(value, productName)}</dd></div>)}</dl>}
       </div>)}
-      {group.title === "Jadwal dan pembayaran" && <p className="rounded-lg border-l-4 border-slate-300 bg-slate-50 p-3 text-xs text-slate-600">Jadwal adalah rencana pembayaran. Tanggal Giro tetap dicatat per baris; perubahan jadwal tidak mencatat pelunasan atau pengembalian uang otomatis.</p>}
     </section>)}
   </div>;
 }
@@ -614,8 +735,8 @@ function correctionFieldLabel(field: string): string {
     approvedQty: "Jumlah disetujui", orderedQty: "Jumlah dipesan", unitPrice: "Harga beli",
     receipts: "Penerimaan", receivedQty: "Jumlah diterima", stock: "Stok", total: "Total",
     HPP: "HPP", hargaJual: "Harga jual", metode: "Metode pembayaran", jatuhTempo: "Jatuh tempo",
-    alokasi: "Alokasi pembayaran", rincian: "Rincian pembayaran", jadwal: "Jadwal pembayaran", productName: "Nama barang", sku: "SKU",
-    method: "Metode", amount: "Nominal", dueDate: "Jatuh tempo", paidAt: "Tanggal pembayaran", sourceKind: "Sumber pembayaran",
+    alokasi: "Alokasi pembayaran", rincian: "Rincian pembayaran", jadwal: "Jadwal pembayaran", followSchedule: "Ikuti jadwal pembayaran", ikutiJadwal: "Ikuti jadwal pembayaran", productName: "Nama barang", sku: "SKU",
+    method: "Metode", amount: "Nominal", dueDate: "Jatuh tempo", transferPaidAt: "Tanggal bayar Transfer", paidAt: "Tanggal pembayaran", sourceKind: "Sumber pembayaran",
   };
   if (labels[field]) return labels[field];
   const parts = field.split(".");
@@ -630,6 +751,7 @@ function correctionFieldLabel(field: string): string {
 }
 function describeChange(value: unknown, productName: (id: string) => string): string {
   if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "Ya" : "Tidak";
   if (Array.isArray(value)) return value.map(entry => describeChange(entry, productName)).join("; ") || "Tidak ada";
   if (typeof value === "object") return Object.entries(value).filter(([key]) => !["clientLineKey", "requestItemId", "purchaseItemId", "receiptLineId", "paymentId", "expectedUpdatedAt"].includes(key)).map(([key, entry]) => `${key === "productId" ? "Barang" : correctionFieldLabel(key)}: ${key === "productId" && typeof entry === "string" ? productName(entry) : describeChange(entry, productName)}`).join(", ");
   return String(value);

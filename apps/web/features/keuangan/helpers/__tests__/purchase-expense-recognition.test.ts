@@ -9,6 +9,21 @@ type Input = {
 type Result = { incomplete: boolean; rows: Array<{ kind: string; date: string; amountCents: number }> };
 
 describe("pengakuan pengeluaran pembelian", () => {
+  it.each([
+    ["2026-11-18", "2026-12-20", 6_000],
+    ["2026-12-20", "2026-12-16", 6_000],
+    ["2026-12-20", "2026-12-20", 6_000],
+  ] as const)("mencatat Transfer manual %s pada tanggal bayar meskipun jadwalnya Giro (saldo per %s)", (paidAt, asOf, remaining) => {
+    const transfer = { id: "manual-transfer", method: "TRANSFER" as const, amountCents: 4_000, paidAt, recognizeOnPaidDate: true };
+    const result = recognition.recognizePurchaseExpenses({
+      asOf, schedule: [{ id: "giro", method: "GIRO", amountCents: 10_000, dueDate: "2026-12-16" }], payments: [transfer],
+    });
+
+    const scheduled = [{ kind: "giro_due", date: "2026-12-16", amountCents: remaining }];
+    const recorded = { kind: "transfer", date: paidAt, paidMethod: "TRANSFER", amountCents: 4_000 };
+    expect(result.rows).toMatchObject(paidAt > asOf ? scheduled : paidAt < "2026-12-16" ? [recorded, ...scheduled] : [...scheduled, recorded]);
+  });
+
   it("mengurangi sisa jatuh tempo dengan kredit tanpa membuat pengeluaran kas", () => {
     const credit = { id: "credit-1", method: "GIRO" as const, amountCents: 7_000, paidAt: "2026-11-10", nonCash: true };
     const result = recognition.recognizePurchaseExpenses({

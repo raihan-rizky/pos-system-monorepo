@@ -18,13 +18,14 @@ export function InboundPaymentSummary({ payments }: { payments: InboundPaymentIn
   </div>;
 }
 
-export function InboundPaymentFields({ payments, totalAmount, disabled = false, allowZeroAmounts = false, context = "receiving", error, onChange }: {
+export function InboundPaymentFields({ payments, totalAmount, disabled = false, allowZeroAmounts = false, context = "receiving", error, renderAdditionalField, onChange }: {
   payments: InboundPaymentInput[];
   totalAmount: number;
   disabled?: boolean;
   allowZeroAmounts?: boolean;
   context?: "receiving" | "correction";
   error?: string | null;
+  renderAdditionalField?: (index: number, inputClass: string) => React.ReactNode;
   onChange: (payments: InboundPaymentInput[]) => void;
 }) {
   const update = (index: number, patch: Partial<InboundPaymentInput>) =>
@@ -51,6 +52,7 @@ export function InboundPaymentFields({ payments, totalAmount, disabled = false, 
           <input name={index === 0 ? "paymentDueDate" : `payments.${index}.dueDate`} type="date" required className={inputClass}
             value={payment.dueDate ?? ""} onChange={event => update(index, { dueDate: event.target.value })} />
         </label>}
+        {context === "correction" && renderAdditionalField?.(index, inputClass)}
         <label className="text-sm font-semibold text-slate-700">Catatan Pembayaran {index + 1} (opsional)
           <input name={`payments.${index}.note`} maxLength={500} className={inputClass} value={payment.note ?? ""}
             onChange={event => update(index, { note: event.target.value })} />
@@ -67,6 +69,6 @@ export function InboundPaymentFields({ payments, totalAmount, disabled = false, 
       <div className={`flex justify-between gap-3 ${remaining === 0 ? "text-emerald-800" : "font-semibold text-amber-800"}`}><dt>{remaining < 0 ? "Kelebihan alokasi" : "Sisa alokasi"}</dt><dd>{money(Math.abs(remaining))}</dd></div>
     </dl>
     {error && <p id="correction-schedule-error" className="text-sm font-semibold text-rose-800">{error}</p>}
-    <p className="text-xs text-slate-600">{context === "correction" ? "Rincian ini membetulkan jadwal pembelian, bukan mencatat pembayaran baru." : disabled ? "Pembayaran sudah ditetapkan dan digunakan kembali pada penerimaan berikutnya." : "Pengeluaran pembelian dicatat saat penerimaan pertama disetujui."}</p>
+    {context === "receiving" && <p className="text-xs text-slate-600">{disabled ? "Pembayaran sudah ditetapkan dan digunakan kembali pada penerimaan berikutnya." : "Pengeluaran pembelian dicatat saat penerimaan pertama disetujui."}</p>}
   </fieldset>;
 }
