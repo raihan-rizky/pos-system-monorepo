@@ -79,11 +79,13 @@ export function applyKeuanganActivity(
       const recognitionKind = kind === 'giro_payment' || kind === 'giro_due' || kind === 'overpayment' ? kind : 'transfer';
       const hasGiroSource = row.paidMethod ? row.paidMethod === 'GIRO' : row.paymentSource?.kind === 'SUPPLIER_PAYABLE_PAYMENT';
       const method = isGiro || (recognitionKind === 'overpayment' && hasGiroSource) ? 'GIRO' : 'TRANSFER';
+      const isManualTransfer = row.source.type === 'MANUAL_TRANSFER_PURCHASE';
       const segments = Object.entries(row.reportCategoryAmounts ?? {}).flatMap(([category, amount]) =>
         amount === undefined ? [] : [{ category, amount }]);
       const payment = {
         date, reference, supplier: suppliers.get(reference) || row.applicantName || '',
         method, recognitionKind, paidAt: row.paidAt,
+        ...(isManualTransfer ? { manualTransferDescription: row.description?.trim() || 'Belanja manual' } : {}),
       } as const;
       if (!segments.length) purchasePayments.push({ ...payment, id: row.id, group, amount: row.netAmount });
       for (const { category, amount } of segments) {
