@@ -11,6 +11,7 @@ vi.mock('@/features/rbac/helpers/rbac-server',()=>({getGlobalRolePermissions:moc
 vi.mock('@pos/db',()=>({db:{transaction:{findMany:mocks.sales},expense:{findMany:mocks.expenses},manualIncome:{findMany:mocks.manual},
   customerReceivable:{findMany:async()=>[]},$transaction:async(callback:(tx:unknown)=>Promise<unknown>)=>callback({expense:{findMany:mocks.expenses},supplierPayable:{findMany:async()=>[]}})},Prisma:{}}));
 vi.mock('@/features/financial-report/services/monthly-report',()=>({getMonthlyFinancialReport:mocks.report}));
+vi.mock('@/features/financial-report/services/monthly-report-analysis',()=>({loadMonthlyReportAnalysis:async()=>({status:'missing'})}));
 vi.mock('@/lib/logger',()=>({getLogger:()=>({error:vi.fn(),warn:vi.fn(),info:vi.fn(),debug:vi.fn()})}));
 type RouteCase = readonly [string, () => Promise<unknown>, string, string, string];
 type Handler = (request: Request, context: { params: Promise<{ id: string; batchId: string; goodsPurchaseId: string }> }) => Promise<Response>;

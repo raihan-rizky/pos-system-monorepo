@@ -5,6 +5,7 @@ import { applyMonthlyPrintLayout } from "./monthly-workbook-print";
 import { MONTHLY_SHEET_THEMES } from "./monthly-workbook-theme";
 import { colorMonthlyWorkbookContent, type PurchaseColorSection } from "./monthly-workbook-content";
 import { buildMonthlyGuide } from "./monthly-workbook-guide";
+import { buildMonthlyAnalysisSheet } from "./monthly-workbook-analysis";
 
 const MONTHS = ["JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI", "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"];
 const INCOME: IncomeGroup[] = ["CETAK", "PLAT", "STEMPEL", "SPANDUK", "ATK", "PRINT", "UNMAPPED"];
@@ -21,7 +22,7 @@ const address = (row: number, column: number) => XLSX.utils.encode_cell({ r: row
 export function monthlySheetNames(month: number): string[] {
   if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error("Bulan laporan tidak valid.");
   const name = MONTHS[month - 1];
-  return ["LAP KEU", "BERSIH", name, `RC ${name}`, `RP ${name}`, "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN"];
+  return ["LAP KEU", "BERSIH", name, `RC ${name}`, `RP ${name}`, "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN", "ANALISIS AI"];
 }
 
 function put(sheet: WorkSheet, row: number, column: number, value: string | number, formula?: string): CellObject {
@@ -505,9 +506,12 @@ export function buildMonthlyWorkbook(report: MonthlyFinancialReport): WorkBook {
   const guide = buildMonthlyGuide({ monthName: month, debtRow, followsKeuangan, period: `${report.from} s.d. ${report.to}` });
   XLSX.utils.book_append_sheet(wb, guide, names[7]);
   sheets.push(guide);
+  const analysis = buildMonthlyAnalysisSheet(report);
+  XLSX.utils.book_append_sheet(wb, analysis, names[8]);
+  sheets.push(analysis);
   wb.Workbook = { Names: sheets.flatMap((sheet, index) => [
     { Name: "_xlnm.Print_Area", Sheet: index, Ref: `${quote(names[index])}!$${sheet["!ref"]!.replace(":", ":$").replace(/(\D)(\d)/g, "$1$$$2")}` },
-    { Name: "_xlnm.Print_Titles", Sheet: index, Ref: `${quote(names[index])}!$1:$${index === 7 ? 4 : index === 2 ? 8 : index === 5 ? 5 : 6}` },
+    { Name: "_xlnm.Print_Titles", Sheet: index, Ref: `${quote(names[index])}!$1:$${index >= 7 ? 4 : index === 2 ? 8 : index === 5 ? 5 : 6}` },
   ]) };
   return wb;
 }

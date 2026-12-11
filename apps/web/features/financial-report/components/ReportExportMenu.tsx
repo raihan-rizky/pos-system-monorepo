@@ -49,7 +49,7 @@ function ReportExportControls({ previewSales, reportRange }: { previewSales: boo
   const monthName = MONTHS[month - 1];
   const sheetMonth = monthName.toLocaleUpperCase("id-ID");
   // Keep the preview independent of the XLSX package; load the builder only on download.
-  const sheets = ["LAP KEU", "BERSIH", sheetMonth, `RC ${sheetMonth}`, `RP ${sheetMonth}`, "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN"];
+  const sheets = ["LAP KEU", "BERSIH", sheetMonth, `RC ${sheetMonth}`, `RP ${sheetMonth}`, "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN", "ANALISIS AI"];
 
   function openDialog() {
     setMode("monthly");
@@ -118,7 +118,7 @@ function ReportExportControls({ previewSales, reportRange }: { previewSales: boo
               <div>
                 <label htmlFor={`${id}-mode`} className="text-sm font-medium">Jenis laporan</label>
                 <select ref={firstControlRef} id={`${id}-mode`} value={mode} onChange={event => { setMode(event.target.value as "monthly" | "journal"); setError(null); }} className={controlClass}>
-                  <option value="monthly">Laporan bulanan · Excel 8 sheet</option>
+                  <option value="monthly">Laporan bulanan · Excel 9 sheet</option>
                   <option value="journal">Jurnal transaksi · Excel / PDF</option>
                 </select>
               </div>
@@ -144,13 +144,14 @@ function ReportExportControls({ previewSales, reportRange }: { previewSales: boo
                         <p className="mt-1 text-sm text-surface-600">{validPeriod ? `1–${endDay} ${monthName} ${year}` : "Pilih bulan dan tahun yang valid"}</p>
                       </div>
                     </div>
-                    <ol aria-label="Delapan sheet Excel" className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs text-surface-700 sm:grid-cols-2">
+                    <ol aria-label="Sembilan sheet Excel" className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs text-surface-700 sm:grid-cols-2">
                       {sheets.map((sheet, index) => <li key={sheet} className="flex gap-2"><span className="w-3 shrink-0 tabular-nums text-surface-500">{index + 1}.</span><span>{sheet}</span></li>)}
                     </ol>
                   </section>
                   <div className="space-y-2 text-xs leading-relaxed text-surface-600">
                     <p className="font-medium text-surface-800">Modal awal, stok akhir, dan hutang diambil otomatis dari data yang tersedia.</p>
                     <p>Buka PANDUAN untuk alur visual, contoh perhitungan, dan tautan ke bagian laporan.</p>
+                    <p>ANALISIS AI memuat hasil terbaru yang tersimpan untuk bulan pilihan, sesuai hak akses. Periksa periode dan waktu analisisnya.</p>
                     <p>Stok tanpa HPP setelah konversi dihitung Rp0. Jika riwayat inventaris belum ada, Excel menampilkan keterangan Belum tersedia.</p>
                     <p>Catat hutang pemasok di halaman Keuangan.</p>
                     <p>Penerimaan dan pengeluaran memakai basis kas. Data bulan berjalan sampai hari ini (WIB).</p>

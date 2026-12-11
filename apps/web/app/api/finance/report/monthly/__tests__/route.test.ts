@@ -5,6 +5,7 @@ vi.mock('@/features/keuangan/services/giro-due-reconciliation', () => ({ reconci
 vi.mock('@/lib/rbac/guard', () => ({ requirePermission: mocks.permission, handleAuthError: mocks.authError }));
 vi.mock('@/features/financial-report/services/export-access', () => ({ getFinancialExportAccess: async () => ({ user: await mocks.permission('financial-report.export', 'read'), canReadManualIncome: true, canReadTransactions: true, canReadExpenses: true, canReadCustomers: true, canReadReceivables: true, canReadPurchases: true, canReadInventory: true }) }));
 vi.mock('@/features/financial-report/services/monthly-report', () => ({ getMonthlyFinancialReport: mocks.report }));
+vi.mock('@/features/financial-report/services/monthly-report-analysis', () => ({ loadMonthlyReportAnalysis: async () => ({ status: 'missing' }) }));
 vi.mock('@/lib/logger', () => ({ getLogger: () => ({ error: vi.fn() }) }));
 describe('endpoint bulanan', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-21T03:00:00Z')); vi.clearAllMocks(); mocks.permission.mockResolvedValue({ storeId: 'authorized-store' }); mocks.authError.mockReturnValue(null); mocks.report.mockResolvedValue({ year: 2026, month: 9 }); });
