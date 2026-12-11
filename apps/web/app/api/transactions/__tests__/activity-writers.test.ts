@@ -7,6 +7,7 @@ const { state, user } = vi.hoisted(() => ({
   state: {
     row: {} as Record<string, unknown>,
     activity: [] as Array<Record<string, unknown>>,
+    changes: [] as Array<Record<string, unknown>>,
     failActivity: false,
     paymentsOnLock: null as Array<{ id: string; method: string }> | null,
   },
@@ -52,6 +53,11 @@ vi.mock("@pos/db", () => {
   };
   const tx = {
     transaction,
+    transactionReceiptChange: { create: async ({ data }: { data: Fields }) => {
+      const id = `change-${state.changes.length + 1}`;
+      state.changes.push({ id, ...structuredClone(data) });
+      return { id, createdAt: new Date("2026-12-12T01:00:00Z") };
+    } },
     transactionActivity: {
       createMany: async ({ data }: { data: Fields[] }) => {
         for (const row of data) await insertActivity({ data: row });
@@ -68,7 +74,7 @@ vi.mock("@pos/db", () => {
     db: {
       transaction,
       $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => {
-        const previous = structuredClone({ row: state.row, activity: state.activity });
+        const previous = structuredClone({ row: state.row, activity: state.activity, changes: state.changes });
         try {
           return await callback(tx);
         } catch (error) {
@@ -95,8 +101,11 @@ beforeEach(() => {
     printingSubcategory: null, printingReceipt: null, suratJalan: [], payments: [],
     total: 100, amountPaid: 100, paymentMethod: "CASH", note: null,
     customerId: null, customerName: null, salespersonId: null, salesName: null,
+    invoiceDate: new Date("2026-12-12T00:00:00Z"), items: [], debtPaymentLogs: [],
+    subtotal: 100, discount: 0, tax: 0, taxRate: null, taxMethod: "EXCLUSIVE", change: 0,
   };
   state.activity = [];
+  state.changes = [];
   state.failActivity = false;
   state.paymentsOnLock = null;
 });
@@ -106,10 +115,12 @@ describe("aktivitas transaksi pada Riwayat", () => {
     expect((await patch({ salesName: "Dewi" })).status).toBe(200);
     expect((await patch({ salesName: "Dewi" })).status).toBe(200);
     expect(state.row.salesName).toBe("Dewi");
-    expect(state.activity).toEqual([expect.objectContaining({
+    expect(state.activity.filter(entry => entry.source !== "receipt_change")).toEqual([expect.objectContaining({
       storeId: "store", transactionId: "txn", invoiceNumber: "INV-001",
       source: "transaction", kind: "transaction.edited", actorId: "actor",
     })]);
+    expect(state.activity.filter(entry => entry.source === "receipt_change")).toHaveLength(1);
+    expect(state.changes).toHaveLength(1);
   });
 
   it("mempertahankan rincian pembayaran campuran yang tersimpan sebelum baris dikunci", async () => {
@@ -117,7 +128,7 @@ describe("aktivitas transaksi pada Riwayat", () => {
     state.paymentsOnLock = [{ id: "cash", method: "CASH" }, { id: "card", method: "DEBIT" }];
     expect((await patch({ paymentMethod: "QRIS" })).status).toBe(200);
     expect(state.row.payments).toEqual(state.paymentsOnLock);
-    expect(state.activity).toEqual([expect.objectContaining({ kind: "payment.method_changed", nextValue: "QRIS" })]);
+    expect(state.activity.filter(entry => entry.source !== "receipt_change")).toEqual([expect.objectContaining({ kind: "payment.method_changed", nextValue: "QRIS" })]);
   });
 
   it("membatalkan perubahan saat catatan aktivitas gagal disimpan", async () => {
@@ -130,9 +141,13 @@ describe("aktivitas transaksi pada Riwayat", () => {
   it("membedakan refund dari pengeditan transaksi", async () => {
     expect((await patch({ status: "REFUNDED" })).status).toBe(200);
     expect(state.row.status).toBe("REFUNDED");
-    expect(state.activity).toEqual([expect.objectContaining({
+    expect(state.activity.filter(entry => entry.source === "transaction")).toEqual([expect.objectContaining({
       source: "transaction", kind: "transaction.refunded", transactionId: "txn",
     })]);
+    expect(state.activity.filter(entry => entry.source === "receipt_change")).toEqual([expect.objectContaining({
+      kind: "receipt.changed", receiptChangeId: "change-1", receiptChangeSections: ["payments"],
+    })]);
+    expect(state.changes).toHaveLength(1);
   });
 
   it("mencatat pembatalan draft dengan nomor penawaran dan mengabaikan percobaan ulang", async () => {

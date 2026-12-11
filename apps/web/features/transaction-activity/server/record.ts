@@ -14,6 +14,11 @@ export type TransactionActivityInput = {
   summary?: string | null;
   previousValue?: string | null;
   nextValue?: string | null;
+  occurredAt?: Date;
+  receiptChangeId?: string;
+  receiptChangeSections?: string[];
+  receiptTotalBefore?: number;
+  receiptTotalAfter?: number;
 };
 
 type ActivityWriter = {
@@ -28,12 +33,12 @@ export async function recordTransactionActivity(tx: ActivityWriter, input: Trans
 
 export async function recordTransactionActivities(tx: ActivityWriter, inputs: readonly TransactionActivityInput[]): Promise<void> {
   if (!inputs.length) return;
-  const occurredAt = new Date();
-  const expiresAt = activityExpiresAt(occurredAt);
-  const activityDay = wibDay(occurredAt);
+  const now = new Date();
   const batchSize = 1_000;
   for (let start = 0; start < inputs.length; start += batchSize) {
-    const data = inputs.slice(start, start + batchSize).map((input) => ({
+    const data = inputs.slice(start, start + batchSize).map((input) => {
+      const occurredAt = input.occurredAt ?? now;
+      return {
       storeId: input.storeId,
       transactionId: input.transactionId,
       invoiceNumber: input.invoiceNumber ?? null,
@@ -46,10 +51,17 @@ export async function recordTransactionActivities(tx: ActivityWriter, inputs: re
       summary: input.summary ?? null,
       previousValue: input.previousValue ?? null,
       nextValue: input.nextValue ?? null,
+      ...(input.receiptChangeId ? {
+        receiptChangeId: input.receiptChangeId,
+        receiptChangeSections: input.receiptChangeSections ?? [],
+        receiptTotalBefore: input.receiptTotalBefore ?? null,
+        receiptTotalAfter: input.receiptTotalAfter ?? null,
+      } : {}),
       occurredAt,
-      expiresAt,
-      activityDay,
-    }));
+      expiresAt: activityExpiresAt(occurredAt),
+      activityDay: wibDay(occurredAt),
+    };
+    });
     await tx.transactionActivity.createMany({ skipDuplicates: true, data });
   }
 }

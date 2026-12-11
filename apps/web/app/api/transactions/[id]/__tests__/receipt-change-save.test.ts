@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "sales-account", name: "Rani", role: "SALES", storeId: "store-main" },
   row: {} as Record<string, any>, changes: [] as Record<string, any>[], notifications: [] as Record<string, any>[],
-  failNotification: false, locks: 0,
+  activities: [] as Record<string, any>[], failActivity: false, failNotification: false, locks: 0,
 }));
 vi.mock("@/lib/rbac/guard", () => ({ requirePermission: async () => state.user, handleAuthError: () => null }));
 vi.mock("@pos/db", () => {
@@ -16,12 +16,16 @@ vi.mock("@pos/db", () => {
     update: async ({ data }: any) => { Object.assign(state.row, data); return structuredClone(state.row); },
   };
   const tx = {
-    transactionActivity: { createMany: async () => ({ count: 1 }) },
+    transactionActivity: { createMany: async ({ data }: any) => {
+      if (state.failActivity && data.some((entry: any) => entry.source === "receipt_change")) throw new Error("activity failed");
+      state.activities.push(...structuredClone(data));
+      return { count: data.length };
+    } },
     transaction,
     $queryRaw: async () => { state.locks++; return [{ id: state.row.id }]; },
     transactionReceiptChange: { create: async ({ data }: any) => {
       const entry = { id: `change-${state.changes.length + 1}`, ...structuredClone(data) };
-      state.changes.push(entry); return { id: entry.id };
+      state.changes.push(entry); return { id: entry.id, createdAt: new Date("2026-12-12T01:00:00Z") };
     } },
     user: { findMany: async () => [{ id: "owner" }] },
     notification: { createMany: async ({ data }: any) => {
@@ -31,16 +35,17 @@ vi.mock("@pos/db", () => {
     } },
   };
   return { Prisma: {}, db: { ...tx, $transaction: async (operation: (client: unknown) => Promise<unknown>) => {
-    const previous = structuredClone({ row: state.row, changes: state.changes, notifications: state.notifications });
+    const previous = structuredClone({ row: state.row, changes: state.changes, notifications: state.notifications, activities: state.activities });
     try { return await operation(tx); }
     catch (error) { Object.assign(state, previous); throw error; }
   } } };
 });
 import { PATCH } from "../route";
 
-describe("penyimpanan rincian transaksi dan audit Sales", () => {
+describe("penyimpanan rincian transaksi dan audit", () => {
   beforeEach(() => {
     state.user.role = "SALES"; state.failNotification = false; state.locks = 0; state.changes = []; state.notifications = [];
+    state.failActivity = false; state.activities = [];
     state.row = {
       id: "tx-1", storeId: "store-main", invoiceNumber: "INV-001", invoiceDate: new Date("2026-11-04T02:00:00Z"),
       customerId: null, customerName: "Nama awal", salespersonId: null, salesName: "Rani", note: null,
@@ -77,11 +82,23 @@ describe("penyimpanan rincian transaksi dan audit Sales", () => {
     expect((await save("Nama pending")).status).toBe(200);
     expect(state.changes).toHaveLength(1);
   });
-  it("tetap mengizinkan edit Owner tanpa pemberitahuan perubahan Sales", async () => {
-    state.user.role = "OWNER";
+  it.each(["OWNER", "ADMIN", "CASHIER"])("mencatat edit %s tanpa pemberitahuan perubahan Sales", async role => {
+    state.user.role = role;
     expect((await save("Koreksi Owner")).status).toBe(200);
     expect(state.row.customerName).toBe("Koreksi Owner");
-    expect(state.changes).toEqual([]);
+    expect(state.changes).toHaveLength(1);
+    expect(state.activities.filter(entry => entry.source === "receipt_change")).toEqual([expect.objectContaining({
+      receiptChangeId: "change-1", receiptChangeSections: ["customer"],
+      occurredAt: new Date("2026-12-12T01:00:00Z"),
+    })]);
     expect(state.notifications).toEqual([]);
+  });
+  it("membatalkan edit, audit, dan aktivitas saat event revisi gagal ditulis", async () => {
+    state.user.role = "OWNER";
+    state.failActivity = true;
+    expect((await save("Koreksi Owner")).status).toBe(500);
+    expect(state.row.customerName).toBe("Nama awal");
+    expect(state.changes).toEqual([]);
+    expect(state.activities).toEqual([]);
   });
 });

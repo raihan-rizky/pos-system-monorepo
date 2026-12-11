@@ -33,6 +33,7 @@ vi.mock("@pos/db", () => {
     },
     transaction: {
       findMany: async () => [structuredClone(state.row)],
+      findFirstOrThrow: async () => structuredClone(state.row),
       updateMany: async ({ where, data }: any) => {
         if (where.id !== state.row.id || where.amountPaid !== state.row.amountPaid ||
           (Object.hasOwn(where, "note") && where.note !== state.row.note)) return { count: 0 };
@@ -65,6 +66,10 @@ describe("pelunasan bersamaan dengan perubahan catatan", () => {
     state.row = {
       id: "tx-1", storeId: "store-main", customerId: "customer-1", status: "COMPLETED",
       paymentMethod: "TEMPO", total: 200000, amountPaid: 25000, note: "Catatan lama",
+      invoiceNumber: "INV-001", invoiceDate: new Date("2026-12-12T00:00:00Z"),
+      customerName: "Pelanggan", salesName: "Pemilik", subtotal: 200000, discount: 0,
+      tax: 0, taxRate: null, taxMethod: "EXCLUSIVE", change: 0,
+      items: [], payments: [], debtPaymentLogs: [], printingReceipt: null,
     };
   });
 

@@ -22,6 +22,7 @@ function fixture(storeId = "store-main") {
     },
     changes: [] as Array<Record<string, any>>,
     notifications: [] as Array<Record<string, any>>,
+    activities: [] as Array<Record<string, any>>,
     reads: [] as Array<Record<string, any>>,
     rejectNotification: false,
   };
@@ -41,7 +42,11 @@ function fixture(storeId = "store-main") {
     transactionReceiptChange: { create: async ({ data }: any) => {
       const entry = { id: `change-${state.changes.length + 1}`, ...structuredClone(data) };
       state.changes.push(entry);
-      return { id: entry.id };
+      return { id: entry.id, createdAt: new Date("2026-12-12T01:00:00Z") };
+    } },
+    transactionActivity: { createMany: async ({ data }: any) => {
+      state.activities.push(...structuredClone(data));
+      return { count: data.length };
     } },
     user: { findMany: async ({ where }: any) => owners.filter(owner =>
       owner.role === where.role && owner.isActive === where.isActive &&
@@ -56,15 +61,15 @@ function fixture(storeId = "store-main") {
   return { state, tx, storeId };
 }
 
-describe("riwayat perubahan nota Sales", () => {
+describe("riwayat perubahan nota", () => {
   it.each(["COMPLETED", "DP"])("mencatat perubahan Sales pada %s", status => {
     expect(shouldRecordReceiptChange(sales, status)).toBe(true);
   });
   it.each(["DRAFT", "PENDING_APPROVAL", "VOIDED", "REFUNDED", "REJECTED"])("mengabaikan status %s", status => {
     expect(shouldRecordReceiptChange(sales, status)).toBe(false);
   });
-  it.each(["OWNER", "ADMIN", "CASHIER", "INVENTORY"])("mengabaikan perubahan akun %s", role => {
-    expect(shouldRecordReceiptChange({ ...sales, role }, "COMPLETED")).toBe(false);
+  it.each(["OWNER", "ADMIN", "CASHIER", "INVENTORY"])("mencatat akun %s yang sudah lolos izin endpoint", role => {
+    expect(shouldRecordReceiptChange({ ...sales, role }, "COMPLETED")).toBe(true);
   });
 
   it("menyimpan nilai nota sebelum dan sesudah serta pemberitahuan untuk Owner toko yang aktif", async () => {
@@ -136,12 +141,13 @@ describe("riwayat perubahan nota Sales", () => {
     expect(state.notifications[0].body).toContain("dokumen percetakan");
   });
 
-  it("menolak riwayat di helper untuk perubahan bukan Sales walaupun isinya berbeda", async () => {
+  it("mencatat perubahan Owner tanpa mengirim notifikasi Sales", async () => {
     const { state, tx, storeId } = fixture();
     const before = await captureReceiptSnapshot(tx, storeId, "tx-1");
     state.row.customerName = "Koreksi Owner";
     await recordReceiptChange(tx, { storeId, transactionId: "tx-1", actor: { ...sales, role: "OWNER" }, before });
-    expect(state.changes).toEqual([]);
+    expect(state.changes).toHaveLength(1);
+    expect(state.activities).toHaveLength(1);
     expect(state.notifications).toEqual([]);
   });
 
