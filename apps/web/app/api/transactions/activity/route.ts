@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   try {
     const viewer = await requireTransactionActivityViewer();
     const query = parseActivityQuery(new URL(request.url).searchParams);
-    return NextResponse.json(await listTransactionActivities(viewer.storeId, query), {
+    return NextResponse.json(await listTransactionActivities(viewer.storeId, query, { allowReceiptChanges: viewer.role === "OWNER" }), {
       headers: { "Cache-Control": "no-store, private" },
     });
   } catch (error) {
