@@ -436,13 +436,14 @@ function compareCollections<T>(
   identity: (item: T) => string,
   section: (item: T, key: string) => ReceiptSection,
   prefix: string,
+  matchingValue: (item: T) => unknown = item => item,
 ): ReceiptDifferenceGroup[] {
   const remainingAfter = new Set(after.map((_, index) => index));
   const remainingBefore: number[] = [];
   // Resolve unchanged duplicates first; only pair the leftovers when the identity is unambiguous.
   before.forEach((item, index) => {
     const exact = [...remainingAfter].find(
-      (candidate) => canonical(item) === canonical(after[candidate]),
+      (candidate) => canonical(matchingValue(item)) === canonical(matchingValue(after[candidate])),
     );
     if (exact !== undefined) remainingAfter.delete(exact);
     else remainingBefore.push(index);
@@ -526,6 +527,7 @@ export function compareReceiptSnapshots(
       line.id ? `line:${line.id}` : line.name ? `name:${line.name}` : "",
     printingLineSection,
     "printing-line",
+    line => Object.fromEntries(Object.entries(line).filter(([key]) => key !== "id")),
   );
   return [...items, ...scalar, ...lines];
 }
