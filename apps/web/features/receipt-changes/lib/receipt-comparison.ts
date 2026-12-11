@@ -28,6 +28,8 @@ export type ReceiptDifferenceGroup = {
   title: string;
   category: ReceiptCategory;
   kind?: "added" | "removed";
+  beforeIndex?: number;
+  afterIndex?: number;
   fields: Array<{ key: string; label: string; before: string; after: string }>;
 };
 
@@ -471,7 +473,7 @@ function compareCollections<T>(
         ? compareSections(section(item, key), undefined, key, "removed")
         : compareSections(section(item, key), section(after[match], key), key);
     if (match !== undefined) remainingAfter.delete(match);
-    if (group) result.push(group);
+    if (group) result.push({ ...group, beforeIndex: index, ...(match === undefined ? {} : { afterIndex: match }) });
   });
   remainingAfter.forEach((index) => {
     const key = `${prefix}:after:${index}`;
@@ -481,7 +483,7 @@ function compareCollections<T>(
       key,
       "added",
     );
-    if (group) result.push(group);
+    if (group) result.push({ ...group, afterIndex: index });
   });
   return result;
 }
