@@ -50,11 +50,13 @@ Sistem akan memunculkan peringatan jika:
 
 ## Ekspor Laporan Keuangan
 
-### Excel bulanan delapan sheet
+### Excel bulanan sembilan sheet
 
-Klik **Ekspor** di halaman Laporan Keuangan. Pilihan awal **Laporan bulanan · Excel 8 sheet** menyediakan pilihan bulan dan tahun, termasuk bulan lampau. Periode menggunakan WIB; bulan berjalan memuat data sampai hari ini dan bulan mendatang belum dapat dipilih.
+Sheet **ANALISIS AI** memuat hasil bulanan terbaru yang sudah tersimpan untuk toko dan bulan pilihan, sesuai hak akses. Baca kesimpulan, temuan, angka pendukung, dan saran; periksa periode dan waktu analisis karena angkanya bisa berbeda dari laporan saat ini. Jika hasil atau akses belum tersedia, sheet menampilkan keterangannya. Ekspor tidak membuat analisis baru.
 
-Klik **Unduh Excel** untuk mendapatkan **LAP KEU**, **BERSIH**, **nama bulan**, **RC nama bulan**, **RP nama bulan**, **PENGELUARAN BELANJA**, **PIUTANG & HUTANG**, dan **PANDUAN**. Sheet Gaji dan Pengeluaran Non Teladan tidak disertakan, tetapi biaya gaji yang tercatat tetap masuk pengeluaran.
+Klik **Ekspor** di halaman Laporan Keuangan. Pilihan awal **Laporan bulanan · Excel 9 sheet** menyediakan pilihan bulan dan tahun, termasuk bulan lampau. Periode menggunakan WIB; bulan berjalan memuat data sampai hari ini dan bulan mendatang belum dapat dipilih.
+
+Klik **Unduh Excel** untuk mendapatkan **LAP KEU**, **BERSIH**, **nama bulan**, **RC nama bulan**, **RP nama bulan**, **PENGELUARAN BELANJA**, **PIUTANG & HUTANG**, **PANDUAN**, dan **ANALISIS AI**. Sheet Gaji dan Pengeluaran Non Teladan tidak disertakan, tetapi biaya gaji yang tercatat tetap masuk pengeluaran.
 
 **Modal awal** memakai nilai inventaris akhir bulan sebelumnya, dan **stok akhir** memakai nilai inventaris akhir periode. Stok bersama diurai dari satuan terbesar ke terkecil memakai HPP tiap satuan dan dihitung sekali. HPP kosong dikonversi otomatis dari satuan terkecil yang memiliki HPP; stok yang masih tanpa HPP setelah konversi dihitung Rp0. Stok negatif tidak mengurangi total. Riwayat sebelum pencatatan tersedia tetap kosong, bukan nol. Hutang berasal dari catatan di halaman Keuangan dan berkurang sesuai tanggal pembayaran. Jumlah harta = modal awal + piutang − hutang − stok akhir.
 

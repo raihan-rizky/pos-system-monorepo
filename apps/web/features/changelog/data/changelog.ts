@@ -3,6 +3,28 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "analisis-ai-excel-bulanan-20261211",
+    date: "2026-12-12",
+    revision: 1,
+    kind: "improvement",
+    impact: "minor",
+    title: "Hasil AI ikut dalam Excel bulanan",
+    summary: "Baca kesimpulan, temuan, dan saran pada sheet ANALISIS AI. Hasil terbaru yang tersimpan untuk bulan pilihan disertakan sesuai hak akses, lengkap dengan periode dan waktu analisis.",
+    highlight: { title: "Hasil AI di Excel bulanan", summary: "Baca hasil analisis tersimpan melalui sheet ANALISIS AI di Excel bulanan." },
+    area: "Laporan Keuangan",
+    href: "/financial-report",
+    visual: "financial",
+    screenshot: {
+      src: "/images/changelog/analisis-ai-excel-bulanan.png",
+      alt: "Dialog ekspor laporan bulanan dengan sembilan sheet termasuk ANALISIS AI dan keterangan hasil tersimpan, tanpa data transaksi.",
+    },
+    steps: [
+      { title: "Buka ekspor bulanan", detail: "Di Laporan Keuangan, klik Ekspor dan pilih Laporan bulanan · Excel 9 sheet." },
+      { title: "Pilih bulan dan unduh", detail: "Pilih bulan dan tahun yang diinginkan, lalu klik Unduh Excel." },
+      { title: "Baca ANALISIS AI", detail: "Buka sheet ANALISIS AI dan periksa periode, waktu analisis, kesimpulan, serta saran. Jika hasil atau akses belum tersedia, baca keterangannya." },
+    ],
+  },
+  {
     id: "pembayaran-tercatat-ikuti-jadwal-20261207",
     date: "2026-12-07",
     revision: 1,

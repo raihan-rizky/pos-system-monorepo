@@ -31,8 +31,8 @@ function archiveText(bytes: Uint8Array, path: string): string {
 }
 
 describe("monthly workbook", () => {
-  it("appends a guide after the seven ordered month-specific reports and rejects invalid months", () => {
-    expect(monthlySheetNames(9)).toEqual(["LAP KEU", "BERSIH", "SEPTEMBER", "RC SEPTEMBER", "RP SEPTEMBER", "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN"]);
+  it("appends the guide and saved AI analysis after the seven ordered reports and rejects invalid months", () => {
+    expect(monthlySheetNames(9)).toEqual(["LAP KEU", "BERSIH", "SEPTEMBER", "RC SEPTEMBER", "RP SEPTEMBER", "PENGELUARAN BELANJA", "PIUTANG & HUTANG", "PANDUAN", "ANALISIS AI"]);
     expect(monthlySheetNames(8)[2]).toBe("AGUSTUS");
     expect(() => monthlySheetNames(0)).toThrow();
     expect(() => monthlySheetNames(13)).toThrow();
@@ -330,7 +330,7 @@ describe("monthly workbook", () => {
   it("prints a colorful guide with internal links and leaves its side columns unfrozen", () => {
     const bytes = serializeMonthlyWorkbook(report());
     const wb = buildMonthlyWorkbook(report());
-    expect(wb.SheetNames.at(-1)).toBe("PANDUAN");
+    expect(wb.SheetNames[7]).toBe("PANDUAN");
     const guide = wb.Sheets.PANDUAN;
     expect(guide).toBeDefined();
     expect(guide.A2.s.fill.fgColor.rgb).toBe("0160A1");
@@ -342,7 +342,7 @@ describe("monthly workbook", () => {
     expect(xml).toContain("<hyperlink ");
     const definitions = archiveText(bytes, "xl/workbook.xml");
     const reopened = XLSX.read(bytes, { type: "array" });
-    expect(reopened.Workbook?.Names).toContainEqual({ Name: "_xlnm.Print_Area", Sheet: 7, Ref: "'PANDUAN'!$A$1:$L$66" });
+    expect(reopened.Workbook?.Names).toContainEqual({ Name: "_xlnm.Print_Area", Sheet: 7, Ref: "'PANDUAN'!$A$1:$L$74" });
     expect(definitions).not.toContain("#REF!");
   });
 });

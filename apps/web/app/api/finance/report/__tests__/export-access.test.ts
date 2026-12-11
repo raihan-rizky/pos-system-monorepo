@@ -8,6 +8,7 @@ vi.mock("@/features/rbac/helpers/rbac-server", () => ({ getGlobalRolePermissions
 vi.mock("@pos/db", () => ({ db: { transaction: { findMany: mocks.sales }, expense: { findMany: mocks.expenses }, manualIncome: { findMany: mocks.manual },
   customerReceivable: { findMany: async () => [] }, $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({ expense: { findMany: mocks.expenses }, supplierPayable: { findMany: async () => [] } }) } }));
 vi.mock("@/features/financial-report/services/monthly-report", () => ({ getMonthlyFinancialReport: mocks.report }));
+vi.mock("@/features/financial-report/services/monthly-report-analysis", () => ({ loadMonthlyReportAnalysis: async () => ({ status: "missing" }) }));
 import { GET as journal } from "../journal/route";
 import { GET as monthly } from "../monthly/route";
 import { getFinancialExportAccess } from "@/features/financial-report/services/export-access";

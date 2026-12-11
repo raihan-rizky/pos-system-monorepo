@@ -70,9 +70,10 @@ try {
     await page.getByLabel("Tahun", { exact: true }).fill("2026");
     await page.getByLabel("Bulan", { exact: true }).selectOption("9");
     await expect(dialog.getByText("1–30 September 2026", { exact: true })).toBeVisible();
-    assert.equal(await page.getByRole("list", { name: "Delapan sheet Excel" }).getByRole("listitem").count(), 8);
+    assert.equal(await page.getByRole("list", { name: "Sembilan sheet Excel" }).getByRole("listitem").count(), 9);
+    await expect(dialog.getByText("ANALISIS AI", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Modal awal, stok akhir, dan hutang diambil otomatis dari data yang tersedia.", { exact: true })).toBeVisible();
-    await expect(dialog.getByText(/Riwayat inventaris sebelum pencatatan/)).toBeVisible();
+    await expect(dialog.getByText(/Jika riwayat inventaris belum ada/)).toBeVisible();
     for (let index = 0; index < 14; index++) {
       await page.keyboard.press("Tab");
       const focus = await dialog.evaluate(element => ({ inside: element.contains(document.activeElement), active: document.activeElement?.tagName, id: document.activeElement?.id }));
@@ -144,7 +145,7 @@ try {
     await expect(page.getByRole("button", { name: "Unduh Excel", exact: true })).toBeInViewport();
     const scrollable = dialog.locator("form > div").first();
     await scrollable.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    await expect(dialog.getByText(/Riwayat inventaris sebelum pencatatan/)).toBeInViewport();
+    await expect(dialog.getByText(/Jika riwayat inventaris belum ada/)).toBeInViewport();
     await scrollable.evaluate(element => { element.scrollTop = 0; });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await dialog.evaluate(element => element.getBoundingClientRect().height <= innerHeight), true);
@@ -155,7 +156,7 @@ try {
     await page.getByRole("button", { name: "Tutup", exact: true }).click();
     await expect(trigger).toBeFocused();
     assert.deepEqual(errors, []);
-    process.stdout.write(`PASS ${width}px: WIB, 8 sheets, keyboard/focus/Escape, busy guard, error/retry/download, all journal/PDF periods, responsive controls\n`);
+    process.stdout.write(`PASS ${width}px: WIB, 9 sheets including AI, keyboard/focus/Escape, busy guard, error/retry/download, all journal/PDF periods, responsive controls\n`);
     await page.close();
   }
 } finally { await browser.close(); }

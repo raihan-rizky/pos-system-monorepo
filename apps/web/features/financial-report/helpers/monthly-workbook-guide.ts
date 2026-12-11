@@ -9,13 +9,13 @@ type Palette = (typeof MONTHLY_CONTENT_PALETTES)[keyof typeof MONTHLY_CONTENT_PA
 export function buildMonthlyGuide({ monthName, debtRow, period, followsKeuangan }: GuideContext): WorkSheet {
   const { brand, brandDeep, success, accent, input, surface } = MONTHLY_CONTENT_PALETTES;
   const sheet: WorkSheet = {
-    "!ref": "A1:L66",
+    "!ref": "A1:L74",
     "!cols": Array.from({ length: 12 }, () => ({ wch: 10 })),
-    "!rows": Array.from({ length: 66 }, () => ({ hpt: 20 })),
+    "!rows": Array.from({ length: 74 }, () => ({ hpt: 20 })),
     "!merges": [],
     "!margins": { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
   };
-  for (let row = 0; row < 66; row++) {
+  for (let row = 0; row < 74; row++) {
     for (let col = 0; col < 12; col++) {
       sheet[utils.encode_cell({ r: row, c: col })] = {
         t: "s", v: "", s: { fill: { fgColor: { rgb: "FFFFFF" } }, font: { name: "Calibri", sz: 12, color: { rgb: surface.ink } } },
@@ -99,5 +99,8 @@ export function buildMonthlyGuide({ monthName, debtRow, period, followsKeuangan 
   block("A60:F62", "Kategori Gaji/Mingguan\nHanya kategori Gaji/Mingguan masuk kolom gaji. Gaji dan kategori lain masuk Nilai. Unduh ulang setelah mengubah kategori; total dihitung sekali.", brand);
   block("G60:L62", "Sisa giro termasuk hutang\nPembayaran mengurangi hutang sesuai tanggal bayar. Riwayat lama perlu diperiksa di Keuangan.", accent);
   block("A64:L66", "Sudah siap disimpan?\nCek bulan, saldo yang tersedia, dan hasilnya. Hasil positif berarti ada sisa uang; hasil negatif berarti pengeluaran lebih besar.", success);
+  block("A68:L68", "06  Baca hasil AI tersimpan", brand, { solid: true, size: 13, target: link("ANALISIS AI", "A1") });
+  block("A70:L72", "Sheet ANALISIS AI memuat hasil terbaru yang tersimpan untuk bulan laporan, sesuai hak akses. Baca kesimpulan, temuan per bagian, angka pendukung, dan saran tindakan.", brand);
+  block("A73:L74", "Periksa periode dan waktu analisis. Angka tersimpan bisa berbeda dari laporan terkini. Jika hasil belum tersedia, sheet menampilkan keterangannya.", accent);
   return sheet;
 }

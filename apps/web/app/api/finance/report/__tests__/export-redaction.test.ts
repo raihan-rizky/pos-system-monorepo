@@ -3,6 +3,7 @@ vi.mock("@/features/keuangan/services/giro-due-reconciliation", () => ({ reconci
 import { buildDefaultRolePermissions } from "@/features/rbac/helpers/rbac-core";
 import * as XLSX from "xlsx-js-style";
 import { buildMonthlyWorkbook, serializeMonthlyWorkbook } from "@/features/financial-report/helpers/monthly-workbook";
+vi.mock("@/features/financial-report/services/monthly-report-analysis", () => ({ loadMonthlyReportAnalysis: async () => ({ status: "missing" }) }));
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), permissions: vi.fn(), sales: vi.fn(), expenses: vi.fn(), manual: vi.fn(), receivables: vi.fn(), report: vi.fn() }));
 vi.mock(import("@/lib/rbac/guard"), async original => ({ ...await original(), getCurrentUser: mocks.user }));
@@ -82,7 +83,7 @@ describe.each(["admin", "sales", "preview"] as const)("rincian ekspor untuk %s",
     expect(JSON.stringify(journalBody)).toContain("INV-SECRET");
     expect(JSON.stringify(journalBody)).toContain("Catatan Rahasia");
     const monthlyBody = await (await monthly(new Request(monthlyUrl + suffix))).json();
-    expect(monthlyBody).toEqual(report);
+    expect(monthlyBody).toEqual({ ...report, aiAnalysis: { status: "missing" } });
     expect(JSON.stringify(buildMonthlyWorkbook(monthlyBody))).toContain("INV-SECRET");
     const savedWorkbook = XLSX.read(serializeMonthlyWorkbook(monthlyBody), { type: "array", cellStyles: true });
     expect(JSON.stringify(savedWorkbook)).toContain("INV-SECRET");
