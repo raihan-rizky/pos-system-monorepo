@@ -13,4 +13,13 @@ describe("keadaan awal halaman perubahan nota", () => {
     expect(html).toContain('href="/history"');
     expect(html).toContain("Perubahan nota");
   });
+  it("keeps the validated activity filters in the return link", () => {
+    const html = renderToStaticMarkup(<ReceiptChangesPage transactionId="invoice-demo" returnTo="/history?tab=aktivitas&source=receipt_change&section=note" />);
+    expect(html).toContain('href="/history?tab=aktivitas&amp;source=receipt_change&amp;section=note"');
+  });
+  it("discards external return destinations", () => {
+    const html = renderToStaticMarkup(<ReceiptChangesPage transactionId="invoice-demo" returnTo="https://example.com" />);
+    expect(html).toContain('href="/history"');
+    expect(html).not.toContain("https://example.com");
+  });
 });

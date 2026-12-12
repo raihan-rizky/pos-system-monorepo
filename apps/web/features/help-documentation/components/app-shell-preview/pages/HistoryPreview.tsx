@@ -51,6 +51,17 @@ function HistoryActivityHelpPreview({ ctx }: { ctx: PreviewContext }) {
 export function HistoryPreview(ctx: PreviewContext) {
   if (activityTargets.includes(ctx.activeTarget)) return <HistoryActivityHelpPreview ctx={ctx} />;
 
+  if (ctx.activeTarget === "history-receipt-preview") {
+    return <PreviewPageRoot ctx={ctx} className="bg-surface-50 p-6">
+      <GuideTarget ctx={ctx} target="history-receipt-preview" className="space-y-3">
+        <PreviewHeader title="Pratinjau perubahan nota" subtitle="Data contoh: pilih revisi, lalu bandingkan Sebelum dan Sesudah." icon={WalletCards} />
+        {/* The image documents the actual preview with synthetic receipt data. */}
+        <img src="/images/changelog/pratinjau-perubahan-nota.png" alt="Data contoh struk dengan penanda perubahan dan rincian sebelum serta sesudah" width={1380} height={868} loading="lazy" className="h-auto w-full rounded-xl border border-surface-200" />
+        <p className="text-xs text-surface-700">Klik rincian bernomor untuk menemukan bagian yang berubah. Gunakan Sesuaikan lebar atau kontrol ukuran untuk membaca struk.</p>
+      </GuideTarget>
+    </PreviewPageRoot>;
+  }
+
   if (ctx.activeTarget === "history-receipt-comparison") {
     return (
       <PreviewPageRoot ctx={ctx} className="bg-surface-50 p-8">

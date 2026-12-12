@@ -70,14 +70,20 @@ describe("perbandingan versi nota", () => {
   });
   it("memberi penjelasan bila belum ada versi tersimpan", () => {
     const html = renderToStaticMarkup(<ReceiptChangeComparison changes={[]} />);
-    expect(html).toContain("Belum ada perubahan Sales yang tercatat");
+    expect(html).toContain("Belum ada perubahan yang tercatat");
   });
   it("memberi penjelasan saat ID notifikasi tidak ditemukan", () => {
     const html = renderToStaticMarkup(
       <ReceiptChangeComparison changes={changes} initialChangeId="missing" />,
     );
     expect(html).toContain("Perubahan yang diminta tidak ditemukan");
-    expect(html).toContain("Koreksi terbaru");
+    expect(html).not.toContain("Koreksi terbaru");
+    expect(html).toContain("Pilih revisi");
+  });
+  it("offers a receipt preview for the selected revision", () => {
+    const html = renderToStaticMarkup(<ReceiptChangeComparison changes={changes} initialChangeId="first" onPreview={() => {}} />);
+    expect(html).toContain("Pratinjau struk");
+    expect(html).not.toContain("perubahan Sales pertama");
   });
   it("membedakan tanggal nota yang berubah dalam menit yang sama", () => {
     const change = {

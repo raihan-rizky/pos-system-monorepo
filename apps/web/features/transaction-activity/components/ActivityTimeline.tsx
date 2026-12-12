@@ -7,12 +7,13 @@ import type { TransactionActivityEvent } from "../types";
 import { activityChangeLabel, activityDateKey, activityShortDateLabel, activitySources, activityTimeLabel } from "./activity-display";
 import { ActivityListState } from "./ActivityListState";
 import styles from "./TransactionActivityView.module.css";
+import { ReceiptActivityDetails } from "./ReceiptActivityDetails";
 
 export const timelineDesktopMedia = "(min-width: 1024px)";
 
 export function ActivityTimeline({
   id, selection, entries, arrivals, loading, error, loadingMore, hasMore,
-  onClose, onRetry, onMore, onOnlyInvoice,
+  onClose, onRetry, onMore, onOnlyInvoice, canViewReceiptChanges = false, returnTo, onPreview, suspended = false,
 }: {
   id: string;
   selection: TransactionActivityEvent | null;
@@ -26,6 +27,10 @@ export function ActivityTimeline({
   onRetry: () => void;
   onMore: () => void;
   onOnlyInvoice: (number: string) => void;
+  canViewReceiptChanges?: boolean;
+  returnTo?: string;
+  onPreview?: (entry: TransactionActivityEvent) => void;
+  suspended?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -34,7 +39,7 @@ export function ActivityTimeline({
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!element || !selectedId) return;
+    if (!element || !selectedId || suspended) return;
     const desktop = window.matchMedia(timelineDesktopMedia);
     function show() {
       if (!element) return;
@@ -49,7 +54,7 @@ export function ActivityTimeline({
       desktop.removeEventListener("change", show);
       if (element.open) element.close();
     };
-  }, [selectedId]);
+  }, [selectedId, suspended]);
 
   return (
     <dialog
@@ -128,6 +133,7 @@ export function ActivityTimeline({
                           {activityShortDateLabel(activityDateKey(entry.occurredAt))} · {activityTimeLabel(entry.occurredAt)} WIB
                         </time>
                         {entry.summary && <p className="text-xs leading-relaxed text-surface-700">{entry.summary}</p>}
+                        {canViewReceiptChanges && entry.source === "receipt_change" && <ReceiptActivityDetails entry={entry} returnTo={returnTo} onPreview={onPreview} />}
                         {previous && next ? (
                           <div
                             role="group"

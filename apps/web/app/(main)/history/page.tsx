@@ -4,6 +4,7 @@ import { parseReceiptHistoryParams } from "@/features/transaction-history/helper
 import { HistoryActivityTabs } from "@/features/transaction-activity/components/HistoryActivityTabs";
 import { TransactionActivityView } from "@/features/transaction-activity/components/TransactionActivityView";
 import HistoryClientPage from "./HistoryClientPage";
+import { parseActivityNavigation } from "@/features/transaction-activity/lib/activity-navigation";
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -23,12 +24,19 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       if (canAccessHistory && canReadActivity) {
         const storeId = user.storeId || "store-main";
         if (params.tab === "aktivitas") {
+          const navigationParams = new URLSearchParams();
+          for (const [name, value] of Object.entries(params)) {
+            if (typeof value === "string") navigationParams.append(name, value);
+            else if (Array.isArray(value)) for (const item of value) navigationParams.append(name, item);
+          }
           return (
             <TransactionActivityView
               key={`${user.id}:${storeId}`}
               userId={user.id}
               storeId={storeId}
               initialSearch={initialSearch.slice(0, 80)}
+              initialNavigation={parseActivityNavigation(navigationParams) ?? undefined}
+              canViewReceiptChanges={user.role === "OWNER"}
               activityTabs={<HistoryActivityTabs active="Aktivitas" />}
             />
           );

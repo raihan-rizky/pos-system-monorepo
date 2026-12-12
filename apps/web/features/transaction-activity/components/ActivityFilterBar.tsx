@@ -7,6 +7,7 @@ import { TRANSACTION_ACTIVITY_SOURCES, type TransactionActivityPage } from "../t
 import { activityDateLabel, activitySources } from "./activity-display";
 import type { ActivityFilters } from "./useTransactionActivity";
 import styles from "./TransactionActivityView.module.css";
+import { RECEIPT_CHANGE_SECTIONS, RECEIPT_CHANGE_SECTION_LABELS } from "../../receipt-changes/lib/receipt-change-description";
 
 type DateRange = Pick<ActivityFilters, "dateFrom" | "dateTo">;
 
@@ -139,13 +140,14 @@ function ActivityDateRange({
 }
 
 export function ActivityFilterBar({
-  filters, kinds, today, searchRef, onChange,
+  filters, kinds, today, searchRef, onChange, canViewReceiptChanges = false,
 }: {
   filters: ActivityFilters;
   kinds?: TransactionActivityPage["kinds"];
   today: string;
   searchRef: Ref<HTMLInputElement>;
   onChange: (next: Partial<ActivityFilters>, debounce?: boolean) => void;
+  canViewReceiptChanges?: boolean;
 }) {
   const kindValue = filters.kind ? `${filters.source}:${filters.kind}` : filters.source;
   const kindsByValue = new Map(kinds?.map((option) => [`${option.source}:${option.kind}`, option]));
@@ -176,7 +178,7 @@ export function ActivityFilterBar({
           className={`${control} appearance-none pl-9 pr-7`}
         >
           <option value="">Semua jenis</option>
-          {TRANSACTION_ACTIVITY_SOURCES.map((source) => (
+          {TRANSACTION_ACTIVITY_SOURCES.filter(source => source !== "receipt_change" || canViewReceiptChanges).map((source) => (
             <optgroup key={source} label={activitySources[source].label}>
               <option value={source}>Semua {activitySources[source].label.toLowerCase()}</option>
               {Array.from(kindsByValue).filter(([, option]) => option.source === source).map(([value, { label }]) => (
@@ -200,6 +202,13 @@ export function ActivityFilterBar({
         />
       </label>
       <ActivityDateRange value={filters} today={today} onChange={onChange} />
+      {canViewReceiptChanges && filters.source === "receipt_change" && <label className="min-w-0 text-xs font-medium text-surface-700">
+        Bagian yang berubah
+        <select aria-label="Bagian nota yang berubah" value={filters.section ?? ""} onChange={event => onChange({section: event.target.value})} className={`${control} mt-1 px-3`}>
+          <option value="">Semua bagian nota</option>
+          {RECEIPT_CHANGE_SECTIONS.map(section => <option key={section} value={section}>{RECEIPT_CHANGE_SECTION_LABELS[section]}</option>)}
+        </select>
+      </label>}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import type { PrintingReceipt } from "../types";
 import type { PrintingReceiptPayment } from "../layout";
 import { PrintingReceiptView } from "./PrintingReceiptView";
 import { ProcessedPrintingReceiptEditor } from "./ProcessedPrintingReceiptEditor";
+import { ReceiptHistoryPreview } from "../../receipt-changes/components/ReceiptHistoryPreview";
+import { useReceiptHistoryPreview } from "../../receipt-changes/components/useReceiptHistoryPreview";
 
 const EDITABLE_PROCESSED_STATUSES = new Set(["COMPLETED", "DP", "PENDING_APPROVAL"]);
 
@@ -32,6 +34,7 @@ export function PrintingReceiptModal({ open, onClose, onReceiptUpdated, receipt,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isDraft = isPrintingReceiptDraft(receipt, transaction);
+  const history = useReceiptHistoryPreview(receipt.transactionId, open && !isDraft);
   const [editing, setEditing] = useState<{ receipt: PrintingReceipt; scope: string } | null>(null);
   const [returnFocus, setReturnFocus] = useState(false);
   const mounted = useRef(true);
@@ -95,10 +98,11 @@ export function PrintingReceiptModal({ open, onClose, onReceiptUpdated, receipt,
     }
   };
   return <>
-    <Modal open={open && !activeEdit} onClose={onClose} title={`Nota ${receipt.subcategory} · ${receipt.number}`} size="full">
+    <Modal open={open && !activeEdit && !history.active} onClose={onClose} title={`Nota ${receipt.subcategory} · ${receipt.number}`} size="full">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <p className="text-sm text-surface-600">{isDraft ? "Pratinjau draft. Proses pembayaran terlebih dahulu untuk mencetak atau mengunduh PDF." : "Nota transaksi tersimpan. Pembayaran terbaru tercermin pada jumlah dan sisa."}</p>
         <div className="flex flex-wrap gap-2">
+          {history.allowed && !isDraft && <Button variant="secondary" onClick={history.show} autoFocus={history.returnFocus}>Perubahan nota</Button>}
           {canEdit && <Button variant="danger" size="sm" loading={busy} autoFocus={returnFocus} onClick={() => void openEdit()}><Pencil size={16} />Edit nota</Button>}
           <Button variant="secondary" size="sm" loading={busy} disabled={isDraft} onClick={() => void exportReceipt(false)}><Download size={16} />Unduh PDF</Button>
           <Button size="sm" loading={busy} disabled={isDraft} onClick={() => void exportReceipt(true)}><Printer size={16} />Cetak</Button>
@@ -110,5 +114,6 @@ export function PrintingReceiptModal({ open, onClose, onReceiptUpdated, receipt,
       </div>
     </Modal>
     {activeEdit && <ProcessedPrintingReceiptEditor key={activeEdit.id} receipt={activeEdit} onClose={closeEdit} onSaved={savedEdit} canAddPayment={canAddProcessedPayment} />}
+    {history.active && receipt.transactionId && <ReceiptHistoryPreview transactionId={receipt.transactionId} onClose={history.close} />}
   </>;
 }

@@ -154,7 +154,7 @@ export function PrintingReceiptView({ receipt, transaction, editable = false, al
       <section className="printing-receipt-sheet" data-receipt-page aria-label={`Halaman nota ${page.pageIndex + 1} dari ${page.pageCount}`}
         style={{ width: `${layout.width * 4}px`, height: `${layout.height * 4}px`, transform: `scale(${zoom})` }}>
         {/* The original artwork is decorative; every writable field has its own accessible label. */}
-        <img className="printing-receipt-artwork" src={layout.artwork} alt="" aria-hidden="true" draggable={false} />
+        <img className="printing-receipt-artwork" src={layout.artwork} width={layout.width * 4} height={layout.height * 4} alt="" aria-hidden="true" draggable={false} />
         {layout.numberMask && <div aria-hidden="true" className="printing-receipt-number-mask" style={{ left: layout.numberMask.x * 4, top: layout.numberMask.y * 4, width: layout.numberMask.width * 4, height: layout.numberMask.height * 4 }} />}
         <svg data-receipt-table aria-hidden="true" focusable="false" className="printing-receipt-table"
           viewBox={`${page.table.x - .25} ${page.table.y - .25} ${page.table.width + .5} ${page.table.height + .5}`}
@@ -233,7 +233,7 @@ export function PrintingReceiptView({ receipt, transaction, editable = false, al
       <section className="printing-receipt-sheet" aria-label={`Lampiran nota ${index + 1} dari ${presentation.appendixPages.length}`} style={{ width: layout.width * 4, height: layout.height * 4, transform: `scale(${zoom})` }}>
         <h3 className="absolute m-0 whitespace-pre font-bold" style={{ left: 40, width: layout.width * 4 - 80, textAlign: "center", top: (12 - presentation.appendixTitleFontSize / 2.83465 * 0.83) * 4, fontSize: presentation.appendixTitleFontSize * 4 / 2.83465, lineHeight: 1.12 }}>{presentation.appendixTitleLines.join("\n")}</h3>
         <p className="absolute m-0" style={{ left: 40, top: (presentation.appendixSubtitleY - 8 / 2.83465 * 0.83) * 4, fontSize: 8 * 4 / 2.83465 }}>Rincian lengkap dan keterangan tambahan</p>
-        {page.lines.map((line, lineIndex) => <p key={lineIndex} className="absolute m-0 whitespace-pre" style={{ left: 40, width: layout.width * 4 - 80, textAlign: line.align ?? "left", top: (line.y - 2.6) * 4, fontWeight: line.bold ? 700 : 400, fontSize: 9 * 4 / 2.83465, lineHeight: 1.12 }}>{line.text}</p>)}
+        {page.lines.map((line, lineIndex) => <p key={lineIndex} data-receipt-appendix-field={line.fieldKey} className="absolute m-0 whitespace-pre" style={{ left: 40, width: layout.width * 4 - 80, textAlign: line.align ?? "left", top: (line.y - 2.6) * 4, fontWeight: line.bold ? 700 : 400, fontSize: 9 * 4 / 2.83465, lineHeight: 1.12 }}>{line.text}</p>)}
         <span className="absolute" style={{ right: 40, bottom: 20, fontSize: 8 * 4 / 2.83465 }}>Lampiran {index + 1}/{presentation.appendixPages.length}</span>
         {watermark && <span className="printing-receipt-watermark" aria-label={`Status lampiran nota: ${watermark}`}>{watermark}</span>}
       </section>

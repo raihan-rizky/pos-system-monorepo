@@ -83,9 +83,11 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
             }
           }
           window.EventSource = TestEventSource;
+          window.activityAccess = {role:"OWNER",userId:"owner-1",storeId:"store-a",authorizationFingerprint:"first"};
+          window.switchActivityAccess = next => {window.activityAccess={...window.activityAccess,...next};window.dispatchEvent(new Event("test-access"))};
           const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
           root.render(<QueryClientProvider client={queryClient}>
-            <TransactionActivityView userId="owner-1" storeId="store-a" />
+            <TransactionActivityView userId="owner-1" storeId="store-a" canViewReceiptChanges />
           </QueryClientProvider>);
         `,
         resolveDir: process.cwd(),
@@ -100,6 +102,13 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
       platform: "browser",
       format: "iife",
       outdir: "out",
+      plugins: [{name:"role-context",setup(builder: {
+        onResolve: (options:{filter:RegExp}, callback:()=>{path:string;namespace:string})=>void;
+        onLoad: (options:{filter:RegExp;namespace:string}, callback:()=>{loader:string;resolveDir:string;contents:string})=>void;
+      }) {
+        builder.onResolve({filter:/providers\/RoleProvider$/},()=>({path:"role",namespace:"test-role"}));
+        builder.onLoad({filter:/.*/,namespace:"test-role"},()=>({loader:"js",resolveDir:process.cwd(),contents:`import {useSyncExternalStore} from 'react';export function useRole(){return useSyncExternalStore(callback=>{window.addEventListener('test-access',callback);return()=>window.removeEventListener('test-access',callback)},()=>window.activityAccess,()=>window.activityAccess)}`}));
+      }}],
     });
     script = bundle.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
     const theme = loadConfig(resolve("tailwind.config.ts"));
@@ -116,7 +125,7 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
 
   afterAll(async () => {
     await browser?.close();
-  });
+  }, 60_000);
 
   async function open({
     viewport = { width: 1280, height: 800 },
@@ -125,6 +134,7 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
     pageSize = 50,
     entries = [deleted, other],
     advanceClock = false,
+    location = "/",
   }: {
     viewport?: { width: number; height: number };
     reducedMotion?: "reduce" | "no-preference";
@@ -132,6 +142,7 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
     pageSize?: number;
     entries?: TransactionActivityEvent[];
     advanceClock?: boolean;
+    location?: string;
   } = {}) {
     const page = await browser.newPage({ viewport, reducedMotion });
     const clockTime = new Date("2026-12-03T17:30:00.000Z");
@@ -141,7 +152,7 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
     const requests: URL[] = [];
     await page.route("http://activity.test/**", async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname === "/") {
+      if (url.pathname === "/" || url.pathname === "/history") {
         await route.fulfill({ contentType: "text/html", body: '<meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>' });
         return;
       }
@@ -182,7 +193,7 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
         kinds: [{ source: "payment", kind: "received", label: "Pembayaran diterima" }],
       } });
     });
-    await page.goto("http://activity.test/");
+    await page.goto(`http://activity.test${location}`);
     await page.addScriptTag({ content: script });
     await page.addStyleTag({ content: styles });
     return { page, server, requests };
@@ -246,6 +257,64 @@ describe.skipIf(process.env.ACTIVITY_BROWSER_TEST !== "1")("Aktivitas Riwayat di
     } finally {
       await page.close();
     }
+  }, 15_000);
+
+  it("menyimpan filter bagian nota di URL dan menghapusnya saat sumber diganti", async () => {
+    const { page, requests } = await open();
+    try {
+      await page.getByRole("combobox", { name: "Jenis aktivitas" }).selectOption("receipt_change");
+      await page.getByRole("combobox", { name: "Bagian nota yang berubah" }).selectOption("note");
+      await expect.poll(() => requests.some(url => url.searchParams.get("section") === "note")).toBe(true);
+      await browserExpect(page).toHaveURL(/source=receipt_change.*section=note/);
+      await page.getByRole("combobox", { name: "Jenis aktivitas" }).selectOption("payment");
+      await browserExpect(page).toHaveURL(/source=payment/);
+      expect(new URL(page.url()).searchParams.has("section")).toBe(false);
+      await page.getByRole("button", { name: "Hapus filter" }).click();
+      await browserExpect(page).toHaveURL(/\/history\?tab=aktivitas$/);
+    } finally { await page.close(); }
+  }, 15_000);
+
+  it("menghapus akses audit dan pilihan saat identitas atau toko berubah", async () => {
+    const audit: TransactionActivityEvent = {...deleted,id:"audit-1",source:"receipt_change",kind:"updated",label:"Nota diperbarui",receiptChangeId:"revision-1"};
+    const {page}=await open({entries:[audit,deleted]});
+    try {
+      await browserExpect(page.getByRole("button",{name:/Nota diperbarui/})).toBeVisible();
+      await page.evaluate(()=> (window as unknown as {switchActivityAccess:(value:unknown)=>void}).switchActivityAccess({role:"CASHIER",authorizationFingerprint:"second"}));
+      await browserExpect(page.getByRole("button",{name:/Nota diperbarui/})).toHaveCount(0);
+      expect(await page.getByRole("combobox",{name:"Jenis aktivitas"}).locator('option[value="receipt_change"]').count()).toBe(0);
+      await page.getByRole("searchbox",{name:"Cari nomor invoice"}).fill("INV-LAMA");
+      await page.evaluate(()=> (window as unknown as {switchActivityAccess:(value:unknown)=>void}).switchActivityAccess({userId:"other-user",storeId:"store-b",authorizationFingerprint:"third"}));
+      await browserExpect(page.getByRole("searchbox",{name:"Cari nomor invoice"})).toHaveValue("");
+      expect(new URL(page.url()).searchParams.has("transactionId")).toBe(false);
+    }finally{await page.close()}
+  },15_000);
+
+  it("memulihkan filter dan pilihan timeline dari URL tanpa memilih revisi lain", async () => {
+    const {page,requests}=await open({location:"/history?tab=aktivitas&search=INV-LAMA&source=transaction&actor=Nadia&transactionId=removed-transaction&activityId=deleted-1"});
+    try {
+      await browserExpect(page.getByRole("searchbox",{name:"Cari nomor invoice"})).toHaveValue("INV-LAMA");
+      await browserExpect(page.getByRole("searchbox",{name:"Pelaku aktivitas"})).toHaveValue("Nadia");
+      await browserExpect(page.getByRole("dialog",{name:"Timeline invoice"})).toBeVisible();
+      expect(requests.some(url=>url.pathname===timelinePath)).toBe(true);
+      await page.getByRole("button",{name:"Tutup timeline"}).click();
+      expect(new URL(page.url()).searchParams.has("activityId")).toBe(false);
+      await page.evaluate(()=>{history.pushState(null,'','/history?tab=aktivitas&source=payment');window.dispatchEvent(new PopStateEvent('popstate'))});
+      await browserExpect(page.getByRole("combobox",{name:"Jenis aktivitas"})).toHaveValue("payment");
+      await browserExpect(page.getByRole("searchbox",{name:"Cari nomor invoice"})).toHaveValue("");
+    }finally{await page.close()}
+  },15_000);
+
+  it("menjelaskan dampak total di baris aktivitas dan timeline pada layar kecil", async () => {
+    const audit: TransactionActivityEvent = { ...deleted, id: "audit-total", source: "receipt_change", kind: "updated", label: "Nota diperbarui", receiptChangeId: "revision-1", receiptChangeSections: ["pricing"], receiptTotalBefore: 10000, receiptTotalAfter: 12000 };
+    const { page } = await open({ viewport: { width: 390, height: 844 }, entries: [audit] });
+    try {
+      const row = page.getByRole("button", { name: /Nota diperbarui/ });
+      await browserExpect(row).toContainText("Total naik Rp 2.000");
+      await row.click();
+      const dialog = page.getByRole("dialog", { name: "Timeline invoice" });
+      await browserExpect(dialog.getByText("Total naik Rp 2.000", { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await page.close(); }
   }, 15_000);
 
   it("membuka modal invoice terhapus di layar kecil dan mengembalikan fokus saat Escape", async () => {

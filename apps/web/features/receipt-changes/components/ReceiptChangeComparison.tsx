@@ -159,14 +159,16 @@ function TotalImpact({
 export function ReceiptChangeComparison({
   changes,
   initialChangeId,
+  onPreview,
 }: {
   changes: ReceiptChangeRecord[];
   initialChangeId?: string;
+  onPreview?: (changeId: string, side: "before" | "after") => void;
 }) {
-  const [selectedId, setSelectedId] = useState(initialChangeId || "");
+  const [selectedId, setSelectedId] = useState(initialChangeId ?? changes.at(-1)?.id ?? "");
   const [view, setView] = useState<ReceiptView>("changes");
   const selected =
-    changes.find((change) => change.id === selectedId) ?? changes.at(-1);
+    changes.find((change) => change.id === selectedId);
   const selectedIndex = selected ? changes.indexOf(selected) : -1;
   const selectedRevision = useRef<HTMLButtonElement>(null);
   const originalTab = useRef<HTMLButtonElement>(null);
@@ -183,6 +185,14 @@ export function ReceiptChangeComparison({
     selectedRevision.current?.scrollIntoView({ block: "nearest" });
   }, [selected?.id, view]);
 
+  if (!selected && changes.length) return <section className="rounded-xl border border-amber-200 bg-white p-6">
+    <p role="alert" className="text-sm text-surface-800">Perubahan yang diminta tidak ditemukan. Pilih revisi yang tersedia untuk melanjutkan.</p>
+    <label className="mt-4 block text-sm font-semibold" htmlFor="missing-receipt-revision">Pilih revisi</label>
+    <select id="missing-receipt-revision" className="mt-2 min-h-11 max-w-full rounded-lg border border-surface-300 px-3" value="" onChange={event => setSelectedId(event.target.value)}>
+      <option value="" disabled>Pilih revisi</option>
+      {changes.map((change, index) => <option key={change.id} value={change.id}>Revisi {index + 1} · {change.actorName}</option>)}
+    </select>
+  </section>;
   if (!selected)
     return (
       <div className="rounded-2xl border border-dashed border-surface-300 bg-white px-6 py-14 text-center">
@@ -194,7 +204,7 @@ export function ReceiptChangeComparison({
           Belum ada perubahan nota
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-surface-600">
-          Belum ada perubahan Sales yang tercatat untuk nota ini. Setiap
+          Belum ada perubahan yang tercatat untuk nota ini. Setiap
           perubahan yang tersimpan akan tampil di sini.
         </p>
       </div>
@@ -208,8 +218,6 @@ export function ReceiptChangeComparison({
     setView("original");
     originalTab.current?.focus({ preventScroll: true });
   };
-  const missingRevision =
-    selectedId && !changes.some((change) => change.id === selectedId);
   return (
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[232px_minmax(0,1fr)]">
       <aside
@@ -243,7 +251,7 @@ export function ReceiptChangeComparison({
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">Nota asli</span>
                 <span className="mt-1 block text-xs leading-relaxed text-surface-300">
-                  Sebelum perubahan Sales pertama
+                  Sebelum perubahan pertama
                 </span>
               </span>
             </button>
@@ -315,15 +323,6 @@ export function ReceiptChangeComparison({
             ))}
           </select>
         </div>
-        {missingRevision && (
-          <p
-            role="status"
-            className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-          >
-            Perubahan yang diminta tidak ditemukan. Menampilkan perubahan
-            terbaru.
-          </p>
-        )}
         <header className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-medium text-surface-600">
@@ -333,7 +332,7 @@ export function ReceiptChangeComparison({
             </p>
             <h2 className="mt-1.5 break-words text-xl font-bold leading-snug tracking-tight text-surface-900 sm:text-2xl">
               {view === "original"
-                ? "Nota asli sebelum perubahan Sales pertama"
+                ? "Nota asli sebelum perubahan pertama"
                 : getReceiptRevisionSummary(groups)}
             </h2>
             {view === "original" ? (
@@ -364,6 +363,7 @@ export function ReceiptChangeComparison({
             )}
           </span>
         </header>
+        {onPreview && <button type="button" onClick={() => onPreview(view === "original" ? changes[0].id : selected.id, view === "original" ? "before" : "after")} className={`mt-4 inline-flex min-h-11 items-center rounded-lg border border-brand-200 bg-white px-4 text-sm font-semibold text-brand-800 hover:bg-brand-50 ${focus}`}>Pratinjau struk</button>}
         {view !== "original" && (
           <TotalImpact change={selected} fieldCount={fieldCount} />
         )}
@@ -427,7 +427,7 @@ export function ReceiptChangeComparison({
                   Ingin menelusuri dari awal?
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-surface-600">
-                  Nota asli sebelum perubahan Sales pertama.
+                  Nota asli sebelum perubahan pertama.
                 </p>
               </div>
               <button
@@ -443,7 +443,7 @@ export function ReceiptChangeComparison({
         {view === "original" && (
           <div className="mx-auto max-w-xl">
             <ReceiptSnapshot
-              title="Nota asli sebelum perubahan Sales pertama"
+              title="Nota asli sebelum perubahan pertama"
               snapshot={changes[0].before}
             />
           </div>

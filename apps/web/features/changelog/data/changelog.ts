@@ -3,6 +3,25 @@ import type { ChangeEntry } from "../types";
 /** Manually curated release notes. Keep historical entries; the popup filters the last seven WIB days. */
 export const CHANGELOG: ChangeEntry[] = [
   {
+    id: "pratinjau-perubahan-nota-20261212",
+    date: "2026-12-12",
+    revision: 1,
+    kind: "improvement",
+    impact: "major",
+    title: "Periksa perubahan langsung pada struk",
+    summary: "Owner dapat memfilter perubahan nota di Aktivitas dan membuka revisi yang tepat. Bandingkan struk sebelum dan sesudah dengan penanda pada rincian yang berubah, termasuk dari Lihat Struk.",
+    highlight: { title: "Pratinjau perubahan nota", summary: "Filter perubahan nota dan bandingkan revisinya langsung pada struk." },
+    area: "Riwayat",
+    href: "/history?tab=aktivitas&source=receipt_change",
+    visual: "receipt-audit",
+    screenshot: { src: "/images/changelog/pratinjau-perubahan-nota.png", alt: "Pratinjau struk dengan data contoh, pilihan sebelum dan sesudah, serta penanda bernomor dan ringkasan perubahan." },
+    steps: [
+      { title: "Saring perubahan nota", detail: "Sebagai Owner, buka Riwayat → Aktivitas, pilih Semua perubahan nota, lalu saring bagian yang berubah, pelaku, nomor invoice, atau tanggal." },
+      { title: "Buka revisi dan struk", detail: "Pilih aktivitas, lalu Pratinjau struk atau Rincian perubahan. Tombol Perubahan nota juga tersedia di Lihat Struk." },
+      { title: "Bandingkan dan kembali", detail: "Pilih revisi, Sebelum atau Sesudah, lalu klik rincian untuk melihat penandanya. Dari halaman Perubahan nota, Kembali ke Riwayat mempertahankan filter Aktivitas." },
+    ],
+  },
+  {
     id: "analisis-ai-excel-bulanan-20261211",
     date: "2026-12-12",
     revision: 1,

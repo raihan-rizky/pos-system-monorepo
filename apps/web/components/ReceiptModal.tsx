@@ -13,6 +13,8 @@ import { TaxField } from "@/features/transaction-tax/components/TaxField";
 import { PrintingReceiptTransactionModal } from "@/features/printing-receipts/components/PrintingReceiptTransactionModal";
 
 import { RegularReceiptPreview } from "./RegularReceiptPreview";
+import { ReceiptHistoryPreview } from "@/features/receipt-changes/components/ReceiptHistoryPreview";
+import { useReceiptHistoryPreview } from "@/features/receipt-changes/components/useReceiptHistoryPreview";
 
 interface ReceiptModalProps {
   open: boolean;
@@ -30,6 +32,7 @@ export function ReceiptModal({
   portalRoot,
 }: ReceiptModalProps) {
   const isPrintingReceipt = Boolean(initialTransaction.printingReceipt || initialTransaction.printingSubcategory);
+  const history = useReceiptHistoryPreview(initialTransaction.id, open && !isPrintingReceipt && initialTransaction.status !== "DRAFT");
   const tax = useReceiptTax(initialTransaction, open && !isPrintingReceipt && initialTransaction.status !== "DRAFT");
   const transaction = tax.transaction;
   const [showPrintModal, setShowPrintModal] = useState(false);
@@ -65,8 +68,9 @@ export function ReceiptModal({
         : "Transaksi Berhasil";
 
   return (
-    <Modal open={open} onClose={onClose} title={modalTitle} size="5xl" portalRoot={portalRoot}>
+    <><Modal open={open && !history.active} onClose={onClose} title={modalTitle} size="5xl" portalRoot={portalRoot}>
       <div className="space-y-6">
+        {history.allowed && <div className="flex justify-end print:hidden"><Button variant="secondary" onClick={history.show} autoFocus={history.returnFocus}>Perubahan nota</Button></div>}
         <TransactionCustomPriceSummary items={items} />
         <TaxField tax={tax} />
         <RegularReceiptPreview transaction={transaction} open={open} />
@@ -155,5 +159,6 @@ export function ReceiptModal({
         />
       </div>
     </Modal>
+    {history.active && <ReceiptHistoryPreview transactionId={initialTransaction.id} onClose={history.close} />}</>
   );
 }

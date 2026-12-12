@@ -9,7 +9,7 @@ const emptyIds: ReadonlySet<string> = new Set();
 
 type Connection = "connecting" | "live" | "reconnecting";
 
-export type ActivityScope = { userId: string; storeId: string };
+export type ActivityScope = { userId: string; storeId: string; accessKey?: string };
 export type ActivityFilters = {
   search: string;
   source: string;
@@ -17,6 +17,7 @@ export type ActivityFilters = {
   actor: string;
   dateFrom: string;
   dateTo: string;
+  section?: string;
 };
 
 class ActivityRequestError extends Error {
@@ -33,13 +34,13 @@ export function useActivityQuery(scope: ActivityScope, filters: ActivityFilters 
   const params = new URLSearchParams();
   if (filters) {
     for (const [name, value] of Object.entries(filters)) {
-      if (value.trim()) params.set(name, value.trim());
+      if (value?.trim()) params.set(name, value.trim());
     }
   }
   const searchParams = params.toString();
   const path = filters ? endpoint : `/api/transactions/${encodeURIComponent(transactionId ?? "")}/activity`;
   const query = useInfiniteQuery<TransactionActivityPage, Error, InfiniteData<TransactionActivityPage, string | null>, QueryKey, string | null>({
-    queryKey: ["transaction-activity", scope.userId, scope.storeId, path, searchParams],
+    queryKey: ["transaction-activity", scope.userId, scope.storeId, scope.accessKey ?? "", path, searchParams],
     enabled: Boolean(filters || transactionId),
     initialPageParam: null,
     getNextPageParam: (page) => page.nextCursor,
