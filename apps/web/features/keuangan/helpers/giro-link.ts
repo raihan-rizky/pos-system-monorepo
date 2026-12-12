@@ -5,7 +5,7 @@ export type LinkGiro = { amount: number; debtDate: string | null; payableDebtDat
 export type LinkManual = { amount: number; debtDate: string; payments: LinkPayment[] };
 export type LinkGiroRecord = LinkGiro & { goodsPurchaseId: string; number: string; supplierName: string; dueDate: string | null; payableId: string | null; payableNote?: string | null; schedule?: { id: string; amount: number; dueDate: string; note: string | null }[]; status: "UNKNOWN" | "UNPAID" | "PARTIAL" | "PAID" | "OVERPAID"; historyIssue?: boolean };
 export type LinkManualRecord = LinkManual & { id: string; supplierName: string; dueDate: string | null; note?: string | null };
-export type DuplicatePayment = { giroPaymentId: string; manualPaymentId: string };
+type DuplicatePayment = { giroPaymentId: string; manualPaymentId: string };
 
 export const sameLinkPayment = (a: LinkPayment, b: LinkPayment) => a.paidAt === b.paidAt && Math.round(a.amount * 100) === Math.round(b.amount * 100);
 

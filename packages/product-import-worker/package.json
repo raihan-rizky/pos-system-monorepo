@@ -14,8 +14,7 @@
     "@pos/db": "workspace:*",
     "@pos/web": "workspace:*",
     "tsx": "^4.0.0",
-    "typescript": "^5.7.0",
-    "zod": "^4.4.1"
+    "typescript": "^5.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0"

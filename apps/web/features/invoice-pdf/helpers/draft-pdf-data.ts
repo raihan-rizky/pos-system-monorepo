@@ -18,7 +18,7 @@ export interface DraftPdfStoreSettings {
   phone: string;
 }
 
-export interface DraftPdfItem {
+interface DraftPdfItem {
   no: number;
   productName: string;
   quantity: number;

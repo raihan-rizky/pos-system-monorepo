@@ -1,10 +1,10 @@
 import type { NormalizedImportRow } from "../types";
 
-export function normalizeImportSearchQuery(value: string): string {
+function normalizeImportSearchQuery(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export function rowMatchesProductImportSearch(
+function rowMatchesProductImportSearch(
   row: NormalizedImportRow,
   query: string,
 ): boolean {

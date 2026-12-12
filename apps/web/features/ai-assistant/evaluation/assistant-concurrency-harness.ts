@@ -2,7 +2,7 @@ import type { Role } from "@/features/rbac/helpers/rbac-core";
 import { AssistantService } from "../services/assistant-service";
 import { WORKFLOW_EVALUATION_DATASET } from "./assistant-workflow-evaluation";
 
-export type AssistantHarnessRequest = {
+type AssistantHarnessRequest = {
   caseId: string;
   prompt: string;
   role: Role;
@@ -15,7 +15,7 @@ export type AssistantHarnessWorkload = {
   requests: AssistantHarnessRequest[];
 };
 
-export type AssistantHarnessRequestResult = {
+type AssistantHarnessRequestResult = {
   ok: boolean;
   firstStatusMs: number;
   completionMs: number;
@@ -23,7 +23,7 @@ export type AssistantHarnessRequestResult = {
   error?: string;
 };
 
-export type AssistantHarnessResponse = AssistantHarnessRequestResult & {
+type AssistantHarnessResponse = AssistantHarnessRequestResult & {
   caseId: string;
   expectedWorkflowId: string;
 };
@@ -39,7 +39,7 @@ export type AssistantHarnessSummary = {
   responses: AssistantHarnessResponse[];
 };
 
-export const ASSISTANT_CONCURRENCY_SLO = {
+const ASSISTANT_CONCURRENCY_SLO = {
   maxP95FirstStatusMs: 1_000,
   maxP95CompletionMs: 8_500,
   maxFailureRate: 0.03,
@@ -69,7 +69,7 @@ export function buildWorkflowFastPathWorkload(concurrency = 10): AssistantHarnes
   };
 }
 
-export function percentile(values: number[], rank: number) {
+function percentile(values: number[], rank: number) {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((rank / 100) * sorted.length) - 1));

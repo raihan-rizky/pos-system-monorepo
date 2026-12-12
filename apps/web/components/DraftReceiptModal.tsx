@@ -59,7 +59,7 @@ export function DraftReceiptModal({
   const baseTransaction = useMemo(() => ({ ...initialTransaction, items: initialTransaction.items.filter(item => item.quotationUnit == null) }), [initialTransaction]);
   const documentNames = useDocumentItemNames(baseTransaction, open);
   const quotation = useQuotationItems(transaction.id, open);
-  const { data: storeSettings } = useStoreSettings();
+  useStoreSettings();
   const queryClient = useQueryClient();
   const { canPerform } = useRole();
   const canEditNumber = canPerform("transaction.draft", "update");
@@ -193,10 +193,6 @@ export function DraftReceiptModal({
 
   const items = baseTransaction.items;
   const savedQuotationItems = quotation.ready ? quotation.items : initialTransaction.items.filter(item => item.quotationUnit != null);
-  const storeName = storeSettings?.name || "TOKO TELADAN";
-  const storeAddress =
-    storeSettings?.address || "Jl. Temu Putih No.30 Cilegon";
-  const storePhone = storeSettings?.phone || "0254 393022";
 
   const grandTotal = Number(previewTotals.total);
   const netAmount = Math.max(0, Number(previewTotals.subtotal ?? grandTotal - Number(previewTotals.tax ?? 0)) - Number(transaction.discount ?? 0));

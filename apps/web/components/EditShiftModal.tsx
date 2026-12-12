@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { Modal, Input, Button } from "@pos/ui";
 import { useUpdateShift, CashierShift } from "@/hooks/useShift";
-import { formatRupiah } from "@/lib/utils";
 
 interface EditShiftModalProps {
   open: boolean;

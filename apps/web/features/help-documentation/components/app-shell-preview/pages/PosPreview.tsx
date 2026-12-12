@@ -1,5 +1,5 @@
 import React from "react";
-import { Banknote, CalendarDays, Check, DollarSign, Pencil, Search, ShoppingCart, WalletCards, X } from "lucide-react";
+import { Banknote, Check, DollarSign, Pencil, Search, ShoppingCart, WalletCards, X } from "lucide-react";
 
 import { GuideTarget } from "../GuideTarget";
 import { PreviewButton, PreviewField, PreviewModal, PreviewPageRoot } from "../PreviewPrimitives";

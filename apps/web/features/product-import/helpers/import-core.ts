@@ -61,7 +61,6 @@ const HEADER_ALIASES: Record<string, string> = {
   kode_pemasok: "supplierCode",
 };
 
-export { HEADER_ALIASES };
 
 const importCleaningFixSchema = z.object({
   ruleId: z.string(),
@@ -116,7 +115,6 @@ export const importRowCommitSchema = z.object({
     .optional(),
 });
 
-export type ImportCommitRow = z.infer<typeof importRowCommitSchema>;
 
 export function normalizeHeader(value: unknown) {
   const raw = String(value ?? "").trim();

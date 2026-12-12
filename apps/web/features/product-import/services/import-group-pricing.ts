@@ -2,7 +2,7 @@ import { decimalToRatio, initializeGroupPricing, roundMoney, type GroupPricingIn
 import { previewGroupPricingSnapshot, type GroupPricingChanges } from "@/features/product-stock-groups/group-pricing-service";
 
 export type ImportPricingIntent = { productId: string; rowNumber?: number; price: number; costPrice?: number | null };
-export type ImportPricingConflict = { rowNumber?: number; productId: string; field: "costPrice"; expected: string | null; message: string };
+type ImportPricingConflict = { rowNumber?: number; productId: string; field: "costPrice"; expected: string | null; message: string };
 
 /** Blank import HPP means inherit for Auto followers; explicit numeric HPP is an assertion. */
 export function projectImportGroupPricing(before: GroupPricingInput, current: GroupPricingInput, intents: ImportPricingIntent[]) {

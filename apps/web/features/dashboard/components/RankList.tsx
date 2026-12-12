@@ -3,7 +3,7 @@
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 
-export interface RankRow {
+interface RankRow {
   key: string;
   name: string;
   primaryValue: string;
@@ -81,5 +81,3 @@ export const RankList: React.FC<RankListProps> = React.memo(function RankList({
 export function formatRupiahLabel(value: unknown): string {
   return formatRupiah(Number(value || 0));
 }
-
-export default RankList;

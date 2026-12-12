@@ -1,4 +1,4 @@
-export type SalesGroup = "ATK" | "PAPER" | "CARTRIDGE" | "INK" | "OTHER";
+type SalesGroup = "ATK" | "PAPER" | "CARTRIDGE" | "INK" | "OTHER";
 
 export interface CategoryDraft {
   name: string;

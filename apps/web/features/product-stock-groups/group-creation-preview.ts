@@ -74,7 +74,7 @@ export function rebaseCreationQuantities(
   );
 }
 
-export interface CreationPreviewRow {
+interface CreationPreviewRow {
   id: string;
   name: string;
   unit: string;

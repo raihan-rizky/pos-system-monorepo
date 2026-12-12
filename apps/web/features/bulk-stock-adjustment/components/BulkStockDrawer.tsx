@@ -394,7 +394,7 @@ export function BulkStockDrawer({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ product, quantity, afterStock, unitCost }) => {
+                  {rows.map(({ product, quantity, afterStock }) => {
                     return (
                       <tr key={product.id} className="border-t border-slate-100">
                         <td className="px-3 py-2 font-semibold text-slate-900">{product.name}</td>

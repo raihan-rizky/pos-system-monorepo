@@ -2,7 +2,7 @@ import type { SupplierType } from "@/features/suppliers/types/supplier";
 
 export const REQUIRED_IMPORT_COLUMNS = ["name"] as const;
 
-export const OPTIONAL_IMPORT_COLUMNS = [
+const OPTIONAL_IMPORT_COLUMNS = [
   "supplierCode",
   "type",
   "phone",

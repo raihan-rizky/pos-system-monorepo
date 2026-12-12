@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-export interface Brand {
+interface Brand {
   id: string;
   storeId: string;
   name: string;

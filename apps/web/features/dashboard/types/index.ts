@@ -1,21 +1,21 @@
 import type { Transaction } from "@/hooks/useTransactions";
 import type { SalesGroup } from "../helpers/sales-groups";
 
-export type TopSalesperson = {
+type TopSalesperson = {
   id?: string | null;
   name?: string | null;
   txCount?: number | null;
   revenue?: number | string | null;
 };
 
-export type TopCustomer = {
+type TopCustomer = {
   id?: string | null;
   name?: string | null;
   phone?: string | null;
   totalSpent?: number | string | null;
 };
 
-export type ProductionStatusCount = {
+type ProductionStatusCount = {
   status?: string | null;
   count?: number | null;
 };

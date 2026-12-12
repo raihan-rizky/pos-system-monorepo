@@ -9,7 +9,7 @@ export type ProductionStatus =
   | "READY_PICKUP"
   | "DELIVERED";
 
-export interface JobOrderItem {
+interface JobOrderItem {
   id: string;
   productName: string;
   size: string | null;

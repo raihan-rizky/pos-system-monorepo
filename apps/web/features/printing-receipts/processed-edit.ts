@@ -8,7 +8,7 @@ export interface ProcessedInitialPaymentAllocation {
   method: ProcessedPaymentMethod;
   amount: number;
 }
-export interface ProcessedAdditionalPayment {
+interface ProcessedAdditionalPayment {
   method: ProcessedPaymentMethod;
   amount: number;
 }
@@ -23,8 +23,8 @@ export interface ProcessedPrintingReceiptInput {
   document: PrintingReceiptDocument;
   transaction: ProcessedPrintingReceiptTransactionInput;
 }
-export interface ProcessedPrintingReceiptTotals { subtotal: number; total: number; paid: number; debt: number; status: string }
-export interface ProcessedPrintingReceiptTransactionReview {
+interface ProcessedPrintingReceiptTotals { subtotal: number; total: number; paid: number; debt: number; status: string }
+interface ProcessedPrintingReceiptTransactionReview {
   initialPayments: (ProcessedInitialPaymentAllocation & { beforeMethod: string })[];
   additionalPayments: ProcessedAdditionalPayment[];
   initialPaymentsBefore: number;

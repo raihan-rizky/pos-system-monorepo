@@ -35,7 +35,7 @@ import { GroupPricingPanel } from "./GroupPricingPanel";
 import { invalidatePricingQueries } from "../invalidate-pricing-queries";
 import { StockGroupHistory } from "./StockGroupHistory";
 
-export type StockGroupSaveReason =
+type StockGroupSaveReason =
   "shared-stock" | "conversion-rate" | "variant-price" | "variant-added";
 type WorkspaceTab =
   "summary" | "unitManagement" | "pricing" | "newVariant" | "history";

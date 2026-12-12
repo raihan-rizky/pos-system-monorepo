@@ -114,5 +114,3 @@ export const ChartAiInsightButton: React.FC<ChartAiInsightButtonProps> = ({
     </div>
   );
 };
-
-export default ChartAiInsightButton;

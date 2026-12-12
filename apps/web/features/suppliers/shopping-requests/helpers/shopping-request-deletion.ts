@@ -1,4 +1,4 @@
-export interface ShoppingRequestDeletionSourceItem {
+interface ShoppingRequestDeletionSourceItem {
   productId: string | null;
   inventoryLogId: string | null;
   afterSnapshot: unknown;
@@ -27,7 +27,7 @@ export interface ShoppingRequestDeletionPlanInput {
   }>;
 }
 
-export interface ShoppingRequestDeletionSource {
+interface ShoppingRequestDeletionSource {
   receiptId: string;
   receiptLineId: string;
   productId: string;

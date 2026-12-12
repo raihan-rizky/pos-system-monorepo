@@ -472,7 +472,7 @@ export function useUpdateProduct() {
   });
 }
 
-export interface UpdateProductGroupMetadataInput {
+interface UpdateProductGroupMetadataInput {
   id: string;
   name: string;
   description?: string | null;
@@ -480,7 +480,7 @@ export interface UpdateProductGroupMetadataInput {
   brandId: string | null;
 }
 
-export interface ProductGroupMetadataResult {
+interface ProductGroupMetadataResult {
   productIds: string[];
   name: string;
   description?: string | null;
@@ -538,7 +538,7 @@ export function useDeleteProduct() {
   });
 }
 
-export interface BulkDeleteProductResultItem {
+interface BulkDeleteProductResultItem {
   id: string;
   status: "hard_deleted" | "soft_deleted" | "error";
   message?: string;
@@ -577,48 +577,9 @@ export function useBulkDeleteProducts() {
   });
 }
 
-export type InventoryReason =
-  | "RESTOCK"
-  | "SALE_RETURN"
-  | "WASTE"
-  | "USAGE"
-  | "SUPPLIER_RETURN"
-  | "OPNAME"
-  | "MANUAL_ADJUSTMENT";
 
-export interface UpdateStockInput {
-  productId: string;
-  type: "IN" | "OUT" | "ADJUSTMENT";
-  reason: InventoryReason;
-  quantity: number;
-  note?: string;
-}
 
-async function updateStock(input: UpdateStockInput) {
-  const res = await fetch("/api/inventory", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  if (!res.ok) {
-    const error = await res.json();
-    throw new Error(error.message || "Failed to record inventory");
-  }
-  return res.json();
-}
 
-export function useUpdateStock() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: updateStock,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["inventory-logs"] });
-    },
-  });
-}
 
 export function useProductsPage(
   search?: string,

@@ -21,7 +21,7 @@ export type ReceiptContribution = {
   allocations: IncomeSubcategoryRow[];
 };
 
-export type OutstandingDpEntry = { transactionId: string; createdAt: Date; remaining: number };
+type OutstandingDpEntry = { transactionId: string; createdAt: Date; remaining: number };
 export type IncomePeriod = { days: DailyIncomeReport[]; contributions: ReceiptContribution[]; outstandingDp: OutstandingDpEntry[]; outstandingDpIncomplete?: boolean };
 export type IncomePeriodInput = { fromDate: string; toDate: string; transactions: DailyIncomeTransaction[]; manualIncome: DailyManualIncome[];
   initialPaymentDate?: "invoice" | "received";

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Printer, RotateCcw } from "lucide-react";
+import { Printer } from "lucide-react";
 import { Button, Modal } from "@pos/ui";
 
 /* ── Paper size presets ────────────────────────────────────────────── */
@@ -98,9 +98,6 @@ export function InvoicePrintModal({ open, onClose, document: printDocument = "in
     setOrientation("portrait");
   }, []);
 
-  const toggleOrientation = useCallback(() => {
-    setOrientation((prev) => (prev === "portrait" ? "landscape" : "portrait"));
-  }, []);
 
   /* Print with dynamic @page size */
   const handlePrint = useCallback(async () => {
@@ -346,5 +343,3 @@ export function InvoicePrintModal({ open, onClose, document: printDocument = "in
     </Modal>
   );
 }
-
-export default InvoicePrintModal;

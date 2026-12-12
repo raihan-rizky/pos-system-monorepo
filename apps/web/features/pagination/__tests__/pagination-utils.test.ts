@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculatePaginationInfo, PaginationInfo } from "../pagination-utils";
+import { calculatePaginationInfo } from "../pagination-utils";
 
 describe("calculatePaginationInfo", () => {
   it("calculates correct total pages for exact division", () => {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Modal, Button } from "@pos/ui";
-import { AlertCircle, Search, X, Plus, Minus, PackageMinus, ShoppingCart, Send } from "lucide-react";
+import { AlertCircle, Search, X, Plus, Minus, PackageMinus, Send } from "lucide-react";
 import { reportDamagedProduct } from "../api/inventory-management-api";
 import type { InventorySummary } from "../types/inventory-management";
 import type { Product } from "@/hooks/useProducts";

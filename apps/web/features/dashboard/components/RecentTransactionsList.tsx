@@ -236,5 +236,3 @@ export const RecentTransactionsList: React.FC<RecentTransactionsProps> =
       </div>
     );
   });
-
-export default RecentTransactionsList;

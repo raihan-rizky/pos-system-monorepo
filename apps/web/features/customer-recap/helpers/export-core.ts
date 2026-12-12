@@ -13,7 +13,7 @@ export const CUSTOMER_RECAP_EXPORT_TYPES: CustomerRecapCustomerType[] = [
   "INDUSTRI",
 ];
 
-export interface CustomerRecapExportCustomer {
+interface CustomerRecapExportCustomer {
   id: string;
   name: string;
   orderCount: number;
@@ -24,14 +24,14 @@ export interface CustomerRecapExportCustomer {
   favoriteProducts: string;
 }
 
-export interface CustomerRecapExportProduct {
+interface CustomerRecapExportProduct {
   productId: string | null;
   productName: string;
   quantity: number;
   subtotal: number;
 }
 
-export interface CustomerRecapExportTypeSummary {
+interface CustomerRecapExportTypeSummary {
   type: CustomerRecapCustomerType;
   customerCount: number;
   transactionCount: number;

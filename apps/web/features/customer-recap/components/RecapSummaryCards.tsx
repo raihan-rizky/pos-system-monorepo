@@ -105,5 +105,3 @@ export function RecapSummaryCards({ summary }: RecapSummaryCardsProps) {
     </div>
   );
 }
-
-export default RecapSummaryCards;

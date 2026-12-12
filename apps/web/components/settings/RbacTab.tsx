@@ -16,7 +16,6 @@ import {
   X,
   ArrowRight,
   Lock,
-  CircleDot,
   ChevronDown,
 } from "lucide-react";
 import {

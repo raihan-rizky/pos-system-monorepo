@@ -24,7 +24,6 @@ import {
   priceProductForCustomerType,
   canEditCustomPriceForCustomer,
   type AppliedCategoryPricing,
-  type CategoryPricingRule,
   type CustomerType,
 } from "@/features/customer-category-pricing/helpers/pricing-rules";
 

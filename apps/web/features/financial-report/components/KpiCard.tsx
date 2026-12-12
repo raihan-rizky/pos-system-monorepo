@@ -8,9 +8,9 @@ import {
   type FinancialReportDetailKey,
 } from "./FinancialReportDetails";
 
-export type KpiTone = "brand" | "success" | "warning" | "danger" | "neutral";
+type KpiTone = "brand" | "success" | "warning" | "danger" | "neutral";
 
-export type KpiInfoText = {
+type KpiInfoText = {
   title: string;
   description: string;
   formula?: string;
@@ -241,5 +241,3 @@ export const KpiCard: React.FC<KpiCardProps> = React.memo(function KpiCard({
     </div>
   );
 });
-
-export default KpiCard;

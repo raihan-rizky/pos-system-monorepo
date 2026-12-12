@@ -6,7 +6,7 @@ import React from "react";
  * color scheme and label text.
  */
 
-export interface StatusBannerConfig {
+interface StatusBannerConfig {
   label: string;
   subtitle: string;
   ariaLabel: string;
@@ -24,7 +24,7 @@ const PRINT_COLOR_ADJUST: React.CSSProperties = {
 } as React.CSSProperties;
 
 /** Map of transaction status → banner configuration */
-export const STATUS_BANNER_MAP: Record<string, StatusBannerConfig> = {
+const STATUS_BANNER_MAP: Record<string, StatusBannerConfig> = {
   DRAFT: {
     label: "FAKTUR SEMENTARA",
     subtitle: "Bukan bukti pembayaran",

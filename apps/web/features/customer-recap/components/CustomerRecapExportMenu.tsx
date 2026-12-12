@@ -67,11 +67,6 @@ export function CustomerRecapExportMenu({
     };
   }, [busy, step]);
 
-  const close = useCallback(() => {
-    if (busy) return;
-    setStep("closed");
-    setError(null);
-  }, [busy]);
 
   const handlePeriod = useCallback(
     (preset: Extract<CustomerRecapPreset, "daily" | "weekly" | "monthly" | "30d" | "yearly">) => {
@@ -217,5 +212,3 @@ export function CustomerRecapExportMenu({
     </div>
   );
 }
-
-export default CustomerRecapExportMenu;

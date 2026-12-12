@@ -5,23 +5,23 @@ import { invalidatePricingQueries } from "@/features/product-stock-groups/invali
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnMapping, ImportPreviewResponse, NormalizedImportRow, ImportRowDecision } from "../types";
 
-export const PRODUCT_IMPORT_ACTIVE_JOB_QUERY_KEY = ["product-import", "active-job"] as const;
-export const productImportJobQueryKey = (jobId: string) =>
+const PRODUCT_IMPORT_ACTIVE_JOB_QUERY_KEY = ["product-import", "active-job"] as const;
+const productImportJobQueryKey = (jobId: string) =>
   ["product-import", "job", jobId] as const;
 
-export interface ImportPreviewInput {
+interface ImportPreviewInput {
   file: File;
   columnMapping?: ColumnMapping;
 }
 
-export interface ImportCommitInput {
+interface ImportCommitInput {
   rows: NormalizedImportRow[];
   decisions: Record<string, ImportRowDecision>;
   createMissingCategories: boolean;
   onProgress?: (current: number, total: number, job: ProductImportJobResponse) => void;
 }
 
-export type ProductImportJobStatus =
+type ProductImportJobStatus =
   | "PENDING"
   | "RUNNING"
   | "COMPLETED"

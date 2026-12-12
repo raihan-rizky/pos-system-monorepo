@@ -10,7 +10,7 @@ type ReceiptCategory =
   | "payments"
   | "totals"
   | "printing";
-export type ReceiptField = {
+type ReceiptField = {
   key: string;
   label: string;
   raw: unknown;
@@ -75,7 +75,7 @@ export function formatReceiptStatus(value: string) {
     )[value] || value
   );
 }
-export function formatReceiptPaymentMethod(value: string) {
+function formatReceiptPaymentMethod(value: string) {
   return (
     (
       {

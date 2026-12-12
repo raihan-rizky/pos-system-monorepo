@@ -23,7 +23,7 @@ export interface StoreSettings {
   phone: string;
 }
 
-export interface InvoicePdfItem {
+interface InvoicePdfItem {
   no: number;
   productName: string;
   size: string;

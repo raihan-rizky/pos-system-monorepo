@@ -29,7 +29,7 @@ export class ReceivableError extends Error {
   constructor(message: string, public readonly status: number) { super(message); this.name = "ReceivableError"; }
 }
 
-export const receivableInclude = {
+const receivableInclude = {
   customer: { select: { id: true, name: true } },
   payments: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }] },
 } satisfies Prisma.CustomerReceivableInclude;

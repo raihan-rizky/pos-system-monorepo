@@ -52,7 +52,6 @@ export const importRowCommitSchema = z.object({
   errors: z.array(z.string()),
 });
 
-export type ImportCommitRow = z.infer<typeof importRowCommitSchema>;
 
 function normalizeHeader(value: unknown) {
   const raw = String(value ?? "").trim();

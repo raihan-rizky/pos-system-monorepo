@@ -9,7 +9,7 @@ export const REQUIRED_BULK_STOCK_IMPORT_COLUMNS = ["name", "unit", "stock"] as c
 
 export type BulkStockImportColumn = (typeof BULK_STOCK_IMPORT_COLUMNS)[number];
 export type BulkStockImportMode = "ADD" | "SET";
-export type BulkStockImportStatus = "valid" | "skipped" | "error";
+type BulkStockImportStatus = "valid" | "skipped" | "error";
 export type BulkStockColumnMapping = Record<string, BulkStockImportColumn | "">;
 
 export interface BulkStockImportProduct {
@@ -21,7 +21,7 @@ export interface BulkStockImportProduct {
   stock: number;
 }
 
-export interface BulkStockImportCandidate {
+interface BulkStockImportCandidate {
   id: string;
   name: string;
   sku: string;
@@ -83,12 +83,12 @@ const HEADER_ALIASES: Record<string, BulkStockImportColumn> = {
 
 const DUPLICATE_WARNING =
   "Duplicate product row. Add mode will aggregate quantities; set mode will use the last row.";
-export const AMBIGUOUS_PRODUCT_ERROR = "Matched product is ambiguous.";
-export const STALE_SELECTED_PRODUCT_ERROR =
+const AMBIGUOUS_PRODUCT_ERROR = "Matched product is ambiguous.";
+const STALE_SELECTED_PRODUCT_ERROR =
   "Selected product no longer matches this row.";
-export const MANUAL_SELECTION_WARNING =
+const MANUAL_SELECTION_WARNING =
   "Duplicate products exist; selected manually.";
-export const UNCHANGED_STOCK_NOTE = "Stock is unchanged.";
+const UNCHANGED_STOCK_NOTE = "Stock is unchanged.";
 
 function normalizeKey(value: unknown) {
   return String(value ?? "")
@@ -117,7 +117,7 @@ function toNumber(value: unknown) {
   } else if (hasComma) {
     cleaned = raw.replace(",", ".");
   } else if (hasDot) {
-    const [whole, fraction] = raw.split(".");
+    const [, fraction] = raw.split(".");
     cleaned =
       fraction?.length === 3
         ? raw.replace(/\./g, "")
@@ -151,10 +151,6 @@ export function buildMissingBulkStockColumns(headers: string[]) {
   return REQUIRED_BULK_STOCK_IMPORT_COLUMNS.filter((column) => !headerSet.has(column));
 }
 
-function normalizeValue(value: unknown) {
-  if (value === undefined || value === null) return "";
-  return String(value).trim();
-}
 
 export function normalizeBulkStockImportRows(
   records: Array<Record<string, unknown>>,
@@ -255,7 +251,7 @@ export function normalizeBulkStockImportRows(
   };
 }
 
-export function summarizeBulkStockImportRows(rows: BulkStockImportRow[]) {
+function summarizeBulkStockImportRows(rows: BulkStockImportRow[]) {
   return {
     validRows: rows.filter((row) => row.status === "valid").length,
     skippedRows: rows.filter((row) => row.status === "skipped").length,

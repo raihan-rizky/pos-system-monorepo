@@ -117,9 +117,6 @@ function uniqueStrings(values: Array<string | null | undefined>) {
   return Array.from(new Set(values.filter((value): value is string => Boolean(value))));
 }
 
-function numberOrNull(value: unknown) {
-  return value == null ? null : Number(value);
-}
 
 function assertImportStockGroupCategoryUnchanged(
   rowNumber: number,

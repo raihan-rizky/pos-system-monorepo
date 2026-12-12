@@ -8,7 +8,6 @@ import type {
 } from "@/features/supplier-import/types";
 import {
   buildMissingColumnResponse,
-  importRowCommitSchema,
   normalizeImportRows,
   parseImportFile,
   type SupplierImportCommitRow,
@@ -144,11 +143,6 @@ export async function commitSupplierImport(input: {
   });
 }
 
-export function parseSupplierImportCommitRows(
-  rows: unknown[],
-): SupplierImportCommitRow[] {
-  return rows.map((row) => importRowCommitSchema.parse(row));
-}
 
 interface ExistingSupplierMaps {
   byName: Map<string, ExistingSupplierMatch[]>;

@@ -18,7 +18,7 @@ export type CustomerRecapPreset =
   | "90d"
   | "year";
 
-export interface CustomerRecapCustomer {
+interface CustomerRecapCustomer {
   id: string;
   name: string;
   type: CustomerRecapCustomerType;
@@ -27,7 +27,7 @@ export interface CustomerRecapCustomer {
   lastVisitAt: Date | null;
 }
 
-export interface CustomerRecapTransactionItem {
+interface CustomerRecapTransactionItem {
   productId?: string | null;
   productName: string;
   quantity: NullableNumber;
@@ -75,7 +75,7 @@ export interface BuildCustomerDetailRecapInput {
   manualReceivables?: CustomerRecapManualReceivable[];
 }
 
-export interface CustomerRecapManualReceivable {
+interface CustomerRecapManualReceivable {
   id: string;
   customerId: string;
   amount: NullableNumber;

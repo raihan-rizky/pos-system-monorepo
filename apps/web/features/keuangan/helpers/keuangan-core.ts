@@ -160,7 +160,6 @@ export type ValidationResult =
   | { success: true; data: Required<Pick<ExpensePayload, "applicantName" | "category" | "amount" | "changeAmount" | "occurredAt">> & ExpensePayload }
   | { success: false; errors: { path: string; message: string }[] };
 
-const FIVE_YEARS_DAYS = 365 * 5 + 1; // approximate; refined via Jakarta calendar math below
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function diffDaysJakarta(fromKey: string, toKey: string): number {

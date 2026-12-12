@@ -2,7 +2,7 @@ import type { Product, ProductVariant } from "@/hooks/useProducts";
 import { priceProductForCustomerType, type AppliedCategoryPricing, type CategoryPricingRule, type CustomerType } from "./pricing-rules";
 import { roundSellingPriceLine, type PriceRoundingResult, type PriceRoundingSettings } from "@/features/product-price-rounding/rounding";
 
-export interface CatalogPriceDisplay {
+interface CatalogPriceDisplay {
   displayPrice: number;
   appliedPricing: AppliedCategoryPricing | null;
   priceRounding: PriceRoundingResult | null;

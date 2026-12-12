@@ -131,5 +131,3 @@ export const TopProductsList: React.FC<TopProductsListProps> = React.memo(
     );
   },
 );
-
-export default TopProductsList;

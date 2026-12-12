@@ -22,7 +22,7 @@ export async function loadCorrectionPaymentState(
 
   // The legacy correction form has one method/due date. Collapsing a mixed or
   // multi-Giro schedule would also mistake unpaid obligations for cash paid.
-  const schedule = await tx.$queryRaw<Array<{ id: string }>>`
+  await tx.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "pos_goods_purchase_payments"
     WHERE "goodsPurchaseId" = ${purchase.id}
     ORDER BY "id" FOR UPDATE

@@ -9,17 +9,17 @@ import type {
   NormalizedImportRow,
 } from "../types";
 
-export interface ImportPreviewInput {
+interface ImportPreviewInput {
   file: File;
   columnMapping?: ColumnMapping;
 }
 
-export interface ImportCommitInput {
+interface ImportCommitInput {
   rows: NormalizedImportRow[];
   decisions: Record<string, ImportRowDecision>;
 }
 
-export interface ImportCommitResult {
+interface ImportCommitResult {
   createdCustomerCount: number;
   updatedCustomerCount: number;
   skippedRowCount: number;

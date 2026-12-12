@@ -24,7 +24,7 @@ export interface AssistantWorkflowPayload {
   steps: AssistantWorkflowStepPayload[];
 }
 
-export type AssistantActionLogStatus = "active" | "done" | "failed";
+type AssistantActionLogStatus = "active" | "done" | "failed";
 
 export interface AssistantActionLogEntry {
   id: string;
@@ -43,7 +43,7 @@ export interface Message {
   generatedFile?: AssistantGeneratedFile;
 }
 
-export interface PageContext {
+interface PageContext {
   page: string;
   productId?: string;
   customerId?: string;
@@ -95,12 +95,8 @@ export interface ChatRequest {
   pageContext?: PageContext;
 }
 
-export interface ChatResponse {
-  message: Message;
-  error?: string;
-}
 
-export interface StructuredAssistantAnswer {
+interface StructuredAssistantAnswer {
   responseKind?: "text" | "workflow";
   answerMarkdown: string;
   dataStatus: "live_data" | "help_docs" | "no_data" | "error" | "no_tool_used";
@@ -116,9 +112,3 @@ export type AssistantStreamFrame =
   | { type: "client_action"; action: AssistantClientAction; occurredAt: string }
   | { type: "final"; answer: StructuredAssistantAnswer }
   | { message?: Message; metadata?: AssistantMessageMetadata };
-
-export interface ToolResult {
-  error?: string;
-  error_code?: string;
-  data?: unknown;
-}

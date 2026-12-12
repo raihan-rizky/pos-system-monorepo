@@ -4,7 +4,7 @@ import { FinalApprovalError } from "./final-approval-error";
 import { shoppingRequestPaymentSchema, type ShoppingRequestPaymentInput } from "../helpers/shopping-request-payment";
 export { FinalApprovalError } from "./final-approval-error";
 
-export type FinalApprovalItem = {
+type FinalApprovalItem = {
   shoppingRequestItemId: string;
   productId: string;
   approvedQty: number;
@@ -12,7 +12,7 @@ export type FinalApprovalItem = {
   updateMasterHpp: boolean;
 };
 
-export type FinalApprovalExtraItem = {
+type FinalApprovalExtraItem = {
   productId: string;
   quantity: number;
   latestUnitPrice: number;

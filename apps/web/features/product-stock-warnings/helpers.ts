@@ -1,4 +1,4 @@
-﻿export type StockWarningType = "minus" | "low" | null;
+﻿type StockWarningType = "minus" | "low" | null;
 
 export interface StockWarningInfo {
   type: StockWarningType;

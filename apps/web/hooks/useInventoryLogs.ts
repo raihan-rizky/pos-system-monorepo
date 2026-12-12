@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OutLogVerificationState } from "@/features/inventory-management/helpers/inventory-management-rules";
 
 export type InventoryLogStatus = "PENDING" | "APPROVED" | "REJECTED";
-export type InventoryLogCorrectionStatus =
+type InventoryLogCorrectionStatus =
   | "PENDING"
   | "APPROVED"
   | "REJECTED"
@@ -136,21 +136,6 @@ export function useInventoryLogs(params: InventoryLogsParams = {}) {
 
 // Lightweight, dedicated badge query — separate cache key so changing the
 // main filter doesn't refetch the badge.
-export function usePendingInventoryLogCount() {
-  return useQuery({
-    queryKey: ["inventory-logs", "pending-count"],
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/inventory/logs?status=PENDING&limit=1&page=1`,
-      );
-      if (!res.ok) return 0;
-      const json = (await res.json()) as InventoryLogsResponse;
-      return json.pagination.pendingTotal ?? json.pagination.total ?? 0;
-    },
-    refetchInterval: 60_000,
-    staleTime: 30_000,
-  });
-}
 
 async function postJson(url: string, body?: unknown) {
   const res = await fetch(url, {

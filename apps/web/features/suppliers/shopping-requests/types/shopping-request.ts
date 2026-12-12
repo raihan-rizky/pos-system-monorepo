@@ -127,7 +127,7 @@ export interface CreateShoppingRequestInput {
   items: ShoppingRequestItemInput[];
 }
 
-export interface ApproveShoppingRequestItemInput {
+interface ApproveShoppingRequestItemInput {
   id: string;
 }
 

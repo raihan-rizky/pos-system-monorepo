@@ -1,14 +1,14 @@
 export type ExactDecimal = string | number;
 export type PricingMode = "AUTO" | "MANUAL";
 export type ExactRatio = { numerator: string; denominator: string };
-export type PricingReviewReason =
+type PricingReviewReason =
   | "SOURCE_UNAVAILABLE"
   | "SOURCE_AMBIGUOUS"
   | "CONVERSION_INVALID"
   | "SOURCE_PRICE_ZERO"
   | "SOURCE_COST_UNKNOWN";
 export type PricingReview = { price: PricingReviewReason[]; costPrice: PricingReviewReason[] };
-export type GroupPricingMemberConfig = {
+type GroupPricingMemberConfig = {
   mode: PricingMode;
   factor: ExactRatio | null;
   review: PricingReview;
@@ -19,7 +19,7 @@ export type GroupPricingConfig = {
   initializationVersion: 1;
   members: Record<string, GroupPricingMemberConfig>;
 };
-export type GroupPricingMember = {
+type GroupPricingMember = {
   id: string;
   storeId: string;
   groupId: string;

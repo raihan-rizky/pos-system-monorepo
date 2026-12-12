@@ -215,46 +215,10 @@ export function useDeleteCustomer() {
 
 // ─── Debt Payment ────────────────────────────────────────────────────────────
 
-export interface PayDebtInput {
-  customerId: string;
-  amount: number;
-  paymentMethod?: string;
-  note?: string;
-  payments?: {
-    method: string;
-    amount: number;
-  }[];
-}
 
-async function payDebt(input: PayDebtInput): Promise<{ success: boolean; customer: Partial<Customer> }> {
-  const { customerId, ...body } = input;
-  const res = await fetch(`/api/customers/${customerId}/pay-debt`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = await res.json();
-    throw Object.assign(new Error(err.message ?? "Failed to pay debt"), {
-      status: res.status,
-      data: err,
-    });
-  }
-  return res.json();
-}
 
-export function usePayDebt() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: payDebt,
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ["customers"] });
-      qc.invalidateQueries({ queryKey: ["customers", variables.customerId] });
-    },
-  });
-}
 
-export interface PayTransactionDebtInput {
+interface PayTransactionDebtInput {
   transactionId: string;
   customerId?: string;
   amount: number;

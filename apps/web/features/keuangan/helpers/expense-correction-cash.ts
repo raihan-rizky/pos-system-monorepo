@@ -5,24 +5,8 @@ type SettlementCashEntry = {
   receivedAt: string | null;
 };
 
-export type ExpenseCashDay = { date: string; total: number };
 
-export function totalExpenseCash(rows: readonly Pick<ExpenseCashDay, "total">[]): number {
-  return rows.reduce((sum, row) => sum + Math.round(row.total * 100), 0) / 100;
-}
 
-export function applyExpenseCashRows<T extends ExpenseCashDay>(
-  rows: readonly T[],
-  adjustments: readonly ExpenseCashDay[],
-  makeDay: (date: string) => T,
-): T[] {
-  const days = new Map(rows.map(row => [row.date, row]));
-  for (const { date, total } of adjustments) {
-    const row = days.get(date) ?? makeDay(date);
-    days.set(date, { ...row, total: (Math.round(row.total * 100) + Math.round(total * 100)) / 100 });
-  }
-  return [...days.values()].sort((left, right) => left.date.localeCompare(right.date));
-}
 
 export function buildExpenseCorrectionCash(
   settlements: readonly SettlementCashEntry[],

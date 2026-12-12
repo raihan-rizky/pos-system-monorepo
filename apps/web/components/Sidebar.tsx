@@ -144,7 +144,6 @@ function NavItem({
 export function Sidebar() {
   const pathname = usePathname();
   const { canAccess, role, isOfflineSession } = useRole();
-  const isOwner = role === "OWNER";
   const roleLabel = role
     ? role.charAt(0).toUpperCase() + role.slice(1).toLowerCase()
     : "User";

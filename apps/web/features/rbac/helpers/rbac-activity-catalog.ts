@@ -98,7 +98,7 @@ const historyPage: ActivityRequirement = { scope: "page", target: "/history", ac
 const transactionRead: ActivityRequirement = { scope: "resource", target: "transaction", action: "read", label: "Lihat transaksi (transaction.read)" };
 const requirement = (target: string, action: ResourceAction, label: string): ActivityRequirement => ({ scope: "resource", target, action, label: `${label} (${target}.${action})` });
 
-export const RBAC_HISTORY_ACTIVITIES = [
+const RBAC_HISTORY_ACTIVITIES = [
   { id: "history-open", label: "Buka Riwayat", requirements: [historyPage] },
   { id: "history-read", label: "Lihat transaksi", requirements: [historyPage, transactionRead], warnWhenPageAccessible: true },
   { id: "history-update", label: "Ubah transaksi", requirements: [historyPage, transactionRead, requirement("transaction", "update", "Ubah transaksi")] },
@@ -111,7 +111,7 @@ export const RBAC_HISTORY_ACTIVITIES = [
   { id: "history-quotation-items", label: "Tambah item Nota Penawaran", requirements: [historyPage, transactionRead, requirement("transaction.draft", "update", "Ubah draft")] },
 ];
 
-export function isActivityRequirementAllowed(role: EditableRole, permissions: RolePermissions, item: ActivityRequirement) {
+function isActivityRequirementAllowed(role: EditableRole, permissions: RolePermissions, item: ActivityRequirement) {
   return item.scope === "page"
     ? Boolean(permissions[role].pages[item.target])
     : item.action !== "access" && !OWNER_LOCKED_RESOURCE_TARGETS.has(item.target) && canRolePerformAction(role, item.target, item.action, permissions);

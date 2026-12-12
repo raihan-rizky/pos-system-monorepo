@@ -5,9 +5,8 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { Button, Modal } from "@pos/ui";
-import { ChevronRight, MoreVertical, Plus } from "lucide-react";
+import { MoreVertical, Plus } from "lucide-react";
 import { useRole } from "@/components/providers/RoleProvider";
 import { useAssistantModalAction } from "@/features/ai-assistant/hooks/useAssistantModalAction";
 import {

@@ -635,5 +635,3 @@ export const StockGroupBulkPanel: React.FC<StockGroupBulkPanelProps> = ({
     </div>
   );
 };
-
-export default StockGroupBulkPanel;

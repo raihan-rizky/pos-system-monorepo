@@ -11,7 +11,7 @@ export type GoodsPurchaseActor = {
   storeId: string;
 };
 
-export type GoodsPurchaseItemInput = {
+type GoodsPurchaseItemInput = {
   productId: string;
   quantity: number;
   latestUnitPrice: number;
@@ -75,7 +75,7 @@ export type GoodsPurchaseMutationResult = {
   finalized: boolean;
 };
 
-export type EligibleShoppingRequestItem = {
+type EligibleShoppingRequestItem = {
   shoppingRequestItemId: string;
   productId: string;
   productName: string;
@@ -116,7 +116,7 @@ export type GoodsPurchaseListParams = {
   limit?: number;
 };
 
-export type GoodsPurchasePagination = {
+type GoodsPurchasePagination = {
   total: number;
   page: number;
   limit: number;

@@ -1,7 +1,7 @@
 import type { ImportRowDecision, NormalizedImportRow } from "../types";
 import { collapseWhitespace, normalizeProductDuplicateKey } from "./name-normalization";
 
-export interface SameUnitPriceConflictPrice {
+interface SameUnitPriceConflictPrice {
   rowNumber: number;
   price: number;
   costPrice: number | null;
@@ -25,7 +25,7 @@ export interface SameUnitPriceConflictValidation {
   conflictGroups: SameUnitPriceConflictGroup[];
 }
 
-export const SAME_UNIT_PRICE_CONFLICT_RESOLUTION =
+const SAME_UNIT_PRICE_CONFLICT_RESOLUTION =
   "Choose at most one update and skip the rest.";
 
 export const SAME_UNIT_PRICE_CONFLICT_MESSAGE =

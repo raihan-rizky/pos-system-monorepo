@@ -45,23 +45,3 @@ export async function generateInvoicePdf(
   const arrayBuffer = await blob.arrayBuffer();
   return new Uint8Array(arrayBuffer);
 }
-
-/**
- * Generate a PDF and open it in a new browser tab.
- *
- * @param transaction - The transaction data
- * @param storeSettings - Store name, address, phone
- * @param paperSize - Paper dimensions in mm { w, h }
- */
-export async function openInvoicePdf(
-  transaction: Transaction,
-  storeSettings: StoreSettings,
-  paperSize: PaperSize
-): Promise<void> {
-  const data = buildInvoicePdfData(transaction, storeSettings);
-  const doc = React.createElement(InvoicePdfDocument, { data, paperSize });
-  const instance = pdf(doc as any);
-  const blob = await instance.toBlob();
-  const url = URL.createObjectURL(blob);
-  window.open(url, "_blank");
-}

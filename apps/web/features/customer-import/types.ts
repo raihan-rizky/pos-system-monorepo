@@ -2,7 +2,7 @@ import type { CustomerType } from "@/lib/customers";
 
 export const REQUIRED_IMPORT_COLUMNS = ["name"] as const;
 
-export const OPTIONAL_IMPORT_COLUMNS = [
+const OPTIONAL_IMPORT_COLUMNS = [
   "phone",
   "email",
   "company",
@@ -59,4 +59,3 @@ export interface ImportPreviewResponse {
   requiredColumns: readonly string[];
   suggestions: Record<string, string>;
 }
-

@@ -102,5 +102,3 @@ function ActiveDpListInner<T extends ActiveDpTransaction>({
 }
 
 export const ActiveDpList = React.memo(ActiveDpListInner) as typeof ActiveDpListInner;
-
-export default ActiveDpList;

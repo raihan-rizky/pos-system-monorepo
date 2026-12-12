@@ -6,7 +6,7 @@ export interface InternalUseRecapRange {
   label: string;
 }
 
-export interface InternalUseRecapSummary {
+interface InternalUseRecapSummary {
   entryCount: number;
   productCount: number;
   unitGroupCount: number;

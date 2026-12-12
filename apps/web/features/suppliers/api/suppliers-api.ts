@@ -5,7 +5,7 @@ import type {
   SupplierWarning,
 } from "@/features/suppliers/types/supplier";
 
-export type SupplierPagination = {
+type SupplierPagination = {
   total: number;
   page: number;
   limit: number;
@@ -24,7 +24,7 @@ export type SupplierWriteResponse = {
   warnings: SupplierWarning[];
 };
 
-export type SupplierSummaryRow = {
+type SupplierSummaryRow = {
   supplierId: string;
   supplierName: string;
   supplierType: string;

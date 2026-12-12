@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useSuspenseQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CartItem } from "./useCart";
 import { decrementProductStockInCache } from "@/features/pos-checkout/products-cache-update";
 import { buildHistoryQueryOptions } from "@/features/transaction-history/helpers/query-options";
@@ -101,7 +101,7 @@ export interface Transaction {
   }[];
 }
 
-export interface InvoiceDateChangeLog {
+interface InvoiceDateChangeLog {
   id: string;
   oldInvoiceDate: string;
   newInvoiceDate: string;
@@ -255,13 +255,6 @@ export function useTransaction(id: string | null) {
   });
 }
 
-/** Suspense variant — blocks rendering until data arrives. Use inside <Suspense>. */
-export function useSuspenseTransaction(id: string) {
-  return useSuspenseQuery({
-    queryKey: ["transaction", id],
-    queryFn: () => fetchTransaction(id),
-  });
-}
 
 export function useTransactionHistory(params: TransactionHistoryParams) {
   return useQuery({
@@ -323,7 +316,7 @@ export function useCreateTransaction() {
   });
 }
 
-export interface UpdateTransactionInput {
+interface UpdateTransactionInput {
   id: string;
   salesName?: string;
   salespersonId?: string;
@@ -372,7 +365,7 @@ export function useUpdateTransaction() {
   });
 }
 
-export interface UpdateTransactionInvoiceDateInput {
+interface UpdateTransactionInvoiceDateInput {
   id: string;
   invoiceDate: string;
   invoiceTime?: string | null;
@@ -411,7 +404,7 @@ export function useUpdateTransactionInvoiceDate() {
   });
 }
 
-export interface DeleteTransactionResult {
+interface DeleteTransactionResult {
   warnings: Array<{ code: string; message: string }>;
 }
 
@@ -437,7 +430,7 @@ export function useDeleteTransaction() {
   });
 }
 
-export interface ApproveTransactionInput {
+interface ApproveTransactionInput {
   id: string;
   paymentMethod?: string;
   amountPaid?: number;
@@ -492,6 +485,3 @@ export function useRejectTransaction() {
     },
   });
 }
-
-
-
