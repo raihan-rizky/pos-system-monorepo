@@ -33,7 +33,7 @@ function statusLabel(status: InventoryLog["status"]) {
   return "Ditolak";
 }
 
-export function extractResolvedProofImageUrl(note: string | null) {
+function extractResolvedProofImageUrl(note: string | null) {
   if (!note) return null;
   const line = note
     .split(/\r?\n/)

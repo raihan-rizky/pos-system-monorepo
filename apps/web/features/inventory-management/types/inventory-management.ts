@@ -89,7 +89,7 @@ export interface InventoryManagementUser {
   storeId: string | null;
 }
 
-export interface InventorySummaryCounts {
+interface InventorySummaryCounts {
   pendingStockRequests: number;
   unverifiedOutLogs: number;
   submittedInboundReceipts: number;
@@ -106,12 +106,12 @@ export interface InventorySummaryCounts {
   dailyChecklistRemaining?: number;
 }
 
-export interface InventorySummaryPeriod {
+interface InventorySummaryPeriod {
   dateKey: string;
   weekKey: string;
 }
 
-export interface InventoryChartData {
+interface InventoryChartData {
   inboundOutbound: Array<{ day: string; inbound: number; outbound: number }>;
   health: {
     accuracy: number;
@@ -161,7 +161,7 @@ export type InboundReceiptLineStatus =
   | "MISMATCH"
   | "OVER_RECEIVED";
 
-export interface InboundReceiptApprovalLine {
+interface InboundReceiptApprovalLine {
   id: string;
   productId: string;
   status: InboundReceiptLineStatus;
@@ -206,7 +206,7 @@ export interface InboundReceiptStockImpact {
   afterSnapshot: Record<string, unknown>;
 }
 
-export interface InboundReceiptStockBundleResult {
+interface InboundReceiptStockBundleResult {
   id: string;
   type: "INBOUND_RECEIPT";
   title: string;
@@ -288,7 +288,7 @@ export interface LockedInboundStockGroup {
   variants: Product[];
 }
 
-export interface StandaloneInboundStockMutation {
+interface StandaloneInboundStockMutation {
   product: Product;
   beforeStock: number;
   afterStock: number;
@@ -328,11 +328,6 @@ export interface CreateInboundReceiptDraftInput {
   }>;
 }
 
-export interface ReceivingQueueReceiptLine {
-  receiptStatus: InboundReceiptStatus;
-  lineStatus: InboundReceiptLineStatus;
-  receivedQuantity: number;
-}
 
 export interface ReceivingQueueRepositoryRow {
   goodsPurchaseId: string;
@@ -359,7 +354,7 @@ export interface ReceivingQueueRepositoryRow {
   pendingReceiptIds: string[];
 }
 
-export interface ReceivingQueueItem {
+interface ReceivingQueueItem {
   shoppingRequestId: string;
   shoppingRequestNumber: string;
   supplierName: string | null;
@@ -446,7 +441,7 @@ export interface GoodsPurchaseReceivingComparison {
   }>;
 }
 
-export interface InboundReceiptForEdit {
+interface InboundReceiptForEdit {
   id: string;
   storeId: string;
   status: InboundReceiptStatus;
@@ -704,7 +699,7 @@ export interface InventoryInboundReceiptRepository {
   ): Promise<GoodsPurchaseReceivingComparison | null>;
 }
 
-export type InternalStockOutRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+type InternalStockOutRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface InternalStockOutRequestMutationResult {
   id: string;

@@ -147,5 +147,3 @@ export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = React.memo(
     );
   },
 );
-
-export default RevenueTrendChart;

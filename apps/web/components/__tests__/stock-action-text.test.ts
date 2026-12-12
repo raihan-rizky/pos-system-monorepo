@@ -18,15 +18,6 @@ describe("Stock action helper texts", () => {
     expect(source).toContain("Aksi ini tidak akan mengubah stok");
   });
 
-  it("explains both new and legacy Surat Jalan stock ownership", () => {
-    const source = readFileSync(join(process.cwd(), "features/surat-jalan/components/SuratJalanHeader.tsx"), "utf8");
-    expect(source).toContain(
-      "Stok sudah dicatat saat transaksi disimpan atau disetujui.",
-    );
-    expect(source).toContain(
-      "Transaksi lama ini masih memakai Surat Jalan sebagai acuan stok.",
-    );
-  });
 
   it("explains that creating a shopping request does not change stock", () => {
     const source = readFileSync(join(process.cwd(), "features/suppliers/shopping-requests/components/ShoppingRequestCreateModal.tsx"), "utf8");

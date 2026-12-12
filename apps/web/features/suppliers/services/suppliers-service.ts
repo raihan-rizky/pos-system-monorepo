@@ -1,4 +1,3 @@
-import { db } from "@pos/db";
 
 import {
   createSupplier,

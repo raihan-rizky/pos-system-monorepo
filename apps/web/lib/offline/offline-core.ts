@@ -1,7 +1,7 @@
 import { discountedLineSubtotal } from "../../features/pos-checkout/helpers/item-discount";
 
 export const OFFLINE_QUEUE_LIMIT = 500;
-export const OFFLINE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+const OFFLINE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type OfflineSyncState =
   | "PENDING_SYNC"
@@ -25,7 +25,7 @@ export type OfflineCartItem = {
   material?: string | null;
 };
 
-export type RemovedOfflineItem = {
+type RemovedOfflineItem = {
   productId: string;
   name: string;
   requestedQuantity: number;

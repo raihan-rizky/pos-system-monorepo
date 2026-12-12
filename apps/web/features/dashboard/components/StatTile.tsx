@@ -2,7 +2,7 @@
 
 import React from "react";
 
-export type StatTone = "brand" | "success" | "warning" | "danger" | "neutral";
+type StatTone = "brand" | "success" | "warning" | "danger" | "neutral";
 
 interface StatTileProps {
   label: string;
@@ -94,5 +94,3 @@ export const StatTile: React.FC<StatTileProps> = React.memo(function StatTile({
     </div>
   );
 });
-
-export default StatTile;

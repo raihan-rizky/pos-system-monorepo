@@ -1,6 +1,6 @@
 import type { SupplierType } from "@/features/suppliers/types/supplier";
 
-export type SupplierStockInRecapStatus = "APPROVED" | "REJECTED";
+type SupplierStockInRecapStatus = "APPROVED" | "REJECTED";
 
 type DecimalLike = number | { toString: () => string } | null;
 
@@ -36,7 +36,7 @@ export type SupplierStockInRecapBatchItem = {
   };
 };
 
-export type SupplierStockInRecapBundleItem = {
+type SupplierStockInRecapBundleItem = {
   id: string;
   status: SupplierStockInRecapStatus;
   product: SupplierStockInRecapLog["product"];

@@ -1,13 +1,11 @@
 import React from "react";
 import {
-  Activity,
   AlertTriangle,
   ClipboardCheck,
   ClipboardList,
   LogOut,
   Package,
   PackageOpen,
-  Pencil,
   Plus,
   ShieldCheck,
   Truck,

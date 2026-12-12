@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import { useInventoryLogs, InventoryLog } from "@/hooks/useInventoryLogs";
-import { RefreshCw, TrendingUp, TrendingDown, Activity, Archive, PackagePlus, PackageMinus, Settings2 } from "lucide-react";
+import { RefreshCw, Activity, Archive, PackagePlus, PackageMinus, Settings2 } from "lucide-react";
 import { getDefaultProductImage } from "@/lib/utils";
 
 function formatDate(dateStr: string) {

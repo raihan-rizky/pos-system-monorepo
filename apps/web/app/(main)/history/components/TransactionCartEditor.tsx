@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Search, Plus, Minus, Trash2, Check, ArrowLeftRight } from "lucide-react";
+import { Search, Plus, Minus, Trash2, ArrowLeftRight } from "lucide-react";
 import { useProducts, type Product } from "@/hooks/useProducts";
 import { PriceRoundingBadge } from "@/features/product-price-rounding/components/PriceRoundingBadge";
 import { usePriceRoundingSettings } from "@/features/product-price-rounding/hooks/usePriceRoundingSettings";

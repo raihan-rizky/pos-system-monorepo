@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AssistantWorkflowPayload } from "../types/assistant";
 
-export const structuredAssistantAnswerSchema = z.object({
+const structuredAssistantAnswerSchema = z.object({
   answerMarkdown: z.string().min(1),
   dataStatus: z.enum(["live_data", "help_docs", "no_data", "error", "no_tool_used"]),
   sourceLabel: z.string().min(1),
@@ -54,7 +54,7 @@ export const structuredAssistantAnswerJsonSchema = {
   },
 } as const;
 
-export function sanitizeMarkdownLists(text: string): string {
+function sanitizeMarkdownLists(text: string): string {
   if (!text) return text;
   
   let formatted = text;

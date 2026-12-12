@@ -1,4 +1,4 @@
-export const PRINTING_PAYMENT_METHOD_OPTIONS = [
+const PRINTING_PAYMENT_METHOD_OPTIONS = [
   { value: "CASH", label: "Tunai" },
   { value: "DEBIT", label: "Debit" },
   { value: "CREDIT", label: "Kartu kredit" },
@@ -25,7 +25,7 @@ const PAYMENT_METHOD_COLORS: Record<string, string> = {
   TEMPO: "#6b7280",
 };
 
-export function getPrintingReceiptPaymentMethodLabel(method: string | null | undefined): string {
+function getPrintingReceiptPaymentMethodLabel(method: string | null | undefined): string {
   const value = method?.trim();
   if (!value) return "";
   const code = value.toUpperCase();

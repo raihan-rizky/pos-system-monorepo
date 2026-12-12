@@ -9,7 +9,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
 export const PRNTSC_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-export const PRNTSC_REQUEST_TIMEOUT_MS = 8_000;
+const PRNTSC_REQUEST_TIMEOUT_MS = 8_000;
 
 export function parseAllowedHttpsUrl(
   rawUrl: string | null,

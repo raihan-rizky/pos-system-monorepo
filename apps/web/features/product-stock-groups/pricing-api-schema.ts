@@ -6,7 +6,7 @@ export const pricingMemberChangeSchema = z.object({
   factor: z.object({ numerator: z.string().regex(/^\d+$/), denominator: z.string().regex(/^[1-9]\d*$/) }).optional(),
   price: money.optional(), costPrice: money.nullable().optional(),
 });
-export const groupPricingChangesSchema = z.object({
+const groupPricingChangesSchema = z.object({
   sourceProductId: z.string().min(1).optional(), members: z.array(pricingMemberChangeSchema).optional(),
 });
 export const groupPricingRequestSchema = z.object({

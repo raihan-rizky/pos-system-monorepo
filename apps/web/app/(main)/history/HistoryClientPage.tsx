@@ -12,7 +12,6 @@ import {
   ChevronRight,
   CircleDollarSign,
   CreditCard,
-  Edit2,
   ChevronUp,
   ChevronDown,
   CalendarDays,
@@ -25,11 +24,9 @@ import {
   Undo2,
   X,
   XCircle,
-  MoreHorizontal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { SuratJalanBundleButton } from "@/features/surat-jalan/components/SuratJalanBundleButton";
 import { Modal } from "@pos/ui";
 import { TransactionActionMenu } from "./TransactionActionMenu";
 import { UnvoidPreviewModal } from "./components/UnvoidPreviewModal";
@@ -1048,116 +1045,6 @@ function RejectModal({
 
 // ─── Transaction Row Actions ───────────────────────────────────────────────────
 
-function TransactionRowActions({
-  tx,
-  canApproveTransactions,
-  canUpdateTransactions,
-  canDeleteTransactions,
-  canRejectTransactions,
-  onAction,
-}: {
-  tx: Transaction;
-  canApproveTransactions: boolean;
-  canUpdateTransactions: boolean;
-  canDeleteTransactions: boolean;
-  canRejectTransactions: boolean;
-  onAction: (e: React.MouseEvent, action: string, tx: Transaction) => void;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
-
-  const handleActionClick = (e: React.MouseEvent, action: string) => {
-    e.stopPropagation();
-    setIsOpen(false);
-    onAction(e, action, tx);
-  };
-
-  return (
-    <div className="relative inline-block text-left" ref={menuRef}>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen(!isOpen);
-        }}
-        className="p-2 text-surface-400 hover:text-surface-600 hover:bg-surface-100 rounded-lg transition-colors focus:outline-none"
-        aria-label="Aksi Lainnya"
-      >
-        <MoreHorizontal className="w-5 h-5" />
-      </button>
-
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 origin-top-right rounded-xl bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden border border-surface-100">
-          <div className="py-1">
-            {tx.status === "PENDING" && canApproveTransactions && (
-              <button
-                onClick={(e) => handleActionClick(e, 'approve')}
-                className="w-full text-left px-4 py-2.5 text-sm font-medium text-surface-700 hover:bg-brand-50 hover:text-brand-700 flex items-center transition-colors"
-              >
-                <CheckCircle2 className="mr-3 h-4 w-4 text-brand-600" aria-hidden="true" />
-                Setujui
-              </button>
-            )}
-            {tx.status === "PENDING" && canRejectTransactions && (
-              <button
-                onClick={(e) => handleActionClick(e, 'reject')}
-                className="w-full text-left px-4 py-2.5 text-sm font-medium text-surface-700 hover:bg-red-50 hover:text-red-700 flex items-center transition-colors"
-              >
-                <XCircle className="mr-3 h-4 w-4 text-red-600" aria-hidden="true" />
-                Tolak
-              </button>
-            )}
-            <div className="h-px bg-surface-100 my-1"></div>
-            <SuratJalanBundleButton
-              transaction={tx}
-              asDropdownItem
-            />
-            {tx.status !== "VOIDED" && canUpdateTransactions && (
-              <>
-                <button
-                  onClick={(e) => handleActionClick(e, 'edit')}
-                  className="w-full text-left px-4 py-2.5 text-sm font-medium text-surface-700 hover:bg-surface-50 flex items-center transition-colors"
-                >
-                  <Edit2 className="mr-3 h-4 w-4 text-surface-500" aria-hidden="true" />
-                  Edit
-                </button>
-                <button
-                  onClick={(e) => handleActionClick(e, 'void')}
-                  className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center transition-colors"
-                >
-                  <AlertTriangle className="mr-3 h-4 w-4 text-red-500" aria-hidden="true" />
-                  Void
-                </button>
-              </>
-            )}
-            {canDeleteTransactions && (
-              <button
-                onClick={(e) => handleActionClick(e, 'delete')}
-                className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center transition-colors"
-              >
-                <Trash2 className="mr-3 h-4 w-4 text-red-500" aria-hidden="true" />
-                Hapus
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
@@ -1668,7 +1555,6 @@ export default function HistoryClientPage({ initialSearch = "", activityTabs }: 
                                   : isRefunded
                                     ? "bg-surface-50/50 hover:bg-surface-50"
                                     : "hover:bg-surface-50";
-                        const textClass = isVoided ? "line-through text-surface-400" : "";
                         return (
                           <tr
                             key={tx.id}
@@ -1905,9 +1791,7 @@ export default function HistoryClientPage({ initialSearch = "", activityTabs }: 
                 {/* Mobile Cards View */}
                 <div className="flex flex-col gap-3 md:hidden p-4 border-b border-surface-100">
                   {transactions.map((tx: Transaction, idx: number) => {
-                    const isDP = tx.status === "DP";
                     const isVoided = tx.status === "VOIDED";
-                    const isRefunded = tx.status === "REFUNDED";
                     const isPending = needsCashierApproval(tx);
                     const paymentEntries = getHistoryPaymentEntries(tx);
                     const hasMultiplePaymentMethods = new Set(

@@ -1,7 +1,7 @@
 import type { AssistantGeneratedFile, AssistantWorkflowPayload, Message } from "../types/assistant";
 
-export const ASSISTANT_HISTORY_SCHEMA_VERSION = "v2";
-export const ASSISTANT_HISTORY_TTL_MS = 12 * 60 * 60 * 1000;
+const ASSISTANT_HISTORY_SCHEMA_VERSION = "v2";
+const ASSISTANT_HISTORY_TTL_MS = 12 * 60 * 60 * 1000;
 
 type HistoryKeyInput = {
   userId?: string | null;

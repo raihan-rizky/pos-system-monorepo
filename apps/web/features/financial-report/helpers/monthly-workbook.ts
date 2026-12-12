@@ -144,7 +144,7 @@ function applySheetTheme(sheet: WorkSheet, index: number): void {
 /** Pure builder: no network, file system, customer fixtures or download side effects. */
 export function buildMonthlyWorkbook(report: MonthlyFinancialReport): WorkBook {
   const names = monthlySheetNames(report.month);
-  const [overviewName, netName, dailyName, rcName, rpName, purchaseName, balanceName] = names;
+  const [, netName, dailyName, rcName, rpName, purchaseName, balanceName] = names;
   const month = MONTHS[report.month - 1];
   const followsKeuangan = report.basis === "keuangan";
   const income = [...report.income].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

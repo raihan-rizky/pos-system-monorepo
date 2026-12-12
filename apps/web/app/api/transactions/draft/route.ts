@@ -32,7 +32,6 @@ import {
   PRICING_PREFERENCES,
   priceProductForCustomerType,
   canEditCustomPriceForCustomer,
-  type CategoryPricingRule,
   type CustomerType,
 } from "@/features/customer-category-pricing/helpers/pricing-rules";
 

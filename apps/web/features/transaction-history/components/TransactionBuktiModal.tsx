@@ -5,7 +5,7 @@ import { Modal, Button } from "@pos/ui";
 import { updateBuktiTransaksi } from "../api/transactionHistoryApi";
 import { ProofImageUploader, deleteUploadedProof } from "@/features/proof-upload/components/ProofImageUploader";
 
-export interface TransactionBuktiModalProps {
+interface TransactionBuktiModalProps {
   open: boolean;
   onClose: () => void;
   transactionId: string;

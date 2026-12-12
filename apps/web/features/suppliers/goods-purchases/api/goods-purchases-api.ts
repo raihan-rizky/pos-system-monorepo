@@ -12,7 +12,7 @@ import type {
 
 const GOODS_PURCHASES_PATH = "/api/suppliers/goods-purchases";
 
-export const goodsPurchasePaths = {
+const goodsPurchasePaths = {
   list: GOODS_PURCHASES_PATH,
   eligible: `${GOODS_PURCHASES_PATH}/eligible-shopping-requests`,
   largeUnits: `${GOODS_PURCHASES_PATH}/large-unit-products`,

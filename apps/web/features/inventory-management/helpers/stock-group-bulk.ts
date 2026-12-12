@@ -1,12 +1,12 @@
 import { calculateDisplayStock, calculateBaseQuantity } from "@/features/product-stock-groups/stock-display";
 
 export type StockGroupBulkType = "IN" | "OUT" | "ADJUSTMENT";
-export type ProductFirstStockMode = "GROUP_STOCK" | "PRODUCT_ONLY";
+type ProductFirstStockMode = "GROUP_STOCK" | "PRODUCT_ONLY";
 export type StockGroupBulkBasis =
   | { mode: "BASE" }
   | { mode: "VARIANT"; variantProductId: string };
 
-export interface StockGroupBulkVariant {
+interface StockGroupBulkVariant {
   id: string;
   name: string;
   sku: string;
@@ -30,7 +30,7 @@ export interface StockGroupBulkPreviewInput {
   };
 }
 
-export interface StockGroupBulkPreviewVariant extends StockGroupBulkVariant {
+interface StockGroupBulkPreviewVariant extends StockGroupBulkVariant {
   beforeStock: number;
   afterStock: number;
   delta: number;

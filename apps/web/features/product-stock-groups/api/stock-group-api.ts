@@ -49,17 +49,6 @@ export async function fetchStockGroupHistory(
   return response.json();
 }
 
-export async function fetchStockGroups(
-  signal?: AbortSignal,
-): Promise<StockGroupOption[]> {
-  const response = await fetch(
-    "/api/product-stock-groups?limit=100&minVariants=2",
-    { signal },
-  );
-  if (!response.ok) throw new Error("Gagal memuat grup stok");
-  const body = (await response.json()) as { data?: StockGroupOption[] };
-  return body.data ?? [];
-}
 
 export interface StockGroupDetail {
   pricing?: GroupPricingProjection;

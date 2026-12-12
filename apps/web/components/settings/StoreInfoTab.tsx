@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Upload, X, RefreshCw, Save, Store, CheckCircle2 } from "lucide-react";
+import { X, RefreshCw, Save, Store, CheckCircle2 } from "lucide-react";
 import { useStoreSettings, useUpdateStore } from "@/hooks/useSettings";
 import { useRole } from "@/components/providers/RoleProvider";
 import { shouldShowUpdateAction } from "@/features/rbac/helpers/rbac-ui";

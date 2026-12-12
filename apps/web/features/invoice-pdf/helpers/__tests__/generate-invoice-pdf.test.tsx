@@ -1,5 +1,4 @@
 import { describe, test, expect, vi } from "vitest";
-import React from "react";
 import { generateInvoicePdf } from "../generate-invoice-pdf";
 import type { Transaction } from "@/hooks/useTransactions";
 import type { StoreSettings } from "../invoice-pdf-data";

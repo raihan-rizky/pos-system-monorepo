@@ -46,7 +46,7 @@ export type CreateShoppingRequestInputRepo = {
   items: PrismaCreateItem[];
 };
 
-export type UpdateShoppingRequestStatusInputRepo = {
+type UpdateShoppingRequestStatusInputRepo = {
   status: ShoppingRequestStatus;
   approvedById: string | null;
   approvedByName: string | null;
@@ -722,7 +722,6 @@ export async function approveShoppingRequestItems(input: {
 
     for (const item of input.items) {
       const requestItem = requestItemsById.get(item.id)!;
-      const approvedQty = requestItem.approvedQty!;
       const costPriceSnapshot = requestItem.product.costPrice;
       await tx.shoppingRequestItem.update({
         where: { id: item.id },

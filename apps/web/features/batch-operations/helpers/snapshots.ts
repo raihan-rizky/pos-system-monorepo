@@ -103,9 +103,3 @@ export function stockDelta(type: "IN" | "OUT" | "ADJUSTMENT", currentStock: numb
   if (type === "OUT") return -Math.abs(quantity);
   return quantity - currentStock;
 }
-
-export function inventoryTypeForAction(action: "STOCK_IN" | "STOCK_OUT" | "ADJUSTMENT") {
-  if (action === "STOCK_IN") return "IN" as const;
-  if (action === "STOCK_OUT") return "OUT" as const;
-  return "ADJUSTMENT" as const;
-}

@@ -155,7 +155,6 @@ export class InventoryManagementRepository implements InventorySummaryRepository
       outOfStock,
       lowStock,
       missingSupplierOrCost,
-      verificationCandidates,
     ] = await Promise.all([
       db.product.findMany({
         where: { storeId, isActive: true, stock: { lt: 0 } },

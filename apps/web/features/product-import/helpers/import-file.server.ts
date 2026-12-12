@@ -58,12 +58,6 @@ async function parseWorkbookRows(
   return { headers: normalizedHeaders.filter(Boolean), records };
 }
 
-export async function extractRawHeaders(buffer: ArrayBuffer): Promise<string[]> {
-  const matrix = await parseSpreadsheetMatrix(buffer);
-  return (matrix[0] ?? [])
-    .map((header) => String(header ?? "").trim())
-    .filter(Boolean);
-}
 
 export function parseImportFile(
   buffer: ArrayBuffer,

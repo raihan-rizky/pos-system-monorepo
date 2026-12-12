@@ -1,7 +1,7 @@
 import type { ResourceAction, Role } from "@/features/rbac/helpers/rbac-core";
 import type { AssistantWorkflowPayload, AssistantWorkflowStepPayload } from "../types/assistant";
 
-export type AssistantWorkflowRequirement = {
+type AssistantWorkflowRequirement = {
   resource: string;
   action: ResourceAction;
   roles?: Role[];

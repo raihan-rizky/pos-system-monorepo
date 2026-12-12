@@ -1,4 +1,4 @@
-export type ProductPriceLogField =
+type ProductPriceLogField =
   | "PRICE"
   | "COST_PRICE"
   | "HARGA_AGEN"

@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type AppShellNavItem = {
+type AppShellNavItem = {
   href: string;
   id: string;
   label: string;

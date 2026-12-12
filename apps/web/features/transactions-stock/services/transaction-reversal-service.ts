@@ -4,7 +4,7 @@ import { collectStockItems, planOutstandingReturns } from "../helpers/stock-life
 import { canVoidTransaction, isUnconvertedQuotation } from "../helpers/transaction-lifecycle-policy";
 import { assertReceivableChangeAllowed, type ReceivableAccess } from "@/features/customer-debt/helpers/receivable-authorization";
 
-export type TransactionReversalAction = "VOID" | "DELETE";
+type TransactionReversalAction = "VOID" | "DELETE";
 export type TransactionReversalOutcome =
   | "APPLIED"
   | "ALREADY_VOIDED"
@@ -21,7 +21,7 @@ export class TransactionReversalConflictError extends Error {
 
 class StockHistoryReviewError extends TransactionReversalConflictError {}
 
-export interface TransactionReversalWarning {
+interface TransactionReversalWarning {
   code: "STOCK_HISTORY_REVIEW_REQUIRED";
   message: string;
 }

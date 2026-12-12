@@ -71,21 +71,21 @@ export interface DatabaseResetOperation {
   where: DatabaseResetWhere;
 }
 
-export interface DatabaseResetCascade {
+interface DatabaseResetCascade {
   model: DatabaseResetModel;
   count: number;
   reason: string;
   sourceDomain: DatabaseResetDomain;
 }
 
-export interface DatabaseResetDependency {
+interface DatabaseResetDependency {
   domain: DatabaseResetDomain;
   model?: DatabaseResetModel;
   reason: string;
   blocking: boolean;
 }
 
-export interface DatabaseResetPreserved {
+interface DatabaseResetPreserved {
   model: string;
   reason: string;
 }

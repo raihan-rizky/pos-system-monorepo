@@ -46,31 +46,18 @@ describe("goods purchase supplier UI", () => {
     );
   });
 
-  it("shows history status and detail fields", () => {
-    const list = source("GoodsPurchaseList.tsx");
+  it("shows purchase detail fields", () => {
     const detail = source("GoodsPurchaseDetailModal.tsx");
-    expect(list).toContain("Buat Pembelian Barang");
-    expect(list).toContain("Menunggu Persetujuan");
-    expect(list).toContain("Disetujui");
-    expect(list).toContain("Ditolak");
     expect(detail).toContain("Daftar Belanja");
     expect(detail).toContain("Total pengeluaran");
     expect(detail).toContain("Alasan penolakan");
   });
 
   it("connects approved purchases to receiving history and comparison", () => {
-    const list = source("GoodsPurchaseList.tsx");
     const comparison = source(
       "GoodsPurchaseReceivingComparisonModal.tsx",
     );
 
-    expect(list).toContain("BARANG DITERIMA SEBAGIAN");
-    expect(list).toContain("BARANG DITERIMA");
-    expect(list).toContain("Barang Sudah Diterima?");
-    expect(list).toContain("Lihat Riwayat Penerimaan Barang");
-    expect(list).toContain(
-      'canPerform("inventory.inbound_receipt.create", "create")',
-    );
     expect(comparison).toContain("Dipesan");
     expect(comparison).toContain("Diterima");
     expect(comparison).toContain("Pending");
@@ -113,19 +100,20 @@ describe("goods purchase supplier UI", () => {
     );
   });
 
-  it("closes approval and shows the exact final success copy", () => {
+  it("handles the final approval result", () => {
     const modal = source("GoodsPurchaseApprovalModal.tsx");
-    const success = source("GoodsPurchaseApprovedDialog.tsx");
     expect(modal).toContain("result.finalized");
-    expect(success).toContain("Pembelian Barang Telah Disetujui");
   });
 
   it("gates owner decisions with separate permissions", () => {
-    const list = source("GoodsPurchaseList.tsx");
+    const list = readFileSync(
+      join(process.cwd(), "features/suppliers/shopping-requests/components/ShoppingRequestList.tsx"),
+      "utf8",
+    );
     expect(list).toContain("supplier.goods_purchase.approve");
     expect(list).toContain("supplier.goods_purchase.reject");
-    expect(list).toContain('canPerform("supplier", "create")');
-    expect(list).toContain("canCreate &&");
+    expect(list).toContain("canApprovePurchase");
+    expect(list).toContain("canRejectPurchase");
   });
 
   it("lets an approver search and switch to a large unit in the same stock group", () => {

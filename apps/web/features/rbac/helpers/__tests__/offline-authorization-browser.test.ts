@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, type Browser, type BrowserContext } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 describe("offline POS authorization", () => {

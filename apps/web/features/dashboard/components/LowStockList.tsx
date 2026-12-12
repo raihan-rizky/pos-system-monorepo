@@ -99,5 +99,3 @@ export const LowStockList: React.FC<LowStockListProps> = React.memo(
     );
   },
 );
-
-export default LowStockList;

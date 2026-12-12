@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import type { Prisma } from "@pos/db";
 
-import { calculateDisplayStock, normalizeUnitMultiplier } from "./stock-display";
+import { normalizeUnitMultiplier } from "./stock-display";
 import { normalizeStockGroupKey, type StockGroupKeyInput } from "./stock-grouping";
 
 type Tx = Prisma.TransactionClient;
@@ -195,29 +195,4 @@ export function resolveGroupedStockUpdate(input: {
 }) {
   if (input.requestedDisplayStock === undefined) return undefined;
   return input.requestedDisplayStock * input.multiplier;
-}
-
-export function mapStockGroupVariant(product: {
-  id: string;
-  name: string;
-  sku: string;
-  price: unknown;
-  stock: number;
-  unit: string;
-  unitMultiplierToBase: number;
-  conversionNeedsReview: boolean;
-  stockGroup?: { baseStock: number } | null;
-}) {
-  return {
-    id: product.id,
-    name: product.name,
-    sku: product.sku,
-    price: Number(product.price),
-    unit: product.unit,
-    unitMultiplierToBase: product.unitMultiplierToBase,
-    conversionNeedsReview: product.conversionNeedsReview,
-    stock: product.stockGroup
-      ? calculateDisplayStock(product.stockGroup.baseStock, product.unitMultiplierToBase)
-      : product.stock,
-  };
 }

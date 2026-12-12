@@ -65,15 +65,6 @@ function objectSchema(properties: Record<string, unknown>) {
 }
 
 const findingJsonSchema = objectSchema({ status: { type: "string", enum: FINANCIAL_ANALYSIS_STATUSES }, text: { type: "string" } });
-const areaFindingJsonSchema = objectSchema({
-  status: { type: "string", enum: FINANCIAL_ANALYSIS_STATUSES },
-  points: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 2 },
-});
-export const monthlyFindingsJsonSchema = objectSchema({
-  conclusion: findingJsonSchema,
-  areas: objectSchema(Object.fromEntries(MONTHLY_AREAS.map(area => [area, areaFindingJsonSchema]))),
-  advice: { type: "array", items: { type: "string" } },
-});
 
 export function monthlyFindingsSchema(metrics: MonthlyMetrics) {
   const refs = Object.keys(metrics);

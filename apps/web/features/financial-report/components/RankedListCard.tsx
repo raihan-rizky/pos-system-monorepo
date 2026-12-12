@@ -3,7 +3,7 @@
 import React, { useMemo } from "react";
 import { formatRupiahPrecise } from "@/lib/utils";
 
-export interface RankedRow {
+interface RankedRow {
   key: string;
   name: string;
   primaryValue: number;
@@ -11,7 +11,7 @@ export interface RankedRow {
   countLabel?: string;
 }
 
-export type RankedAccent = "brand" | "success" | "warning";
+type RankedAccent = "brand" | "success" | "warning";
 
 interface RankedListCardProps {
   title: string;
@@ -137,5 +137,3 @@ export const RankedListCard: React.FC<RankedListCardProps> = React.memo(
     );
   },
 );
-
-export default RankedListCard;

@@ -33,7 +33,7 @@ export type OutLogVerificationState =
   | "CORRECTION_REJECTED"
   | "READY_FOR_REVIEW";
 
-export const OUT_LOG_VERIFICATION_REASONS = [
+const OUT_LOG_VERIFICATION_REASONS = [
   "USAGE",
   "MANUAL_ADJUSTMENT",
 ] as const;

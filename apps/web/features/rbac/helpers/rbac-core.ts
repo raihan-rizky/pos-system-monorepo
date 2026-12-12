@@ -11,7 +11,6 @@ export const OWNER_LOCKED_RESOURCE_TARGETS: ReadonlySet<string> = new Set([
   "rbac",
 ]);
 
-export type OwnerRole = typeof OWNER_ROLE;
 export type EditableRole = (typeof EDITABLE_ROLES)[number];
 export type Role = (typeof ALL_ROLES)[number];
 export type ResourceAction = (typeof ACTIONS)[number];

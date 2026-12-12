@@ -17,7 +17,3 @@ export function normalizeStockGroupKey(input: StockGroupKeyInput): string {
     normalizePart(input.size),
   ].join("|");
 }
-
-export function hasMeaningfulGroupingAttributes(input: StockGroupKeyInput) {
-  return Boolean(normalizePart(input.name) && input.categoryId.trim());
-}

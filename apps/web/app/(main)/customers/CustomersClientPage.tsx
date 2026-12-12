@@ -249,45 +249,6 @@ function DetailMetricCard({
   );
 }
 
-function SummaryCard({
-  label,
-  value,
-  hint,
-  icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ReactNode;
-  tone: "slate" | "red" | "sky" | "amber";
-}) {
-  const toneMap = {
-    slate:
-      "border-slate-200 bg-white text-slate-900 shadow-[0_12px_30px_rgba(15,23,42,0.06)]",
-    red: "border-red-200 bg-gradient-to-br from-red-50 via-white to-red-100/70 text-red-950",
-    sky: "border-sky-200 bg-gradient-to-br from-sky-50 via-white to-sky-100/70 text-sky-950",
-    amber:
-      "border-amber-200 bg-gradient-to-br from-amber-50 via-white to-amber-100/70 text-amber-950",
-  } as const;
-
-  return (
-    <div className={`min-w-0 rounded-[22px] border p-4 sm:rounded-[28px] sm:p-5 ${toneMap[tone]}`}>
-      <div className="flex items-start justify-between gap-3 sm:gap-4">
-        <div className="min-w-0 space-y-2">
-          <p className="text-[11px] font-black uppercase tracking-[0.2em] text-current/60">
-            {label}
-          </p>
-          <p className="break-words text-xl font-black leading-none sm:text-2xl">{value}</p>
-          <p className="break-words text-xs leading-5 text-current/70 sm:text-sm">{hint}</p>
-        </div>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/80 shadow-sm sm:h-12 sm:w-12">
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 interface PayDebtModalProps {
   customer: Customer;
@@ -797,7 +758,6 @@ function CustomerFormModal({ initial, onClose }: FormModalProps) {
               </label>
               <div className="grid gap-2 sm:grid-cols-2">
                 {CUSTOMER_TYPES.map((type) => {
-                  const config = TYPE_CONFIG[type];
                   const active = form.type === type;
 
                   return (

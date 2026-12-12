@@ -18,7 +18,6 @@ import {
 } from "../api/notifications-api";
 import {
   NOTIFICATIONS_UPDATED_EVENT,
-  type AppNotification,
   type NotificationInbox,
 } from "../types/notification";
 
@@ -139,5 +138,3 @@ export function NotificationProvider({
 export function useNotifications() {
   return useContext(NotificationContext);
 }
-
-export type { AppNotification, NotificationContextValue };

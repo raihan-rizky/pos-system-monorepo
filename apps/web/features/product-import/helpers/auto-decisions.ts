@@ -4,7 +4,7 @@ import { normalizeProductDuplicateKey } from "./name-normalization";
 import { resolveImportUnitMultiplier } from "./unit-conversion";
 import { generateVariantSku } from "./variant-sku";
 
-export interface ExistingImportProduct {
+interface ExistingImportProduct {
   id: string;
   name: string;
   sku: string;

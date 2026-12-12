@@ -77,5 +77,3 @@ export function RecapPeriodPicker({
     </div>
   );
 }
-
-export default RecapPeriodPicker;

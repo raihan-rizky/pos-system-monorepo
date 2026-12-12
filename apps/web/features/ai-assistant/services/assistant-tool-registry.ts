@@ -58,7 +58,7 @@ export type AssistantToolName =
   | "openStockUpdateModal"
   | "openInboundReceiptModal";
 
-export type JsonObjectSchema = {
+type JsonObjectSchema = {
   type: "object";
   additionalProperties: false;
   properties: Record<string, unknown>;
@@ -1061,7 +1061,7 @@ export function createAssistantToolRegistry(
   ];
 }
 
-export function isToolPermittedForRole(
+function isToolPermittedForRole(
   tool: AssistantToolDefinition,
   role: UserRole,
   permissions?: RolePermissions,

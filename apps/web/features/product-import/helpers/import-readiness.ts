@@ -62,7 +62,7 @@ function optionalCompletenessScore(row: NormalizedImportRow): number {
   }).length;
 }
 
-export function compareDuplicateFinalSkuRows(
+function compareDuplicateFinalSkuRows(
   left: NormalizedImportRow,
   right: NormalizedImportRow,
 ): number {
@@ -131,7 +131,7 @@ export function getSuggestedDuplicateFinalSkuDecisions(
   return suggestions;
 }
 
-export function getSuggestedSameUnitPriceConflictDecisions(
+function getSuggestedSameUnitPriceConflictDecisions(
   rows: NormalizedImportRow[],
   decisions: ImportDecisionMap,
 ): Record<string, ImportRowDecision> {

@@ -1,5 +1,5 @@
-export type ChangeKind = "feature" | "improvement" | "fix";
-export type ChangeImpact = "major" | "minor";
+type ChangeKind = "feature" | "improvement" | "fix";
+type ChangeImpact = "major" | "minor";
 export type ChangeVisual = "tax" | "categories" | "units" | "quotation" | "stock-groups" | "changelog" | "printing" | "shopping" | "history-table" | "transaction-unvoid" | "receipt-audit" | "financial" | "rbac" | "manual-receivables" | "checkout-customer-type" | "pos-catalog" | "daily-subtotal";
 
 export interface ChangeEntry {

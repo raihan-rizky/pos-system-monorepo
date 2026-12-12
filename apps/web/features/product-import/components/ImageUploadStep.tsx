@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Upload, X, SlidersHorizontal, Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
+import { X, SlidersHorizontal, Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@pos/ui";
 import { preprocessImage, PreprocessOptions } from "../helpers/image-preprocess";
 

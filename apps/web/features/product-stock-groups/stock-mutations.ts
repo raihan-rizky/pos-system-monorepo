@@ -285,27 +285,6 @@ export async function applyProductStockDelta(
   });
 }
 
-export async function setProductDisplayStock(
-  tx: Tx,
-  input: {
-    storeId: string;
-    productId: string;
-    stock: number;
-    allowNegative?: boolean;
-    currentStock?: number;
-  },
-) {
-  const product = await lockAndReloadProductStockState(tx, {
-    storeId: input.storeId,
-    productId: input.productId,
-  });
-  return applyLockedProductStockDelta(tx, {
-    storeId: input.storeId,
-    product,
-    delta: input.stock - resolveProductDisplayStock(product),
-    allowNegative: input.allowNegative,
-  });
-}
 
 export async function applyProductStockDeltas(
   tx: Tx,

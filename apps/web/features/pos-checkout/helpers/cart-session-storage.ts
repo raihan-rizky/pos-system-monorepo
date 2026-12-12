@@ -1,7 +1,7 @@
 import type { CartItem } from "@/hooks/useCart";
 
 export type CartOwner = { userId: string; storeId: string | null };
-export type CartSnapshotV2 = { version: 2; owner: CartOwner; items: CartItem[]; savedAt: string };
+type CartSnapshotV2 = { version: 2; owner: CartOwner; items: CartItem[]; savedAt: string };
 
 export function cartStorageKey(owner: CartOwner) {
   return `pos_cart_v2:${JSON.stringify([owner.userId, owner.storeId])}`;
