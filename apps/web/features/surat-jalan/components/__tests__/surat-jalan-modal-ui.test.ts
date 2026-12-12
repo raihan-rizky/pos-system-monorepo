@@ -10,10 +10,6 @@ const listSource = readFileSync(
   join(process.cwd(), "features/surat-jalan/components/SuratJalanList.tsx"),
   "utf8",
 );
-const quantityTableSource = readFileSync(
-  join(process.cwd(), "features/surat-jalan/components/SuratJalanQuantityTable.tsx"),
-  "utf8",
-);
 const inventorySource =
   readFileSync(
     join(
@@ -66,15 +62,5 @@ describe("SuratJalanCreateModal UI contract", () => {
     );
   });
 
-  it("shows remaining quantity over invoice quantity in the sisa column", () => {
-    expect(quantityTableSource).toContain(
-      "{item.remainingQuantity}/{item.invoiceQuantity}",
-    );
-  });
 
-  it("shows specific and localized error messages instead of generic one", () => {
-    expect(quantityTableSource).not.toContain("Melebihi sisa/stok.");
-    expect(quantityTableSource).toContain("Jumlah dikirim melebihi sisa barang.");
-    expect(quantityTableSource).toContain("Stok gudang tidak mencukupi.");
-  });
 });

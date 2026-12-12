@@ -67,7 +67,7 @@ const FALLBACK_QUICK_PROMPTS = [
   "Panduan penggunaan sistem POS",
 ] as const;
 
-export function getQuickPromptEntriesForRole(role: string | null | undefined) {
+function getQuickPromptEntriesForRole(role: string | null | undefined) {
   const normalizedRole = role?.toUpperCase() as UserRole | undefined;
   return normalizedRole && normalizedRole in ROLE_QUICK_PROMPTS
     ? ROLE_QUICK_PROMPTS[normalizedRole]

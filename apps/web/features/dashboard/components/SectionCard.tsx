@@ -2,7 +2,7 @@
 
 import React from "react";
 
-export type SectionAccent = "brand" | "success" | "warning" | "danger" | "neutral";
+type SectionAccent = "brand" | "success" | "warning" | "danger" | "neutral";
 
 interface SectionCardProps {
   title: string;
@@ -74,5 +74,3 @@ export const SectionCard: React.FC<SectionCardProps> = React.memo(
     );
   },
 );
-
-export default SectionCard;

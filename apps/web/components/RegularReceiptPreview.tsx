@@ -11,8 +11,6 @@ import { formatTaxRate, getTransactionTaxRate } from "@/features/transaction-tax
 import { StatusBanner } from "./StatusBanner";
 import "./receipt-print.css";
 
-/** Default page height in px (165mm ≈ 623px at 96dpi). */
-const DEFAULT_PAGE_H_PX = 623;
 
 // ── Fix #10: inline styles instead of dynamic Tailwind classes ──────
 /** Status → style mapping (purge-safe: no dynamic class generation). */

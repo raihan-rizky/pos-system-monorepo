@@ -30,7 +30,7 @@ export interface WaPairCodeRequest {
   phoneNumber: string;
 }
 
-export interface WaPairCodeResponse {
+interface WaPairCodeResponse {
   code: string;
   phoneNumber: string;
   raw?: unknown;

@@ -1,4 +1,4 @@
-export type AssistantCostSegmentKind =
+type AssistantCostSegmentKind =
   | "workflow_fast_path"
   | "workflow_model_selection"
   | "tool_fast_path"
@@ -16,7 +16,7 @@ export type ProviderRateSnapshot = {
   outputUsdPerMillionTokens: number;
 };
 
-export type ProviderAttemptUsage = {
+type ProviderAttemptUsage = {
   inputTokens: number;
   outputTokens: number;
 };

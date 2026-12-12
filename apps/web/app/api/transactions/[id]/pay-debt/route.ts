@@ -69,12 +69,6 @@ export async function POST(
       );
     }
 
-    // Determine primary payment method for note
-    const primaryPaymentMethod = resolvedPayments.reduce((primary, p) =>
-      p.amount > primary.amount ? p : primary,
-      resolvedPayments[0],
-    ).method;
-
     // Fetch transaction
     const transaction = await db.transaction.findFirst({
       where: { id, storeId },

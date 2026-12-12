@@ -1,4 +1,4 @@
-export type CheckoutPaymentMode = "PAID" | "DP" | "TEMPO";
+type CheckoutPaymentMode = "PAID" | "DP" | "TEMPO";
 
 export interface PaymentSubmissionInput {
   mode: CheckoutPaymentMode;

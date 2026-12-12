@@ -11,7 +11,7 @@ export type BulkStockReason =
   | "OPNAME"
   | "MANUAL_ADJUSTMENT";
 
-export interface BulkStockInput {
+interface BulkStockInput {
   productIds: string[];
   type: "IN" | "OUT" | "ADJUSTMENT";
   reason: BulkStockReason;
@@ -22,30 +22,6 @@ export interface BulkStockInput {
   note: string;
 }
 
-async function previewBulkStock(input: BulkStockInput) {
-  const res = await fetch("/api/inventory/bulk/preview", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  const payload = await res.json();
-  if (!res.ok) throw new Error(payload.message || "Failed to preview stock update");
-  return payload as {
-    rows: Array<{
-      productId: string;
-      name: string;
-      sku: string;
-      unit: string;
-      beforeStock: number;
-      quantity: number;
-      afterStock: number;
-      errors: string[];
-      warnings: string[];
-    }>;
-    errors: string[];
-    warnings: string[];
-  };
-}
 
 async function commitBulkStock(input: BulkStockInput) {
   const res = await fetch("/api/inventory/bulk/commit", {
@@ -65,9 +41,6 @@ async function commitBulkStock(input: BulkStockInput) {
   };
 }
 
-export function useBulkStockPreview() {
-  return useMutation({ mutationFn: previewBulkStock });
-}
 
 export function useBulkStockCommit() {
   const queryClient = useQueryClient();

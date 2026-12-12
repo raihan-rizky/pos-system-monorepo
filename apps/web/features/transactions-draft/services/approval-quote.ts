@@ -14,7 +14,6 @@ import {
   resolveCustomPricedLine,
   canEditCustomPriceForCustomer,
   type CategoryCustomerPricingMode,
-  type CategoryPricingRule,
   type CustomerType,
 } from "@/features/customer-category-pricing/helpers/pricing-rules";
 
@@ -41,7 +40,7 @@ export interface ApprovalQuoteInput {
   items: ApprovalItemInput[];
 }
 
-export interface ApprovalQuotedItem {
+interface ApprovalQuotedItem {
   input: ApprovalItemInput;
   name: string;
   documentName?: string | null;

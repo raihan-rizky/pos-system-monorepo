@@ -123,5 +123,3 @@ export const PaymentMixCard: React.FC<PaymentMixCardProps> = React.memo(
     );
   },
 );
-
-export default PaymentMixCard;

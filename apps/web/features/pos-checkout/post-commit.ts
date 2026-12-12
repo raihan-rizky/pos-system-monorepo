@@ -8,7 +8,7 @@
  * builders pure makes them trivially unit-testable.
  */
 
-export interface CheckoutItem {
+interface CheckoutItem {
   lineType?: "PRODUCT";
   productId: string;
   name: string;
@@ -52,7 +52,7 @@ export function buildInventoryLogRows(
   }));
 }
 
-export interface ServiceMaterialUsageItem {
+interface ServiceMaterialUsageItem {
   lineType: "PRINTING_SERVICE";
   rawMaterialProductId: string | null;
   name: string;

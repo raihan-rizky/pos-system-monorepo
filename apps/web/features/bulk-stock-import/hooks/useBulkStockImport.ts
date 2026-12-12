@@ -8,7 +8,7 @@ import type {
   BulkStockImportRow,
 } from "../helpers/import-core";
 
-export const BULK_STOCK_IMPORT_ACTIVE_JOB_QUERY_KEY = ["bulk-stock-import-active-job"] as const;
+const BULK_STOCK_IMPORT_ACTIVE_JOB_QUERY_KEY = ["bulk-stock-import-active-job"] as const;
 
 export interface BulkStockImportPreviewResponse {
   rows: BulkStockImportRow[];
@@ -37,7 +37,7 @@ export interface BulkStockImportCommitInput {
   allowNegativeStock?: boolean;
 }
 
-export type BulkStockImportJobStatus =
+type BulkStockImportJobStatus =
   | "PENDING"
   | "RUNNING"
   | "COMMITTED"
@@ -184,7 +184,7 @@ export async function getActiveBulkStockImportJob(): Promise<BulkStockImportJobR
   return payload.job;
 }
 
-export function useActiveBulkStockImportJob(enabled = true) {
+function useActiveBulkStockImportJob(enabled = true) {
   return useQuery({
     queryKey: BULK_STOCK_IMPORT_ACTIVE_JOB_QUERY_KEY,
     queryFn: getActiveBulkStockImportJob,

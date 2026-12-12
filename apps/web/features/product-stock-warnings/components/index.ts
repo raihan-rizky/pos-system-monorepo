@@ -1,1 +1,1 @@
-﻿export { StockWarningBadge, StockWarningIcon } from "./StockWarningBadge";
+﻿export { StockWarningBadge } from "./StockWarningBadge";

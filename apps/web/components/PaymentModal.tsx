@@ -138,7 +138,6 @@ export function PaymentModal({
   open,
   onClose,
   items,
-  subtotal,
   onConfirm,
   onSaveDraft,
   isProcessing,
@@ -425,12 +424,6 @@ export function PaymentModal({
     !isSavingDraft &&
     !createCustomer.isPending;
 
-  const handleExactAmount = () => {
-    const firstMethod = selectedPaymentMethods[0];
-    if (firstMethod) {
-      setAmountsPaid(prev => ({ ...prev, [firstMethod]: total }));
-    }
-  };
 
   const updateManualPrice = (cartLineId: string, value: number) => {
     setManualPrices((current) => ({

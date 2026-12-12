@@ -21,8 +21,8 @@ export type IncomeSummary = {
   supplierRefund?: number;
 };
 
-export type IncomeComponents = { sales: number; manualIncome: number; manualReceivable: number };
-export type ExpenseComponents = { manual: number; transfer: number; giroPayment: number; giroDue: number; overpayment: number; manualPayable?: number };
+type IncomeComponents = { sales: number; manualIncome: number; manualReceivable: number };
+type ExpenseComponents = { manual: number; transfer: number; giroPayment: number; giroDue: number; overpayment: number; manualPayable?: number };
 
 export type ExpenseSummary = {
   month: string;

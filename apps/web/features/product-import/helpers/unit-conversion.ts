@@ -1,4 +1,4 @@
-export type ImportUnitMultiplierSource = "provided" | "guessed" | "same-unit" | "unknown";
+type ImportUnitMultiplierSource = "provided" | "guessed" | "same-unit" | "unknown";
 
 export interface ImportUnitMultiplierResult {
   multiplier: number;

@@ -126,10 +126,6 @@ export function SupplierPageShell() {
   const requestedSupplierId = searchParams.get("supplierId");
   const canReadSupplierWorkspace = canPerform("supplier", "read");
   const canReadInboundReceipts = canPerform("inventory", "read");
-  const canCreateInboundReceipt = canPerform(
-    "inventory.inbound_receipt.create",
-    "create",
-  );
   const canCreateSupplier = canPerform("supplier", "create");
   const [tab, setTab] = useState<
     | "suppliers"

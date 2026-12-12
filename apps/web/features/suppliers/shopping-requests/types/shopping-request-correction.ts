@@ -6,7 +6,7 @@ export type CorrectionPaymentSchedule = {
   note: string | null;
 };
 
-export type CorrectionPaymentAddition = {
+type CorrectionPaymentAddition = {
   clientId: string;
   method: "TRANSFER" | "GIRO";
   amount: string;

@@ -11,9 +11,6 @@ export class UnknownProofReferenceError extends Error {
   }
 }
 
-export function isUnknownProofReferenceError(error: unknown) {
-  return error instanceof UnknownProofReferenceError;
-}
 
 function isExpenseProof(url: string) {
   let path: string;

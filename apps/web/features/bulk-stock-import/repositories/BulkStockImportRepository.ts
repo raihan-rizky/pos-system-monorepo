@@ -24,7 +24,7 @@ export interface BulkStockImportUser {
   storeId?: string | null;
 }
 
-export interface BulkStockImportSupplier {
+interface BulkStockImportSupplier {
   id: string;
   name: string;
 }
@@ -38,7 +38,7 @@ export interface BulkStockImportCommitResult {
   undoAvailable: boolean;
 }
 
-export interface BulkStockImportCommitInput {
+interface BulkStockImportCommitInput {
   storeId: string;
   user: BulkStockImportUser;
   mode: BulkStockImportMode;

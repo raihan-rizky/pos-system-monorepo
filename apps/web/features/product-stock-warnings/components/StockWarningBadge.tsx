@@ -49,28 +49,3 @@ export function StockWarningBadge({
     </div>
   );
 }
-
-export function StockWarningIcon({
-  stock,
-  minStock,
-  productName,
-}: Omit<StockWarningBadgeProps, "showLabel">) {
-  const warningInfo = getStockWarningInfo(stock, minStock, productName);
-
-  if (!warningInfo) return null;
-
-  const isCritical = warningInfo.severity === "critical";
-  const iconColor = isCritical ? "text-red-600" : "text-amber-600";
-  const Icon = isCritical ? AlertCircle : AlertTriangle;
-
-  return (
-    <div className="group relative inline-flex">
-      <Icon className={`w-5 h-5 ${iconColor} cursor-help`} />
-
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50 shadow-lg">
-        {warningInfo.message}
-        <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-slate-900"></div>
-      </div>
-    </div>
-  );
-}

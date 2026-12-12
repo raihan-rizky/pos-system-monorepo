@@ -19,7 +19,7 @@ export function isSupabaseAuthStorageKey(key: string): boolean {
   return isSupabaseAuthCookieName(key);
 }
 
-export function clearClientPosIdentityCookies() {
+function clearClientPosIdentityCookies() {
   if (typeof document === "undefined") return;
 
   for (const name of POS_IDENTITY_COOKIE_NAMES) {
@@ -27,7 +27,7 @@ export function clearClientPosIdentityCookies() {
   }
 }
 
-export function clearClientSupabaseAuthArtifacts() {
+function clearClientSupabaseAuthArtifacts() {
   if (typeof document !== "undefined") {
     const cookieNames = document.cookie
       .split(";")

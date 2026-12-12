@@ -8,7 +8,6 @@ import {
   type ClockAnchor,
 } from "../helpers/server-clock";
 
-export type { ServerClockSource } from "../helpers/server-clock";
 
 interface StoredClockAnchor {
   serverEpochMs: number;

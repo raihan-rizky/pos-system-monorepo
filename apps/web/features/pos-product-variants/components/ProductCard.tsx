@@ -338,5 +338,3 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
 };
 
 export const ProductCard = React.memo(ProductCardComponent);
-
-export default ProductCard;

@@ -17,7 +17,7 @@ import {
 
 // ─── Column Configuration ───────────────────────────────────────────────────────
 
-export interface KanbanColumnConfig {
+interface KanbanColumnConfig {
   id: ProductionStatus;
   label: string;
   icon: React.ReactNode;
@@ -28,7 +28,7 @@ export interface KanbanColumnConfig {
   glowColor: string;
 }
 
-export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
+const KANBAN_COLUMNS: KanbanColumnConfig[] = [
   {
     id: "PRINTING",
     label: "Printing",

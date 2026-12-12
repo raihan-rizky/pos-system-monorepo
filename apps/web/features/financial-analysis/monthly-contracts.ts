@@ -44,7 +44,7 @@ export type MonthlyUnit = "IDR" | "percent" | "count";
 export type MonthlyMetric = { label: string; value: number; unit: MonthlyUnit };
 export type MonthlyMetrics = Partial<Record<MonthlyMetricKey, MonthlyMetric>>;
 export type FindingSegment = { text: string } | { metric: MonthlyMetricKey };
-export type MonthlyFinding = { status: FinancialAnalysisStatus; text: string };
+type MonthlyFinding = { status: FinancialAnalysisStatus; text: string };
 export type MonthlyAreaFinding = { status: FinancialAnalysisStatus; points: [string, string] };
 export type MonthlyFindings = {
   conclusion: MonthlyFinding;
@@ -82,7 +82,7 @@ export type MonthlySource = {
 };
 export type MonthlySources = Partial<Record<MonthlyMetricKey, MonthlySource>>;
 
-export type MonthlyReviewData = {
+type MonthlyReviewData = {
   dateTo: string;
   metrics: MonthlyMetrics;
   points: FinancialWeekPoint[];

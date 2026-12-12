@@ -77,7 +77,6 @@ import type { PosProductGroupUpdate } from "@/components/EditProductModal";
 import { useBrands } from "@/hooks/useBrands";
 import { parseSearchQuery } from "@/features/pos-search/pos-search";
 import { mapProductToCartItem } from "@/features/pos-search/services/cart-mapping";
-import type { PrintingServiceOrderData } from "@/features/printing-services/components/PrintingServiceOrderModal";
 import { shouldConfirmNegativeStock } from "@/features/pos-checkout/helpers/checkout-validation";
 import {
   loadStockOnlyPreference,
@@ -374,25 +373,6 @@ export default function POSClientPage({
     [addProductToCart, openProductCart, role],
   );
 
-  const handleAddPrintingService = useCallback(
-    (data: PrintingServiceOrderData) => {
-      cart.addServiceItem({
-        printingServiceId: data.service.id,
-        name: data.service.name,
-        price: data.price,
-        quantity: data.quantity,
-        unit: data.service.unit,
-        size: data.size,
-        material: data.materialName,
-        serviceNote: data.serviceNote,
-        needsMaterial: data.needsMaterial,
-        rawMaterialProductId: data.rawMaterialProductId ?? null,
-        rawMaterialQuantity: data.rawMaterialQuantity ?? null,
-        rawMaterialUnit: data.rawMaterialUnit ?? null,
-      });
-    },
-    [cart],
-  );
 
   const handleSaveQuickPrice = useCallback(
     async (update: PosCartPriceUpdate) => {

@@ -130,5 +130,3 @@ export const PaymentBreakdownCard: React.FC<PaymentBreakdownCardProps> =
       </section>
     );
   });
-
-export default PaymentBreakdownCard;

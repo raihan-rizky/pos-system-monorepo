@@ -268,7 +268,7 @@ export const REPORT_HEADER = [
   "Metode",
 ] as const;
 
-export type SheetCell = string | number;
+type SheetCell = string | number;
 export type SheetRow = SheetCell[];
 
 function rowToCells(row: ReportRow): SheetRow {

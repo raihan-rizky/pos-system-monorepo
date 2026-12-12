@@ -1,7 +1,7 @@
 import { sendChatMessage } from "@/features/ai-assistant/api/assistantApi";
 import type { CustomerRecapExportData } from "./export-core";
 
-export const CUSTOMER_RECAP_AI_FALLBACK = "Analisis AI tidak tersedia";
+const CUSTOMER_RECAP_AI_FALLBACK = "Analisis AI tidak tersedia";
 
 function buildAiContext(data: CustomerRecapExportData): string {
   return JSON.stringify({

@@ -22,7 +22,7 @@ export interface SuratJalanCreationTransaction {
   items: SuratJalanTransactionItem[];
 }
 
-export interface StockMovementPlan {
+interface StockMovementPlan {
   productId: string;
   quantity: number;
   type: "IN" | "OUT";

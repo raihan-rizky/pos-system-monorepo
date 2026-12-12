@@ -1750,54 +1750,5 @@ export const InventoryWorkspace: React.FC<InventoryWorkspaceProps> = ({
   );
 };
 
-function SummaryMetric({ 
-  label, 
-  value, 
-  icon: Icon,
-  colorVariant = "blue"
-}: { 
-  label: string; 
-  value: number;
-  icon?: React.ElementType;
-  colorVariant?: "blue" | "amber" | "violet" | "emerald" | "rose";
-}) {
-  const colorStyles = {
-    blue: "bg-blue-50 text-blue-600 border-blue-100",
-    amber: "bg-amber-50 text-amber-600 border-amber-100",
-    violet: "bg-violet-50 text-violet-600 border-violet-100",
-    emerald: "bg-emerald-50 text-emerald-600 border-emerald-100",
-    rose: "bg-rose-50 text-rose-600 border-rose-100",
-  };
-
-  const bgGradient = {
-    blue: "from-blue-500/5 to-transparent",
-    amber: "from-amber-500/5 to-transparent",
-    violet: "from-violet-500/5 to-transparent",
-    emerald: "from-emerald-500/5 to-transparent",
-    rose: "from-rose-500/5 to-transparent",
-  };
-
-  return (
-    <div className={`group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300`}>
-      <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl ${bgGradient[colorVariant]} rounded-bl-full -mr-8 -mt-8 transition-transform duration-500 group-hover:scale-110`} />
-      
-      <div className="relative flex items-center justify-between">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
-            {label}
-          </p>
-          <p className="text-4xl font-black tabular-nums text-slate-900 tracking-tight group-hover:scale-105 origin-left transition-transform duration-300">
-            {value}
-          </p>
-        </div>
-        {Icon && (
-          <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${colorStyles[colorVariant]} shadow-sm group-hover:rotate-6 group-hover:scale-110 transition-transform duration-300`}>
-            <Icon className="h-6 w-6" strokeWidth={2.5} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default InventoryWorkspace;

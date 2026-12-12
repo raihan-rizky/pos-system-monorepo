@@ -4,7 +4,7 @@ import type {
   SaveShoppingRequestApprovedQuantitiesInput,
 } from "../types/shopping-request";
 
-export interface InlineApprovalItem {
+interface InlineApprovalItem {
   id: string;
   approvedQty: number;
 }

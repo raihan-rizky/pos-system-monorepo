@@ -3,7 +3,7 @@ export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 export const PRICING_CUSTOMER_TYPES = ["ALL", ...CUSTOMER_TYPES] as const;
 export type PricingCustomerType = (typeof PRICING_CUSTOMER_TYPES)[number];
 
-export const PRICING_MODES = ["FLAT_DISCOUNT", "PERCENT_DISCOUNT", "COST_PLUS_FLAT", "COST_PLUS_PERCENT", "UNIT_COST_PLUS_PERCENT_DISCOUNT"] as const;
+const PRICING_MODES = ["FLAT_DISCOUNT", "PERCENT_DISCOUNT", "COST_PLUS_FLAT", "COST_PLUS_PERCENT", "UNIT_COST_PLUS_PERCENT_DISCOUNT"] as const;
 export type CategoryCustomerPricingMode = (typeof PRICING_MODES)[number];
 export const PRICING_PREFERENCES = ["SPECIAL", "MEMBER"] as const;
 export type PricingPreference = (typeof PRICING_PREFERENCES)[number];
@@ -62,9 +62,6 @@ export interface PricedProductLine {
   appliedPricing: AppliedCategoryPricing | null;
 }
 
-export function isCustomerType(value: string | null | undefined): value is CustomerType {
-  return CUSTOMER_TYPES.includes(value as CustomerType);
-}
 
 export function isPricingCustomerType(
   value: string | null | undefined,

@@ -10,7 +10,7 @@ type ReceiptCategory =
   | "payments"
   | "totals"
   | "printing";
-export type ReceiptField = {
+type ReceiptField = {
   key: string;
   label: string;
   raw: unknown;

@@ -73,8 +73,6 @@ export async function commitShoppingRequestCorrectionRecord(
     clientLineKey: item.clientLineKey, requestItemId: item.requestItemId, purchaseItemId: item.purchaseItemId,
     productId: item.productId, unit: normalizeCorrectionUnit(item.unit),
   });
-  const allocationKeys = (allocations: ShoppingRequestCorrectionInput["payment"]["allocations"]) =>
-    allocations.map((entry) => JSON.stringify([entry.sourceKind, entry.paymentId, entry.method, entry.amount])).sort();
   const oldByKey = new Map(editor.items.map((item) => [item.clientLineKey, item]));
   const selectedKeys = new Set(data.items.map((item) => item.clientLineKey));
   if (data.items.some((item) => {

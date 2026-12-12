@@ -6,14 +6,14 @@ import {
 import { matchAssistantWorkflow } from "../workflows/assistant-workflow-matcher";
 import { FAQ_WORKFLOWS } from "../workflows/workflow-catalog";
 
-export const WORKFLOW_EVALUATION_DATASET_VERSION = "2026-06-29.faq-workflows.v1";
+const WORKFLOW_EVALUATION_DATASET_VERSION = "2026-06-29.faq-workflows.v1";
 
-export type WorkflowEvaluationExpected =
+type WorkflowEvaluationExpected =
   | { kind: "matched"; workflowId: string }
   | { kind: "denied"; workflowId: string }
   | { kind: "none" };
 
-export type WorkflowEvaluationCase = {
+type WorkflowEvaluationCase = {
   id: string;
   prompt: string;
   role: Role;

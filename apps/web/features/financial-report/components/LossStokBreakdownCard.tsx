@@ -146,5 +146,3 @@ export const LossStokBreakdownCard: React.FC<LossStokBreakdownCardProps> =
       </section>
     );
   });
-
-export default LossStokBreakdownCard;

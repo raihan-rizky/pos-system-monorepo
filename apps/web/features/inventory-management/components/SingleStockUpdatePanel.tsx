@@ -529,5 +529,3 @@ export const SingleStockUpdatePanel: React.FC<SingleStockUpdatePanelProps> = ({
     </div>
   );
 };
-
-export default SingleStockUpdatePanel;

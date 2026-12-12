@@ -13,7 +13,7 @@ export interface ClassificationSubcategory {
   legacyCategoryId?: string | null;
 }
 
-export interface ClassificationUnit {
+interface ClassificationUnit {
   id: string;
   name: string;
   unit: string;

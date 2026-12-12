@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Modal } from "@pos/ui";
+import { Button, Modal } from "@pos/ui";
 import { History, Tag, RotateCcw, Info } from "lucide-react";
 import type { Product } from "@/hooks/useProducts";
 import type { ProductCartItem } from "@/hooks/useCart";

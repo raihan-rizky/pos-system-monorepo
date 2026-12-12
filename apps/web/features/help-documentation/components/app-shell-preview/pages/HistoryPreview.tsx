@@ -2,7 +2,7 @@ import React from "react";
 import { CalendarDays, MoreHorizontal, Search, Truck, WalletCards } from "lucide-react";
 
 import { GuideTarget, cx } from "../GuideTarget";
-import { PreviewButton, PreviewHeader, PreviewPageRoot } from "../PreviewPrimitives";
+import { PreviewHeader, PreviewPageRoot } from "../PreviewPrimitives";
 import type { PreviewContext } from "../types";
 
 const actionTargets = new Set([
@@ -158,4 +158,3 @@ function ActionMenu({ ctx }: { ctx: PreviewContext }) {
     </div>
   );
 }
-

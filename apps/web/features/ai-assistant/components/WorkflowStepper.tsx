@@ -35,7 +35,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { AssistantWorkflowStepPayload } from "../types/assistant";
 
-export type WorkflowStepperStep = AssistantWorkflowStepPayload & {
+type WorkflowStepperStep = AssistantWorkflowStepPayload & {
   icon?: React.ReactNode;
 };
 

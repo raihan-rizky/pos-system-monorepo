@@ -316,7 +316,7 @@ export function ProductImportDrawer({
     setCommitProgress(0);
     setPreviewRowsOverride(null);
     try {
-      const result = await preview.mutateAsync({
+      await preview.mutateAsync({
         file,
         columnMapping: mapping,
       });

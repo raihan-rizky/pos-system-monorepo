@@ -13,7 +13,7 @@ import type {
   RolePermissions,
 } from "./rbac-core";
 import { buildEffectiveActivities, RBAC_RESOURCE_METADATA } from "./rbac-activity-catalog";
-export { buildEffectiveActivities, RBAC_RESOURCE_METADATA, RBAC_HISTORY_ACTIVITIES } from "./rbac-activity-catalog";
+export { buildEffectiveActivities, RBAC_RESOURCE_METADATA } from "./rbac-activity-catalog";
 export { bindDialogFocus } from "./rbac-dialog-focus";
 
 export type PermissionSensitivity = "normal" | "sensitive" | "critical";
@@ -314,7 +314,7 @@ export const RBAC_PERMISSION_MODULES: RbacPermissionModule[] = [
   },
 ];
 
-export const RBAC_MODULE_GROUPS = [
+const RBAC_MODULE_GROUPS = [
   { id: "operations", label: "Operasi" },
   { id: "catalog", label: "Katalog" },
   { id: "inventory", label: "Manajemen Inventaris" },

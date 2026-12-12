@@ -1,4 +1,4 @@
-export interface SkuLookupResult {
+interface SkuLookupResult {
   id: string;
   sku: string;
 }

@@ -6,13 +6,13 @@ export { getReceiptColumnWidths, resizeReceiptColumnBoundary } from "./column-la
 
 export const RECEIPT_TEXT_LINE_HEIGHT = 1.12;
 export const RECEIPT_TEXT_PADDING_X = 0.75;
-export const RECEIPT_TEXT_PADDING_Y = 0.25;
+const RECEIPT_TEXT_PADDING_Y = 0.25;
 const POINTS_PER_MM = 2.83465;
 const MATERIAL_GAP = 0.15;
 const EPSILON = 0.00001;
 
-export interface ReceiptBox { x: number; y: number; width: number; height: number }
-export interface ReceiptField extends ReceiptBox { fontSize?: number; align?: "left" | "right" | "center"; color?: string; bold?: boolean }
+interface ReceiptBox { x: number; y: number; width: number; height: number }
+interface ReceiptField extends ReceiptBox { fontSize?: number; align?: "left" | "right" | "center"; color?: string; bold?: boolean }
 export interface PrintingReceiptPayment {
   total: number; amountPaid: number; status?: string;
   paymentMethod?: string | null;
@@ -70,7 +70,7 @@ export function getPrintingReceiptLayout(subcategory: PrintingSubcategory, colum
   return { ...base, columns };
 }
 
-export interface ReceiptHeaderRule { x1: number; y1: number; x2: number; y2: number }
+interface ReceiptHeaderRule { x1: number; y1: number; x2: number; y2: number }
 export interface ReceiptHeader extends ReceiptBox {
   columnXs: number[]; redraw: boolean; fill: string; color: string; lineWidth: number;
   rules: ReceiptHeaderRule[];
@@ -225,10 +225,10 @@ export function buildPrintingReceiptPages(receipt: PrintingReceipt, measurementP
   });
 }
 
-export function printingLineAmount(line: PrintingReceiptLine): string {
+function printingLineAmount(line: PrintingReceiptLine): string {
   return line.quantity === null || line.price === null ? "" : formatReceiptNumber(line.quantity * line.price);
 }
-export function formatReceiptNumber(value: number): string {
+function formatReceiptNumber(value: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
 }
 
@@ -238,7 +238,7 @@ export function getPrintingReceiptWatermark(receipt: PrintingReceipt, transactio
   return status === "PENDING_APPROVAL" ? "MENUNGGU PERSETUJUAN" : status === "VOIDED" ? "DIBATALKAN" : status === "REFUNDED" ? "DIREFUND" : null;
 }
 
-export type ReceiptDocumentTextKey = Exclude<keyof PrintingReceipt["document"], "lines" | "customerId" | "title" | "columnWidths">;
+type ReceiptDocumentTextKey = Exclude<keyof PrintingReceipt["document"], "lines" | "customerId" | "title" | "columnWidths">;
 export interface ReceiptSheetField extends ReceiptField {
   key: string; value: string; label: string;
   coloredSegments?: PrintingReceiptTextSegment[];

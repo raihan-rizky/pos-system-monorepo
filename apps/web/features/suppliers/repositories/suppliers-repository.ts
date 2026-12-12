@@ -26,7 +26,7 @@ type SupplierWhereInput = {
   isActive?: boolean;
 };
 
-export function buildSupplierWhere(filters: SupplierListFilters): SupplierWhereInput {
+function buildSupplierWhere(filters: SupplierListFilters): SupplierWhereInput {
   const where: SupplierWhereInput = {};
   if (filters.q) {
     where.OR = [
@@ -289,15 +289,6 @@ export function findSupplierStockInBatchItems(
   });
 }
 
-export function countSupplierRestockLogs(filters: {
-  from?: Date;
-  to?: Date;
-  supplierId?: string;
-  productId?: string;
-  categoryId?: string;
-}): Promise<number> {
-  return db.inventoryLog.count({ where: buildRestockLogWhere(filters) });
-}
 
 function buildRestockLogWhere(filters: {
   from?: Date;

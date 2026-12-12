@@ -154,5 +154,3 @@ export const ShiftReconciliationCard: React.FC<ShiftReconciliationCardProps> =
       </section>
     );
   });
-
-export default ShiftReconciliationCard;

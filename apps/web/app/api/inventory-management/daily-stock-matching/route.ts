@@ -245,7 +245,6 @@ export async function POST(request: Request) {
     }
 
     const previewRows = await buildDailyMatchingPreview(storeId, periodKey);
-    const previewByProductId = new Map(previewRows.map((row) => [row.productId, row]));
     const inputByProductId = new Map(input.lines.map((line) => [line.productId, line]));
 
     if (previewRows.length !== input.lines.length) {

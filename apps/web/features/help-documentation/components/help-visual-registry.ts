@@ -20,7 +20,7 @@ export type HelpStepVisual = {
   variant?: string;
 };
 
-export type HelpStepVisualInputStep = {
+type HelpStepVisualInputStep = {
   title: string;
   description: string;
   visual?: HelpStepVisual;
@@ -34,13 +34,13 @@ export type HelpStepVisualResolveInput = {
   stepIndex: number;
 };
 
-export type HelpVisualTarget = {
+type HelpVisualTarget = {
   key: string;
   label: string;
   hint?: string;
 };
 
-export type HelpVisualGroup = {
+type HelpVisualGroup = {
   title: string;
   targets: HelpVisualTarget[];
 };
@@ -396,7 +396,7 @@ function includesAny(value: string, words: string[]) {
   return words.some((word) => value.includes(word));
 }
 
-export function isKnownHelpVisualPage(page: string): page is HelpVisualPage {
+function isKnownHelpVisualPage(page: string): page is HelpVisualPage {
   return page in HELP_VISUAL_PAGE_CONFIG;
 }
 

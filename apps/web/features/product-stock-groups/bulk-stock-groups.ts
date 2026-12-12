@@ -146,7 +146,7 @@ export function resolveMultipliersFromConversionPairs(input: {
   });
 }
 
-export function resolveMultipliersFromDirectAssignments(input: {
+function resolveMultipliersFromDirectAssignments(input: {
   variants: ReadonlyArray<{
     id: string;
     unit: string;
@@ -187,7 +187,7 @@ export function resolveMultipliersFromDirectAssignments(input: {
   });
 }
 
-export function resolveSourceBaseStock(input: {
+function resolveSourceBaseStock(input: {
   sourceProductId: string;
   variants: ReadonlyArray<StockInputVariant>;
 }) {
@@ -201,7 +201,7 @@ export function resolveSourceBaseStock(input: {
   return source.stock * source.unitMultiplierToBase;
 }
 
-export function buildStockConflictWarnings(input: {
+function buildStockConflictWarnings(input: {
   sourceProductId: string;
   baseStock: number;
   variants: ReadonlyArray<StockInputVariant>;

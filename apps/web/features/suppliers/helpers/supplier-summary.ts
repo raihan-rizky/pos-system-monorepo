@@ -17,7 +17,7 @@ export type SupplierRestockLog = {
   createdAt: Date;
 };
 
-export type SupplierSummaryRow = {
+type SupplierSummaryRow = {
   supplierId: string;
   supplierName: string;
   supplierType: string;

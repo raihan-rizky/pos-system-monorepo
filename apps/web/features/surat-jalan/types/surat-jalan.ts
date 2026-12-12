@@ -15,7 +15,7 @@ export type SuratJalanMarkingStatus =
   | "POSTPONED"
   | "NOT_RELEVANT";
 
-export type SuratJalanProgressStatus =
+type SuratJalanProgressStatus =
   | "NONE"
   | "IN_PROGRESS"
   | "PENDING_APPROVAL"
@@ -49,7 +49,7 @@ export interface SuratJalanItemRecord {
   stockAfter: number | null;
 }
 
-export interface SuratJalanReceiptTransactionItem {
+interface SuratJalanReceiptTransactionItem {
   id: string;
   productId?: string | null;
   printingServiceId: string | null;

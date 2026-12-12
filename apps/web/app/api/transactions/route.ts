@@ -47,7 +47,6 @@ import {
   resolveCustomPricedLine,
   canEditCustomPriceForCustomer,
   type AppliedCategoryPricing,
-  type CategoryPricingRule,
   CUSTOMER_TYPES,
   PRICING_PREFERENCES,
   type CustomerType,
@@ -1476,8 +1475,3 @@ export async function POST(request: Request) {
     );
   }
 }
-
-
-
-
-

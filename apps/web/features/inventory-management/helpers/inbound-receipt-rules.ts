@@ -12,7 +12,6 @@ export type GoodsPurchaseFulfillmentStatus =
   | "RECEIVED";
 
 export type InboundReceiptMatchStatus = "MATCHED" | "MISMATCHED";
-export type InboundReceiptItemReviewStatus = "PENDING" | "APPROVED";
 
 export type InboundReceiptLineStatus =
   | "RECEIVED"
