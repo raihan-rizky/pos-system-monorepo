@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, History } from "lucide-react";
 import { Button } from "@pos/ui";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { TransactionActivityEvent, TransactionActivityPage } from "../types";
+import { receiptActivityTotal } from "../lib/receipt-activity-total";
 import { activityDateKey, activityDateLabel, activitySources, activityTimeLabel, getActivityWeek } from "./activity-display";
 import { ActivityFilterBar, activityRangeLabel } from "./ActivityFilterBar";
 import { ActivityListState } from "./ActivityListState";
@@ -20,8 +21,11 @@ import {
   type ActivityScope,
 } from "./useTransactionActivity";
 import styles from "./TransactionActivityView.module.css";
+import { buildActivityHistoryHref, createActivityNavigationState, parseActivityNavigation, updateActivityNavigation, type ActivityNavigationState } from "../lib/activity-navigation";
+import { ReceiptHistoryPreview } from "../../receipt-changes/components/ReceiptHistoryPreview";
+import { useRole } from "@/components/providers/RoleProvider";
 
-const noFilters: ActivityFilters = { search: "", source: "", kind: "", actor: "", dateFrom: "", dateTo: "" };
+const noFilters = createActivityNavigationState().filters;
 
 function ActivityDateRail({
   today, days, filters, onPick,
@@ -108,6 +112,7 @@ function ActivityFeedRows({
           {group.map((entry) => {
             const { Icon, label } = activitySources[entry.source];
             const chosen = entry.id === selection?.id;
+            const totalImpact = receiptActivityTotal(entry);
             return (
               <li key={entry.id} className={styles.feedItem}>
                 <button
@@ -137,6 +142,7 @@ function ActivityFeedRows({
                       <span className={`${styles.inlineSource} font-semibold`}>{label}</span>
                     </span>
                     {entry.summary && <span className="block text-xs leading-relaxed text-surface-700">{entry.summary}</span>}
+                    {totalImpact && <span className="block text-xs font-semibold leading-relaxed text-surface-800">{totalImpact}</span>}
                   </span>
                   <span className="flex items-center gap-1 text-surface-500">
                     <span className={`${styles.rowSource} whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold`}>{label}</span>
@@ -158,22 +164,41 @@ const connectionLabel = {
   reconnecting: { text: "Menyambungkan kembali", dot: "bg-amber-600" },
 };
 
-export function TransactionActivityView({
-  userId, storeId, activityTabs, initialSearch = "",
-}: ActivityScope & { activityTabs?: ReactNode; initialSearch?: string }) {
-  const [filters, setFilters] = useState<ActivityFilters>({ ...noFilters, search: initialSearch });
-  const [appliedText, setAppliedText] = useState({ search: initialSearch, actor: "" });
+type TransactionActivityViewProps = ActivityScope & {activityTabs?: ReactNode; initialSearch?: string; initialNavigation?: ActivityNavigationState; canViewReceiptChanges?: boolean};
+export function TransactionActivityView(props: TransactionActivityViewProps) {
+  const auth = useRole();
+  const userId = auth.userId ?? props.userId;
+  const storeId = auth.storeId ?? props.storeId;
+  const canViewReceiptChanges = Boolean(props.canViewReceiptChanges && auth.role === "OWNER" && !auth.isOfflineSession);
+  const sameScope = userId === props.userId && storeId === props.storeId;
+  const accessKey = `${auth.authorizationFingerprint ?? ""}:${auth.role ?? ""}`;
+  return <ActivityWorkspace key={`${userId}:${storeId}:${accessKey}`} {...props} userId={userId} storeId={storeId} accessKey={accessKey}
+    canViewReceiptChanges={canViewReceiptChanges} initialNavigation={sameScope ? props.initialNavigation : createActivityNavigationState()} initialSearch={sameScope ? props.initialSearch : ""} />;
+}
+
+function ActivityWorkspace({userId, storeId, accessKey, activityTabs, initialSearch = "", initialNavigation, canViewReceiptChanges = false}: TransactionActivityViewProps) {
+  const [initial] = useState(() => {
+    const restored = initialNavigation ?? (typeof window !== "undefined" ? parseActivityNavigation(new URLSearchParams(window.location.search)) : null);
+    const state = restored ?? {...createActivityNavigationState(), filters:{...noFilters, search:initialSearch}};
+    return !canViewReceiptChanges && state.filters.source === "receipt_change" ? createActivityNavigationState() : state;
+  });
+  const [filters, setFilters] = useState(initial.filters);
+  const [appliedText, setAppliedText] = useState({search:initial.filters.search, actor:initial.filters.actor});
   const [selection, setSelection] = useState<TransactionActivityEvent | null>(null);
+  const [restoreSelection, setRestoreSelection] = useState({transactionId: initial.transactionId, activityId:initial.activityId});
+  const [preview, setPreview] = useState<TransactionActivityEvent | null>(null);
   const [kindOptions, setKindOptions] = useState<TransactionActivityPage["kinds"]>();
   const searchInput = useRef<HTMLInputElement>(null);
   const focusAfterClose = useRef<HTMLElement | null>(null);
   const timelineId = useId();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const restoredScroll = useRef(false);
 
-  const scope = { userId, storeId };
+  const scope = { userId, storeId, accessKey };
   const textPending = filters.search !== appliedText.search || filters.actor !== appliedText.actor;
   const { query: feed, viewKey: feedKey } = useActivityQuery(scope, { ...filters, ...appliedText });
   const feedDenied = isActivityAccessDenied(feed.error);
-  const { query: timeline, viewKey: timelineKey } = useActivityQuery(scope, null, feedDenied ? undefined : selection?.transactionId);
+  const { query: timeline, viewKey: timelineKey } = useActivityQuery(scope, null, feedDenied ? undefined : selection?.transactionId ?? (restoreSelection.transactionId || undefined));
   const accessDenied = feedDenied || isActivityAccessDenied(timeline.error);
   const connection = connectionLabel[useActivityStream(scope, !accessDenied)];
   const firstPage = feed.data?.pages[0];
@@ -183,11 +208,47 @@ export function TransactionActivityView({
   const feedEntries = getActivityEvents(feed.data?.pages);
   const openTimelineEntries = getActivityEvents(timeline.data?.pages);
   const now = useActivityExpiry(scope, [...feedEntries, ...openTimelineEntries], !accessDenied);
-  const entries = getRetainedActivity(feedEntries, now);
-  const timelineEntries = getRetainedActivity(openTimelineEntries, now);
+  const entries = getRetainedActivity(feedEntries, now).filter(entry => canViewReceiptChanges || entry.source !== "receipt_change");
+  const timelineEntries = getRetainedActivity(openTimelineEntries, now).filter(entry => canViewReceiptChanges || entry.source !== "receipt_change");
   const today = activityDateKey(new Date(now));
   const hasFilters = Object.values(filters).some((value) => value.trim());
   const range = activityRangeLabel(filters);
+  const returnTo = buildActivityHistoryHref({filters, transactionId:selection?.transactionId ?? restoreSelection.transactionId, activityId:selection?.id ?? restoreSelection.activityId});
+  const scrollKey = `activity-position:${userId}:${storeId}`;
+
+  useEffect(() => {
+    if (`${window.location.pathname}${window.location.search}` !== returnTo) window.history.replaceState(window.history.state, "", returnTo);
+  }, [returnTo]);
+  useEffect(() => {
+    const restore = () => {
+      const state = parseActivityNavigation(new URLSearchParams(window.location.search)) ?? createActivityNavigationState();
+      if (!canViewReceiptChanges && state.filters.source === "receipt_change") state.filters = {...noFilters};
+      setFilters(state.filters); setAppliedText({search:state.filters.search, actor:state.filters.actor});
+      setSelection(null); setRestoreSelection({transactionId:state.transactionId, activityId:state.activityId}); setPreview(null);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [canViewReceiptChanges]);
+  useEffect(() => {
+    if (!restoreSelection.transactionId || !timelinePage) return;
+    const found = restoreSelection.activityId ? timelineEntries.find(entry => entry.id === restoreSelection.activityId) : timelineEntries[0];
+    if (found) { setSelection(found); setRestoreSelection({transactionId:"", activityId:""}); }
+    else if (timeline.hasNextPage && !timeline.isFetching && !timeline.isError) void timeline.fetchNextPage();
+  }, [restoreSelection, timelineEntries, timelinePage, timeline]);
+  useLayoutEffect(() => {
+    if (restoredScroll.current || !firstPage) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(scrollKey) ?? "null");
+      if (saved?.href === returnTo && typeof saved.top === "number") {
+        if ((feed.data?.pages.length ?? 0) < Math.min(20, saved.pages ?? 1) && feed.hasNextPage) {
+          if (!feed.isFetching) void feed.fetchNextPage();
+          return;
+        }
+        if (scrollRef.current) scrollRef.current.scrollTop = saved.top;
+      }
+    } catch { /* Session storage may be unavailable. URL restoration still works. */ }
+    restoredScroll.current = true;
+  }, [feed, firstPage, returnTo, scrollKey]);
 
   useEffect(() => {
     if (!textPending) return;
@@ -209,8 +270,12 @@ export function TransactionActivityView({
   }, [selection]);
 
   function updateFilters(next: Partial<ActivityFilters>, debounce = false) {
-    const updated = { ...filters, ...next };
+    const patched = updateActivityNavigation({filters, transactionId:"", activityId:""}, next);
+    const updated = {...patched.filters};
+    // A combined source/kind option is one deliberate selection.
+    if (next.kind !== undefined) updated.kind = next.kind;
     setFilters(updated);
+    setSelection(null); setRestoreSelection({transactionId:"", activityId:""}); setPreview(null);
     if (!debounce) setAppliedText({ search: updated.search, actor: updated.actor });
   }
 
@@ -247,7 +312,9 @@ export function TransactionActivityView({
           </a>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" onScroll={event => {
+          try { sessionStorage.setItem(scrollKey, JSON.stringify({href:returnTo, top:event.currentTarget.scrollTop, pages:feed.data?.pages.length ?? 1})); } catch { /* Optional scroll restoration. */ }
+        }}>
           <div className="mx-auto max-w-7xl space-y-3 px-3 py-4 sm:px-4 md:px-8">
             <ActivityFilterBar
               filters={filters}
@@ -255,6 +322,7 @@ export function TransactionActivityView({
               today={today}
               searchRef={searchInput}
               onChange={updateFilters}
+              canViewReceiptChanges={canViewReceiptChanges}
             />
             <div
               className={`${styles.workspace} ${selection ? styles.withTimeline : ""}`}
@@ -315,6 +383,8 @@ export function TransactionActivityView({
                       onSelect={(entry, trigger) => {
                         focusAfterClose.current = trigger;
                         setSelection(entry);
+                        setRestoreSelection({transactionId:"", activityId:""});
+                        try { sessionStorage.setItem(scrollKey, JSON.stringify({href:buildActivityHistoryHref({filters, transactionId:entry.transactionId, activityId:entry.id}), top:scrollRef.current?.scrollTop ?? 0, pages:feed.data?.pages.length ?? 1})); } catch { /* Optional scroll restoration. */ }
                       }}
                     />
                   )}
@@ -348,11 +418,17 @@ export function TransactionActivityView({
                   if (!timeline.isFetching) void timeline.fetchNextPage();
                 }}
                 onOnlyInvoice={onlyInvoice}
+                canViewReceiptChanges={canViewReceiptChanges}
+                returnTo={returnTo}
+                onPreview={entry => setPreview(entry)}
+                suspended={Boolean(preview)}
               />
+              {restoreSelection.transactionId && !timeline.isPending && !timeline.hasNextPage && !selection && <p role="status" className="text-sm text-surface-600">Aktivitas yang dipilih sudah tidak tersedia. Pilih aktivitas lain dari daftar.</p>}
             </div>
           </div>
         </div>
       )}
+      {canViewReceiptChanges && preview?.receiptChangeId && !accessDenied && <ReceiptHistoryPreview transactionId={preview.transactionId} initialChangeId={preview.receiptChangeId} returnTo={returnTo} onClose={() => setPreview(null)} />}
     </main>
   );
 }

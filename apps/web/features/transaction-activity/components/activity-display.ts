@@ -8,6 +8,7 @@ export const activitySources = {
   dispatch: { label: "Surat Jalan", Icon: Truck },
   stock: { label: "Stok", Icon: Boxes },
   production: { label: "Produksi", Icon: Factory },
+  receipt_change: { label: "Perubahan nota", Icon: FileText },
 } satisfies Record<TransactionActivitySource, { label: string; Icon: typeof Receipt }>;
 
 const statusLabels: Partial<Record<TransactionActivitySource, Record<string, string>>> = {

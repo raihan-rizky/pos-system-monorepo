@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   role: "SALES", debt: 225000, spent: 0, failNotification: false,
   rows: [] as Record<string, any>[], changes: [] as Record<string, any>[],
   notifications: [] as Record<string, any>[], events: [] as string[],
+  activities: [] as Record<string, any>[],
 }));
 
 vi.mock("@/lib/rbac/guard", () => ({
@@ -14,7 +15,10 @@ vi.mock("@/lib/rbac/guard", () => ({
 }));
 vi.mock("@pos/db", () => {
   const tx = {
-    transactionActivity: { createMany: async () => ({ count: 1 }) },
+    transactionActivity: { createMany: async ({ data }: any) => {
+      state.activities.push(...structuredClone(data));
+      return { count: data.length };
+    } },
     customer: {
       findFirst: async () => ({ id: "customer-1", name: "Pelanggan", totalDebt: state.debt, totalSpent: state.spent }),
       updateMany: async ({ data }: any) => {
@@ -51,7 +55,7 @@ vi.mock("@pos/db", () => {
     transactionReceiptChange: { create: async ({ data }: any) => {
       const id = `change-${state.changes.length + 1}`;
       state.changes.push({ id, ...structuredClone(data) });
-      return { id };
+      return { id, createdAt: new Date("2026-12-12T01:00:00Z") };
     } },
     user: { findMany: async () => [{ id: "owner-1" }] },
     notification: { createMany: async ({ data }: any) => {
@@ -61,7 +65,7 @@ vi.mock("@pos/db", () => {
     } },
   };
   return { Prisma: {}, db: { ...tx, $transaction: async (operation: (client: unknown) => Promise<unknown>) => {
-    const previous = structuredClone({ debt: state.debt, spent: state.spent, rows: state.rows, changes: state.changes, notifications: state.notifications });
+    const previous = structuredClone({ debt: state.debt, spent: state.spent, rows: state.rows, changes: state.changes, notifications: state.notifications, activities: state.activities });
     try { return await operation(tx); }
     catch (error) { Object.assign(state, previous); throw error; }
   } } };
@@ -73,6 +77,7 @@ describe("riwayat nota pada pembayaran piutang dari pelanggan", () => {
   beforeEach(() => {
     state.role = "SALES"; state.debt = 225000; state.spent = 0; state.failNotification = false;
     state.changes = []; state.notifications = []; state.events = [];
+    state.activities = [];
     const common = {
       storeId: "store-main", invoiceDate: new Date("2026-11-04T02:00:00Z"),
       customerId: "customer-1", customerName: "Pelanggan", salespersonId: null, salesName: "Rani", note: null,
@@ -116,7 +121,9 @@ describe("riwayat nota pada pembayaran piutang dari pelanggan", () => {
     state.role = "OWNER";
     expect((await pay()).status).toBe(200);
     expect(state.rows.map(row => row.amountPaid)).toEqual([100000, 100000]);
-    expect(state.changes).toEqual([]);
+    expect(state.changes).toHaveLength(2);
+    expect(state.activities.filter(entry => entry.source === "receipt_change").map(entry => [entry.transactionId, entry.receiptChangeId]))
+      .toEqual([["dp", "change-1"], ["tempo", "change-2"]]);
     expect(state.notifications).toEqual([]);
   });
 });

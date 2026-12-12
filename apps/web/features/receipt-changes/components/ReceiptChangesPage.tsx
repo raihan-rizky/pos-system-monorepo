@@ -2,52 +2,30 @@
 
 import Link from "next/link";
 import { ArrowLeft, CircleAlert, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { ReceiptChangeRecord } from "../types";
+import { useState } from "react";
 import { ReceiptChangeComparison } from "./ReceiptChangeComparison";
+import { useRole } from "@/components/providers/RoleProvider";
+import { ReceiptRevisionPreview } from "./ReceiptRevisionPreview";
+import { useReceiptChangeHistory, useReceiptPreviewStore } from "./useReceiptHistoryPreview";
+import { validateActivityReturnTo } from "../../transaction-activity/lib/activity-navigation";
 
 export function ReceiptChangesPage({
   transactionId,
   initialChangeId,
+  returnTo,
 }: {
   transactionId: string;
   initialChangeId?: string;
+  returnTo?: string;
 }) {
-  const [changes, setChanges] = useState<ReceiptChangeRecord[] | null>(null);
-  const [error, setError] = useState("");
-  const [retryVersion, setRetryVersion] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setChanges(null);
-    setError("");
-    fetch(
-      `/api/transactions/${encodeURIComponent(transactionId)}/receipt-changes`,
-      { cache: "no-store", signal: controller.signal },
-    )
-      .then(async (response) => {
-        const result = await response.json().catch(() => null);
-        if (!response.ok)
-          throw new Error(
-            result?.message || "Riwayat perubahan nota belum dapat dimuat.",
-          );
-        if (!Array.isArray(result?.data?.changes))
-          throw new Error(
-            "Rincian perubahan belum dapat dibaca. Silakan coba lagi.",
-          );
-        if (!controller.signal.aborted)
-          setChanges(result.data.changes as ReceiptChangeRecord[]);
-      })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            reason instanceof Error && !(reason instanceof TypeError)
-              ? reason.message
-              : "Koneksi belum tersedia. Periksa koneksi Anda, lalu coba lagi.",
-          );
-      });
-    return () => controller.abort();
-  }, [transactionId, retryVersion]);
+  const {role, userId, storeId, authorizationFingerprint, isOfflineSession} = useRole();
+  const scope = JSON.stringify([userId, storeId, authorizationFingerprint, transactionId]);
+  const allowed = role === "OWNER" && Boolean(userId) && !isOfflineSession;
+  const {changes, error: loadError, reload} = useReceiptChangeHistory(transactionId, allowed, scope);
+  const error = role && !allowed ? "Akses perubahan nota tidak tersedia." : loadError;
+  const store = useReceiptPreviewStore(allowed, scope);
+  const [preview, setPreview] = useState<{scope:string; id:string; side:"before"|"after"} | null>(null);
+  const backHref = validateActivityReturnTo(returnTo) ?? "/history";
 
   return (
     <main
@@ -56,7 +34,7 @@ export function ReceiptChangesPage({
     >
       <div className="mx-auto max-w-7xl space-y-6">
         <Link
-          href="/history"
+          href={backHref}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-surface-600 hover:text-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -94,7 +72,7 @@ export function ReceiptChangesPage({
             </p>
             <button
               type="button"
-              onClick={() => setRetryVersion((version) => version + 1)}
+              onClick={reload}
               className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600"
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
@@ -125,9 +103,11 @@ export function ReceiptChangesPage({
             key={`${transactionId}:${initialChangeId || ""}`}
             changes={changes}
             initialChangeId={initialChangeId}
+            onPreview={(id, side) => setPreview({scope, id, side})}
           />
         )}
       </div>
+      {allowed && preview?.scope === scope && changes && <ReceiptRevisionPreview changes={changes} initialChangeId={preview.id} initialSide={preview.side} onClose={() => setPreview(null)} store={store} />}
     </main>
   );
 }

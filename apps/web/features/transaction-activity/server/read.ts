@@ -1,5 +1,7 @@
 import { db } from "@pos/db";
 import type { Prisma } from "@pos/db";
+import { AuthError } from "@/lib/rbac/guard";
+import { RECEIPT_CHANGE_SECTIONS, type ReceiptChangeSection } from "@/features/receipt-changes/lib/receipt-change-description";
 import { TRANSACTION_ACTIVITY_SOURCES, type TransactionActivityPage, type TransactionActivitySource } from "../types";
 import { parseWibDay, recentWibDays } from "./retention";
 
@@ -11,6 +13,7 @@ type ActivityQuery = {
   cursor?: ActivityCursor;
   search?: string;
   source?: TransactionActivitySource;
+  section?: ReceiptChangeSection;
   kind?: string;
   actor?: string;
   dateFrom?: string;
@@ -30,6 +33,10 @@ const eventSelection = {
   summary: true,
   previousValue: true,
   nextValue: true,
+  receiptChangeId: true,
+  receiptChangeSections: true,
+  receiptTotalBefore: true,
+  receiptTotalAfter: true,
 } satisfies Prisma.TransactionActivitySelect;
 
 function encodeCursor({ occurredAt, id }: ActivityCursor): string {
@@ -56,7 +63,12 @@ export function parseActivityQuery(params: URLSearchParams): ActivityQuery {
   const actor = params.get("actor")?.trim();
   const kind = params.get("kind")?.trim();
   const rawSource = params.get("source");
-  const source = TRANSACTION_ACTIVITY_SOURCES.find((value) => value === rawSource);
+  const rawSection = params.get("section");
+  const section = RECEIPT_CHANGE_SECTIONS.find(value => value === rawSection);
+  const source = TRANSACTION_ACTIVITY_SOURCES.find((value) => value === rawSource) ?? (section ? "receipt_change" : undefined);
+  if ((rawSection && !section) || (section && rawSource && rawSource !== "receipt_change")) {
+    throw new ActivityQueryError("Bagian perubahan nota tidak valid.");
+  }
   if ((rawSource && !source) || (search && search.length > 120) || (actor && actor.length > 100) || (kind && kind.length > 100)) {
     throw new ActivityQueryError("Filter aktivitas tidak valid.");
   }
@@ -66,19 +78,23 @@ export function parseActivityQuery(params: URLSearchParams): ActivityQuery {
     throw new ActivityQueryError("Rentang tanggal aktivitas tidak valid.");
   }
   const cursor = params.get("cursor");
-  return { limit: 25, cursor: cursor ? decodeCursor(cursor) : undefined, search, actor, kind, source, dateFrom, dateTo };
+  return { limit: 25, cursor: cursor ? decodeCursor(cursor) : undefined, search, actor, kind, source, section, dateFrom, dateTo };
 }
 
 export async function listTransactionActivities(
   storeId: string,
   query: ActivityQuery,
-  { now = new Date(), transactionId }: { now?: Date; transactionId?: string } = {},
+  { now = new Date(), transactionId, allowReceiptChanges = false }: { now?: Date; transactionId?: string; allowReceiptChanges?: boolean } = {},
 ): Promise<TransactionActivityPage> {
-  const identity = { storeId, expiresAt: { gt: now } };
+  if (!allowReceiptChanges && (query.source === "receipt_change" || query.section)) {
+    throw new AuthError(403, "Perubahan nota hanya dapat dilihat oleh Owner.");
+  }
+  const identity = { storeId, expiresAt: { gt: now }, source: allowReceiptChanges ? undefined : { not: "receipt_change" } };
   const scope: Prisma.TransactionActivityWhereInput = {
     ...identity,
     transactionId,
-    source: query.source,
+    source: query.source ?? identity.source,
+    receiptChangeSections: query.section ? { has: query.section } : undefined,
     kind: query.kind,
     actorName: query.actor ? { contains: query.actor, mode: "insensitive" } : undefined,
   };
@@ -88,6 +104,10 @@ export async function listTransactionActivities(
       { invoiceNumber: number },
       { kind: { in: ["document.invoice-date", "document.draft_number_changed"] }, previousValue: number },
       { kind: "draft.approved", summary: number },
+      ...(allowReceiptChanges ? [
+        { source: "receipt_change", previousValue: number },
+        { source: "receipt_change", nextValue: number },
+      ] : []),
     ] }];
   }
   const where: Prisma.TransactionActivityWhereInput = {
@@ -125,6 +145,8 @@ export async function listTransactionActivities(
       source: row.source as TransactionActivitySource,
       occurredAt: row.occurredAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
+      receiptTotalBefore: row.receiptTotalBefore == null ? null : Number(row.receiptTotalBefore),
+      receiptTotalAfter: row.receiptTotalAfter == null ? null : Number(row.receiptTotalAfter),
     })),
     nextCursor: rows.length > page.length ? encodeCursor(page[page.length - 1]) : null,
   };

@@ -221,12 +221,13 @@ const RAW_HELP_ROLE_CONTENT: Record<string, AccordionItem[]> = {
     },
     {
       id: "owner-receipt-changes",
-      title: "Memeriksa perubahan nota Sales",
-      description: "Owner menerima pemberitahuan ketika Sales mengubah nota yang sudah diproses, termasuk DP dan Tempo, lalu dapat membandingkan setiap perubahan dengan nota asli. Pembayaran piutang oleh Sales juga tercatat.",
+      title: "Memeriksa perubahan nota dan struk",
+      description: "Owner dapat memeriksa revisi nota yang sudah diproses, termasuk DP dan Tempo, dari pengguna yang berwenang. Notifikasi perubahan oleh Sales tetap tersedia.",
       icon: <History className="w-5 h-5 text-brand-600" />,
       steps: [
-        { title: "Buka perubahan nota", description: "Klik notifikasi perubahan nota, atau buka Riwayat, cari transaksi, lalu pilih menu tiga titik dan Riwayat perubahan nota.", icon: <History className="w-8 h-8" /> },
-        { title: "Bandingkan versi", description: "Pilih revisi pada Jejak perubahan (Jejak versi di ponsel). Periksa Sales, waktu, selisih total, dan rincian Sebelum/Sesudah di Yang berubah. Buka Nota asli untuk rincian awal atau Versi lengkap untuk kedua nota. Riwayat mulai tercatat setelah fitur tersedia; nota pending dan draft tidak termasuk.", icon: <FileText className="w-8 h-8" /> },
+        { title: "Temukan perubahan", description: "Di Riwayat → Aktivitas, pilih Semua perubahan nota. Saring bagian yang berubah, pelaku, nomor invoice lama atau baru, dan tanggal. Pilih aktivitas lalu Rincian perubahan untuk membuka revisi yang tepat. Aktivitas tersedia selama dua bulan kalender WIB; riwayat revisi tersimpan tetap dapat dibuka dari transaksi.", icon: <History className="w-8 h-8" /> },
+        { title: "Periksa struk", description: "Pilih Pratinjau struk dari timeline atau halaman Perubahan nota. Dari Lihat Struk reguler maupun percetakan, pilih Perubahan nota. Pilih revisi dan Sebelum/Sesudah; klik rincian bernomor untuk menyorotnya pada struk. Gunakan Tandai perubahan dan kontrol ukuran sesuai kebutuhan. Total yang ikut berubah dibedakan dengan penanda garis putus-putus.", icon: <FileText className="w-8 h-8" /> },
+        { title: "Bandingkan dan kembali", description: "Yang berubah memuat rincian revisi, Nota asli memuat versi awal, dan Versi lengkap memuat kedua nota. Kembali ke Riwayat mempertahankan filter Aktivitas. Pratinjau memakai data versi tersimpan; data yang tidak lengkap diberi keterangan. Pratinjau tidak mengubah transaksi dan tidak mencetak penanda perubahan.", icon: <History className="w-8 h-8" /> },
       ]
     },
     {
@@ -1142,7 +1143,7 @@ const TRANSACTION_ACTIVITY_GUIDE: AccordionItem = {
   icon: <History className="w-5 h-5 text-brand-600" />,
   steps: [
     { title: "Buka tab Aktivitas", description: "Buka Operasi → Riwayat, lalu pilih Aktivitas di samping Transaksi. Owner punya akses bawaan. Untuk role lain, Owner dapat memberikan akses halaman Riwayat dan izin Lihat aktivitas transaksi di Pengaturan → RBAC. Tab disembunyikan jika akses belum tersedia.", icon: <History className="w-8 h-8" /> },
-    { title: "Cari dan saring aktivitas", description: "Masukkan nomor invoice, atau saring menurut jenis aktivitas, pelaku, dan rentang tanggal WIB. Entri terbaru muncul di atas. Daftar diperbarui otomatis, termasuk setelah koneksi pulih. Jika daftar gagal dimuat, pilih Coba lagi.", icon: <Search className="w-8 h-8" /> },
+    { title: "Cari dan saring aktivitas", description: "Masukkan nomor invoice, atau saring menurut jenis aktivitas, pelaku, dan rentang tanggal WIB. Owner juga dapat memilih Semua perubahan nota dan menyaring bagian nota yang berubah. Filter tersimpan di URL dan dapat dihapus sekaligus. Entri terbaru muncul di atas dan diperbarui otomatis. Jika daftar gagal dimuat, pilih Coba lagi.", icon: <Search className="w-8 h-8" /> },
     { title: "Buka Timeline invoice", description: "Pilih satu entri untuk melihat perubahan invoice yang masih tersedia, termasuk aktivitas di luar filter daftar. Pilih Tutup timeline untuk kembali ke daftar, atau Hanya invoice ini untuk menerapkan nomor invoice sebagai pencarian.", icon: <FileText className="w-8 h-8" /> },
   ],
 };

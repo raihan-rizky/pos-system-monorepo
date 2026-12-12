@@ -28,6 +28,8 @@ export type ReceiptDifferenceGroup = {
   title: string;
   category: ReceiptCategory;
   kind?: "added" | "removed";
+  beforeIndex?: number;
+  afterIndex?: number;
   fields: Array<{ key: string; label: string; before: string; after: string }>;
 };
 
@@ -75,7 +77,7 @@ export function formatReceiptStatus(value: string) {
     )[value] || value
   );
 }
-function formatReceiptPaymentMethod(value: string) {
+export function formatReceiptPaymentMethod(value: string) {
   return (
     (
       {
@@ -434,13 +436,14 @@ function compareCollections<T>(
   identity: (item: T) => string,
   section: (item: T, key: string) => ReceiptSection,
   prefix: string,
+  matchingValue: (item: T) => unknown = item => item,
 ): ReceiptDifferenceGroup[] {
   const remainingAfter = new Set(after.map((_, index) => index));
   const remainingBefore: number[] = [];
   // Resolve unchanged duplicates first; only pair the leftovers when the identity is unambiguous.
   before.forEach((item, index) => {
     const exact = [...remainingAfter].find(
-      (candidate) => canonical(item) === canonical(after[candidate]),
+      (candidate) => canonical(matchingValue(item)) === canonical(matchingValue(after[candidate])),
     );
     if (exact !== undefined) remainingAfter.delete(exact);
     else remainingBefore.push(index);
@@ -471,7 +474,7 @@ function compareCollections<T>(
         ? compareSections(section(item, key), undefined, key, "removed")
         : compareSections(section(item, key), section(after[match], key), key);
     if (match !== undefined) remainingAfter.delete(match);
-    if (group) result.push(group);
+    if (group) result.push({ ...group, beforeIndex: index, ...(match === undefined ? {} : { afterIndex: match }) });
   });
   remainingAfter.forEach((index) => {
     const key = `${prefix}:after:${index}`;
@@ -481,7 +484,7 @@ function compareCollections<T>(
       key,
       "added",
     );
-    if (group) result.push(group);
+    if (group) result.push({ ...group, afterIndex: index });
   });
   return result;
 }
@@ -524,6 +527,7 @@ export function compareReceiptSnapshots(
       line.id ? `line:${line.id}` : line.name ? `name:${line.name}` : "",
     printingLineSection,
     "printing-line",
+    line => Object.fromEntries(Object.entries(line).filter(([key]) => key !== "id")),
   );
   return [...items, ...scalar, ...lines];
 }

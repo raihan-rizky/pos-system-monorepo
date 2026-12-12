@@ -16,7 +16,11 @@ export const AUDITED_HELP_STEP_TARGETS: Record<string, readonly AuditedHelpStepT
     ["whatsapp", "wa-send"],
     ["whatsapp", "wa-unknown-status"],
   ],
-  "owner-receipt-changes": [["history", "history-receipt-changes-action"], ["history", "history-receipt-comparison"]],
+  "owner-receipt-changes": [
+    ["history", "history-activity-filters"],
+    ["history", "history-receipt-preview"],
+    ["history", "history-receipt-comparison"],
+  ],
   "owner-offline-sync": same("pos", "pos-primary", 3),
   "admin-offline-sync": same("pos", "pos-primary", 3),
   "owner-financial-ai-review": [["finance", "finance-primary"], ["finance", "finance-summary"], ["finance", "finance-date-filter"]],

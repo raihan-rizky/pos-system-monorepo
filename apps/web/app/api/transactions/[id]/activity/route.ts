@@ -13,8 +13,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const viewer = await requireTransactionActivityViewer();
     const { id } = await params;
     const paramsForTimeline = new URL(request.url).searchParams;
-    const query = parseActivityQuery(new URLSearchParams({ cursor: paramsForTimeline.get("cursor") ?? "" }));
-    const timeline = await listTransactionActivities(viewer.storeId, query, { transactionId: id });
+    const query = parseActivityQuery(paramsForTimeline);
+    const timeline = await listTransactionActivities(viewer.storeId, query, { transactionId: id, allowReceiptChanges: viewer.role === "OWNER" });
     if (!query.cursor && timeline.data.length === 0) {
       const invoice = await db.transaction.findFirst({
         where: { id, storeId: viewer.storeId },

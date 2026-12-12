@@ -35,19 +35,27 @@ describe("API Aktivitas", () => {
   it("mengabaikan ID toko dari permintaan", async () => {
     const response = await feed(request("/feed?storeId=store-b"));
     expect(response.status).toBe(200);
-    expect(list).toHaveBeenCalledWith("store-a", expect.any(Object));
+    expect(list).toHaveBeenCalledWith("store-a", expect.any(Object), { allowReceiptChanges: true });
     expect(response.headers.get("Cache-Control")).toContain("no-store");
   });
 
   it("membuka timeline dengan aktivitas walau transaksi sumber telah dihapus", async () => {
     list.mockResolvedValue({ data: [{ id: "e1" }], nextCursor: null });
     expect((await timeline(request("/timeline"), params)).status).toBe(200);
-    expect(list).toHaveBeenCalledWith("store-a", expect.any(Object), { transactionId: "tx-1" });
+    expect(list).toHaveBeenCalledWith("store-a", expect.any(Object), { transactionId: "tx-1", allowReceiptChanges: true });
     expect(findInStore).not.toHaveBeenCalled();
   });
 
   it("memeriksa transaksi tanpa aktivitas dalam toko aktif", async () => {
     expect((await timeline(request("/timeline"), params)).status).toBe(404);
     expect(findInStore).toHaveBeenCalledWith({ where: { id: "tx-1", storeId: "store-a" }, select: { id: true } });
+  });
+
+  it.each(["ADMIN", "CASHIER", "SALES", "INVENTORY"])("tidak memberikan akses audit kepada %s lewat parameter permintaan", async role => {
+    requireViewer.mockResolvedValue({ id: "u", storeId: "store-a", role });
+    await feed(request("/feed?allowReceiptChanges=true&role=OWNER"));
+    await timeline(request("/timeline?allowReceiptChanges=true&role=OWNER"), params);
+    expect(list).toHaveBeenNthCalledWith(1, "store-a", expect.any(Object), { allowReceiptChanges: false });
+    expect(list).toHaveBeenNthCalledWith(2, "store-a", expect.any(Object), { transactionId: "tx-1", allowReceiptChanges: false });
   });
 });

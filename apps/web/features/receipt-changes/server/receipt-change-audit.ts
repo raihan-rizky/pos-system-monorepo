@@ -1,5 +1,7 @@
 import type { Prisma } from "@pos/db";
 import type { ReceiptChangeSnapshot } from "../types";
+import { describeReceiptChange } from "../lib/receipt-change-description";
+import { recordTransactionActivity } from "@/features/transaction-activity/server/record";
 
 type Actor = { id: string; name?: string | null; role?: string | null };
 
@@ -22,7 +24,7 @@ function equal(left: unknown, right: unknown) {
 }
 
 export function shouldRecordReceiptChange(actor: Actor, status: string) {
-  return actor.role === "SALES" && (status === "COMPLETED" || status === "DP");
+  return Boolean(actor.id?.trim() && actor.role?.trim()) && (status === "COMPLETED" || status === "DP");
 }
 
 export async function captureReceiptSnapshot(
@@ -117,7 +119,7 @@ export async function recordReceiptChange(
   const sections = changedSections(input.before, after);
   if (sections.length === 0) return null;
 
-  const actorName = input.actor.name?.trim() || "Sales";
+  const actorName = input.actor.name?.trim() || "Pengguna";
   const entry = await tx.transactionReceiptChange.create({
     data: {
       storeId: input.storeId,
@@ -128,8 +130,30 @@ export async function recordReceiptChange(
       before: input.before as unknown as Prisma.InputJsonValue,
       after: after as unknown as Prisma.InputJsonValue,
     },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
+
+  const description = describeReceiptChange(input.before, after);
+  await recordTransactionActivity(tx, {
+    storeId: input.storeId,
+    transactionId: input.transactionId,
+    invoiceNumber: after.invoiceNumber ?? input.before.invoiceNumber,
+    source: "receipt_change",
+    kind: "receipt.changed",
+    label: "Nota diperbarui",
+    actor: { id: input.actor.id, name: actorName },
+    eventKey: `receipt-change:${entry.id}`,
+    summary: description.summary,
+    previousValue: input.before.invoiceNumber,
+    nextValue: after.invoiceNumber,
+    occurredAt: entry.createdAt,
+    receiptChangeId: entry.id,
+    receiptChangeSections: description.sections.length ? description.sections : ["document"],
+    receiptTotalBefore: description.totalBefore,
+    receiptTotalAfter: description.totalAfter,
+  });
+
+  if (input.actor.role !== "SALES") return entry;
 
   const owners = await tx.user.findMany({
     where: {

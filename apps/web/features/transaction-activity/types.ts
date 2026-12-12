@@ -1,5 +1,5 @@
 export const TRANSACTION_ACTIVITY_SOURCES = [
-  "transaction", "payment", "document", "dispatch", "stock", "production",
+  "transaction", "payment", "document", "dispatch", "stock", "production", "receipt_change",
 ] as const;
 
 export type TransactionActivitySource = (typeof TRANSACTION_ACTIVITY_SOURCES)[number];
@@ -17,6 +17,10 @@ export type TransactionActivityEvent = {
   summary: string | null;
   previousValue: string | null;
   nextValue: string | null;
+  receiptChangeId?: string | null;
+  receiptChangeSections?: string[];
+  receiptTotalBefore?: number | null;
+  receiptTotalAfter?: number | null;
 };
 
 export type TransactionActivityPage = {

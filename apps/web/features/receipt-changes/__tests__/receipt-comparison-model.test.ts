@@ -76,6 +76,7 @@ describe("rincian terstruktur perubahan nota", () => {
     const result = compareReceiptSnapshots(before, after);
     expect(result).toHaveLength(1);
     expect(result[0].kind).toBeUndefined();
+    expect(result[0]).toMatchObject({ beforeIndex: 1, afterIndex: 0 });
     expect(result[0].fields).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -104,6 +105,9 @@ describe("rincian terstruktur perubahan nota", () => {
     const result = compareReceiptSnapshots(before, after);
     expect(result.filter((group) => group.kind === "removed")).toHaveLength(2);
     expect(result.filter((group) => group.kind === "added")).toHaveLength(2);
+    expect(result.filter(group => group.kind === "removed").map(group => group.beforeIndex)).toEqual([0, 1]);
+    expect(result.filter(group => group.kind === "added").map(group => group.afterIndex)).toEqual([0, 1]);
+    expect(result.filter(group => group.kind === "removed").every(group => group.afterIndex === undefined)).toBe(true);
   });
   it("menampilkan perubahan barang tanpa ID dan barang yang dihapus", () => {
     const before = { ...original, items: [{ ...item, productId: null }] };

@@ -984,14 +984,14 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
     ],
   }),
   workflow({
-    faqNumber: 50, slug: "sales-receipt-changes", title: "Bagaimana Owner memeriksa perubahan nota oleh Sales?",
-    aliases: ["nota asli sales", "perubahan transaksi sales", "bandingkan nota sales", "notifikasi nota diubah"],
+    faqNumber: 50, slug: "sales-receipt-changes", title: "Bagaimana Owner memeriksa perubahan nota dan pratinjau struk?",
+    aliases: ["nota asli sales", "perubahan transaksi sales", "bandingkan nota sales", "notifikasi nota diubah", "pratinjau perubahan struk", "filter perubahan nota", "revisi nota"],
     route: "/history", actionLabel: "Buka Riwayat", iconKey: "history",
     allowedRoles: ["OWNER"], requiredCapabilities: [],
     steps: [
-      { title: "Buka perubahan", description: "Klik notifikasi perubahan nota, atau cari transaksi di Riwayat lalu pilih menu tiga titik > Riwayat perubahan nota." },
-      { title: "Pilih revisi", description: "Pilih revisi di Jejak perubahan, atau Jejak versi pada ponsel. Lihat nama Sales, waktu penyimpanan, serta total sebelum dan sesudah." },
-      { title: "Bandingkan nota", description: "Periksa Yang berubah untuk rincian Sebelum/Sesudah, Nota asli untuk rincian awal, atau Versi lengkap untuk kedua nota. Pencatatan berlaku untuk nota yang sudah diproses, termasuk DP dan Tempo, setelah fitur tersedia. Pembayaran piutang oleh Sales juga tercatat." },
+      { title: "Saring dan buka revisi", description: "Sebagai Owner, buka Riwayat → Aktivitas dan pilih Semua perubahan nota. Saring bagian yang berubah, pelaku, tanggal WIB, serta nomor invoice lama atau baru. Pilih aktivitas lalu Rincian perubahan untuk membuka revisi yang tepat. Jika ID revisi tidak tersedia, pilih revisi lain secara eksplisit; aplikasi tidak menggantinya otomatis." },
+      { title: "Periksa pratinjau struk", description: "Klik Pratinjau struk pada timeline atau halaman Perubahan nota. Dari Lihat Struk reguler atau percetakan, klik Perubahan nota. Data audit baru dimuat ketika dibuka dan akses hanya untuk Owner. Pilih revisi, Sebelum/Sesudah, lalu klik rincian bernomor untuk menemukan bagiannya pada struk. Tandai perubahan dapat dimatikan; gunakan kontrol ukuran dan Sesuaikan lebar. Total turunan memakai penanda garis putus-putus." },
+      { title: "Bandingkan dan kembali", description: "Periksa Yang berubah, Nota asli, atau Versi lengkap. Isi struk berasal dari versi tersimpan; data yang tidak lengkap atau tidak tercetak diberi penjelasan. Pratinjau tidak mengubah transaksi atau menjalankan cetak. Kembali ke Riwayat mempertahankan filter Aktivitas. Pencatatan mencakup perubahan pengguna berwenang pada nota yang sudah diproses, termasuk DP dan Tempo; notifikasi perubahan Sales tetap tersedia. Aktivitas berumur dua bulan kalender WIB, sementara riwayat revisi tetap dapat dibuka dari transaksi." },
     ],
   }),
   workflow({
@@ -1177,7 +1177,7 @@ export const FAQ_WORKFLOWS: AssistantWorkflowDefinition[] = [
     requiredCapabilities: [{ resource: "transaction.activity", action: "read" }],
     steps: [
       { title: "Buka tab Aktivitas", description: "Di Operasi → Riwayat, pilih Aktivitas. Owner punya akses bawaan. Untuk role lain, Owner bisa memberi akses halaman Riwayat dan izin Lihat aktivitas transaksi di Pengaturan → RBAC. Tab disembunyikan jika akses belum tersedia." },
-      { title: "Cari dan saring aktivitas", description: "Cari nomor invoice atau saring berdasarkan jenis aktivitas, pelaku, dan rentang tanggal WIB. Aktivitas tercatat sejak fitur dirilis dan tersedia selama dua bulan kalender WIB sejak pencatatan." },
+      { title: "Cari dan saring aktivitas", description: "Cari nomor invoice atau saring berdasarkan jenis aktivitas, pelaku, dan rentang tanggal WIB. Owner dapat memilih Semua perubahan nota dan bagian yang berubah. Filter tersimpan pada URL; Hapus filter mengosongkan semuanya. Aktivitas tersedia selama dua bulan kalender WIB sejak pencatatan." },
       { title: "Buka Timeline invoice", description: "Pilih satu aktivitas untuk membaca urutan perubahan invoice. Daftar dan timeline diperbarui otomatis, termasuk setelah koneksi pulih." },
     ],
   }),

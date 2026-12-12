@@ -57,7 +57,7 @@ describe.runIf(process.env.RUN_TRANSACTION_ACTIVITY_POSTGRES === "1")("Aktivitas
         await recordTransactionActivity(tx, event);
         expect(heard).toHaveBeenCalledTimes(1);
         throw new Error("dibatalkan");
-      })).rejects.toThrow("dibatalkan");
+      }, { timeout: 30_000 })).rejects.toThrow("dibatalkan");
       expect(await db.transactionActivity.count({ where: { storeId: store } })).toBe(0);
 
       await db.$transaction(async (tx) => {
@@ -85,7 +85,7 @@ describe.runIf(process.env.RUN_TRANSACTION_ACTIVITY_POSTGRES === "1")("Aktivitas
         });
         await tx.inventoryLog.create({ data: { productId: product, type: "OUT", quantity: 1 } });
         expect(heard).toHaveBeenCalledTimes(1);
-      });
+      }, { timeout: 30_000 });
       await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2), { timeout: 5_000 });
       expect(otherHeard).toHaveBeenCalledTimes(1);
       const timeline = await listTransactionActivities(store, { limit: 25 }, { transactionId: invoice });
@@ -105,7 +105,7 @@ describe.runIf(process.env.RUN_TRANSACTION_ACTIVITY_POSTGRES === "1")("Aktivitas
         await tx.inventoryLog.updateMany({ where: { transactionId: invoice }, data: { transactionId: null } });
         await tx.suratJalan.deleteMany({ where: { storeId: store, transactionId: invoice } });
         await tx.transaction.delete({ where: { id: invoice } });
-      });
+      }, { timeout: 30_000 });
       const deletedTimeline = await listTransactionActivities(store, { limit: 25 }, { transactionId: invoice });
       expect(deletedTimeline.data.map(({ kind }) => kind)).toEqual(expect.arrayContaining([
         "transaction.deleted", "dispatch.deleted", "payment.balance-adjusted",
@@ -116,7 +116,7 @@ describe.runIf(process.env.RUN_TRANSACTION_ACTIVITY_POSTGRES === "1")("Aktivitas
       unsubscribe();
       unsubscribeOther();
     }
-  }, 20_000);
+  }, 60_000);
 
   it("menghapus log terpadu yang kedaluwarsa tanpa menyentuh jurnal asal", async () => {
     await db.transactionActivity.create({

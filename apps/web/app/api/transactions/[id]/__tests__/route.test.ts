@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { receiptSnapshot } from "@/features/receipt-changes/__tests__/receipt-change-fixture";
 
 const afterMock = vi.hoisted(() => vi.fn());
 const requirePermissionMock = vi.hoisted(() => vi.fn());
@@ -199,6 +200,10 @@ describe("PATCH /api/transactions/[id]", () => {
         printingSubcategory: null,
         printingReceipt: null,
         suratJalan: [],
+      })
+      .mockResolvedValue({
+        ...receiptSnapshot, invoiceDate: new Date(receiptSnapshot.invoiceDate),
+        items: [], debtPaymentLogs: [], subtotal: 100000, total: 100000, amountPaid: 100000,
       });
     dbTransactionMock.mockImplementation((callback) => callback({
       $queryRaw: stockRowLockMock,
@@ -255,6 +260,10 @@ describe("PATCH /api/transactions/[id]", () => {
         printingSubcategory: null,
         printingReceipt: null,
         suratJalan: [],
+      })
+      .mockResolvedValue({
+        ...receiptSnapshot, invoiceDate: new Date(receiptSnapshot.invoiceDate),
+        items: [], debtPaymentLogs: [], subtotal: 13500, total: 13500, amountPaid: 0, paymentMethod: "TEMPO",
       });
     transactionUpdateMock.mockImplementation(({ data }) => ({
       id: "tx-1",

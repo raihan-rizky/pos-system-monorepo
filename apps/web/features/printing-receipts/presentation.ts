@@ -7,7 +7,7 @@ export interface PrintingReceiptPresentedField extends ReceiptSheetField {
   fittedFontSize: number;
   displayValue: string;
 }
-export interface PrintingReceiptAppendixPage { lines: { text: string; bold: boolean; y: number; align?: "left" | "center" }[] }
+export interface PrintingReceiptAppendixPage { lines: { text: string; bold: boolean; y: number; align?: "left" | "center"; fieldKey?: string }[] }
 
 /** One text layout drives the screen preview and PDF, including complete overflow values. */
 export function buildPrintingReceiptPresentation(receipt: PrintingReceipt, transaction?: PrintingReceiptPayment | null, measurementPdf?: jsPDF) {
@@ -66,19 +66,19 @@ export function buildPrintingReceiptPresentation(receipt: PrintingReceipt, trans
   const appendixPages: PrintingReceiptAppendixPage[] = [];
   let appendix: PrintingReceiptAppendixPage | undefined;
   let y = appendixContentY;
-  const addLine = (text: string, bold: boolean, align: "left" | "center" = "left") => {
+  const addLine = (text: string, bold: boolean, align: "left" | "center" = "left", fieldKey?: string) => {
     if (!appendix || y > layout.height - 13) { appendix = { lines: [] }; appendixPages.push(appendix); y = appendixContentY; }
-    appendix.lines.push({ text, bold, y, align }); y += 4;
+    appendix.lines.push({ text, bold, y, align, fieldKey }); y += 4;
   };
-  for (const entry of overflow.values()) {
+  for (const [fieldKey, entry] of overflow) {
     pdf.setFontSize(9); pdf.setFont("helvetica", "bold");
     const label = `[${entry.reference}] ${entry.label}`;
-    addLine(label, true);
+    addLine(label, true, "left", fieldKey);
     pdf.setFont("helvetica", "normal");
     const lines = pdf.splitTextToSize(entry.value, layout.width - 20) as string[];
     for (const line of lines) {
-      if (y > layout.height - 13) addLine(`${label} (lanjutan)`, true);
-      addLine(line, false, "center");
+      if (y > layout.height - 13) addLine(`${label} (lanjutan)`, true, "left", fieldKey);
+      addLine(line, false, "center", fieldKey);
     }
     y += 3;
   }

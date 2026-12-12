@@ -1,0 +1,30 @@
+.sheet{box-sizing:border-box;width:794px;min-height:624px;padding:28px;background:#fff;color:#151515;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;border:1px solid #d8e0e9;overflow-wrap:anywhere}
+.header{display:flex;align-items:flex-start;gap:14px;padding-bottom:12px;margin-bottom:16px;border-bottom:2px solid #c00}
+.header img{width:64px;height:64px;object-fit:contain;flex:none}
+.header h3{font-size:16px;margin:0;font-weight:700;line-height:1.5}
+.header strong{font-size:14px;color:#036}
+.header p{margin:0;font-size:11px}
+.information{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:18px}
+.information dl{margin:0;min-width:0}
+.information dl>div{display:grid;grid-template-columns:108px minmax(0,1fr);gap:8px;margin:6px 0;align-items:start}
+.information dt{position:relative;font-weight:400}
+.information dt::after{content:':';position:absolute;right:0}
+.information dd{margin:0;min-width:0}
+.invoice{font-weight:700;color:#c00}
+.status{color:#174b64}
+.items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px}
+.items th,.items td{border:1px solid #202020;padding:8px 10px;vertical-align:middle}
+.items th{font-weight:700;text-align:center}
+.items th:first-child{width:7%}.items th:nth-child(2){width:42%}.items th:nth-child(3){width:14%}
+.items td:first-child,.items td:nth-child(3){text-align:center}
+.items td:nth-child(4),.items td:nth-child(5){text-align:right;font-variant-numeric:tabular-nums}
+.items td strong{font-weight:400}.items td p{font-size:10px;margin:2px 0 0;color:#384451}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:14px;align-items:start}
+.note{min-width:0;padding-top:4px}.note p{white-space:pre-wrap;margin:4px 0;min-height:1.5em}
+.totals{margin:0;font-variant-numeric:tabular-nums}.totals>div{display:grid;grid-template-columns:1fr 160px;align-items:stretch}
+.totals dt{text-align:right;align-content:center;padding:6px 12px;font-weight:600}
+.totals dd{margin:0;padding:6px 8px;text-align:center;border:1px solid #202020;border-top:0;font-weight:600}
+.totals>div:first-child dd{border-top:1px solid #202020}
+.grandTotal dd{background:#e5e7eb;font-weight:700}.grandTotal dt{font-weight:700}
+.paymentDetails{margin-top:20px;font-size:10px;color:#384451;border-top:1px solid #d8e0e9;padding-top:8px}
+.hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
